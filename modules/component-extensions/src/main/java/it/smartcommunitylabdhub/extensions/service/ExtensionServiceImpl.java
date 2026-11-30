@@ -49,7 +49,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.lang.Nullable;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -300,7 +299,7 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
     @Override
     public void deleteExtension(String id) throws SystemException {
         try {
-            delete(id, null);
+            delete(id);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -312,12 +311,11 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
         log.debug("delete extensions with parent {}", parent);
 
         try {
-            //delete with cascade
             entityRepository
                 .searchAll(createParentSpecification(parent))
                 .forEach(e -> {
                     try {
-                        delete(e.getId(), true);
+                        delete(e.getId());
                     } catch (StoreException ex) {
                         log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
                     }
@@ -333,7 +331,7 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
         log.debug("delete extensions with project {}", project);
 
         try {
-            deleteByProject(project, true);
+            deleteByProject(project);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -344,12 +342,11 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
     public void deleteExtensionByEntity(@NotNull String entity) throws StoreException {
         log.debug("delete extensions by entity {}", entity);
         try {
-            //delete with cascade
             entityRepository
                 .searchAll(createEntitySpecification(entity))
                 .forEach(e -> {
                     try {
-                        delete(e.getId(), true);
+                        delete(e.getId());
                     } catch (StoreException ex) {
                         log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
                     }
@@ -364,14 +361,13 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
     public void deleteExtensionByEntityAndUser(@NotNull String entity, @NotNull String user) throws StoreException {
         log.debug("delete extensions by entity {} and user {}", entity, user);
         try {
-            //delete with cascade
             entityRepository
                 .searchAll(
                     Specification.allOf(createEntitySpecification(entity), CommonSpecification.createdByEquals(user))
                 )
                 .forEach(e -> {
                     try {
-                        delete(e.getId(), true);
+                        delete(e.getId());
                     } catch (StoreException ex) {
                         log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
                     }
@@ -388,14 +384,13 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
         log.debug("delete extensions by entity {} and project {}", entity, project);
 
         try {
-            //delete with cascade
             entityRepository
                 .searchAll(
                     Specification.allOf(createEntitySpecification(entity), CommonSpecification.projectEquals(project))
                 )
                 .forEach(e -> {
                     try {
-                        delete(e.getId(), true);
+                        delete(e.getId());
                     } catch (StoreException ex) {
                         log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
                     }
@@ -411,12 +406,11 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
         log.debug("delete extensions by entity {} and kind {}", entity, kind);
 
         try {
-            //delete with cascade
             entityRepository
                 .searchAll(Specification.allOf(createEntitySpecification(entity), CommonSpecification.kindEquals(kind)))
                 .forEach(e -> {
                     try {
-                        delete(e.getId(), true);
+                        delete(e.getId());
                     } catch (StoreException ex) {
                         log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
                     }
@@ -552,83 +546,58 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
     }
 
     @Override
-    public Extension delete(@NotNull String id, @Nullable Boolean cascade) throws StoreException {
+    public Extension delete(@NotNull String id) throws StoreException {
         Extension extension = entityRepository.find(id);
         if (extension != null) {
-            //finalize if available
-            if (finalizer != null && Boolean.TRUE.equals(cascade)) {
-                finalizer.finalize(extension);
+            //not fully managed (no lifecycle): finalize first, best effort
+            if (finalizer != null) {
+                try {
+                    finalizer.finalize(extension);
+                } catch (RuntimeException e) {
+                    log.error("error finalizing extension {}: {}", id, e.getMessage());
+                }
             }
 
-            log.debug("delete extension with id {} (cascade: {})", id, cascade);
+            log.debug("delete extension with id {}", id);
             entityRepository.delete(id);
         }
         return extension;
     }
 
     @Override
-    public void deleteAll(@Nullable Boolean cascade) throws StoreException {
-        log.debug("delete all extensions (cascade: {})", cascade);
-        entityRepository.deleteAll();
+    public void deleteAll() throws StoreException {
+        log.debug("delete all extensions");
+        deleteEach(entityRepository.listAll());
     }
 
     @Override
-    public void deleteByUser(@NotNull String user, @Nullable Boolean cascade) throws StoreException {
-        log.debug("delete extensions by user {} (cascade: {})", user, cascade);
-
-        if (Boolean.TRUE.equals(cascade)) {
-            //delete one by one with cascade
-            entityRepository
-                .searchAll(CommonSpecification.createdByEquals(user))
-                .forEach(e -> {
-                    try {
-                        delete(e.getId(), cascade);
-                    } catch (StoreException ex) {
-                        log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
-                    }
-                });
-        } else {
-            //bulk delete
-            long count = entityRepository.deleteAll(CommonSpecification.createdByEquals(user));
-            log.debug("deleted {} entities", count);
-        }
+    public void deleteByUser(@NotNull String user) throws StoreException {
+        log.debug("delete extensions by user {}", user);
+        deleteEach(entityRepository.searchAll(CommonSpecification.createdByEquals(user)));
     }
 
     @Override
-    public void deleteByProject(@NotNull String project, @Nullable Boolean cascade) throws StoreException {
-        log.debug("delete extensions by project {} (cascade: {})", project, cascade);
-        if (Boolean.TRUE.equals(cascade)) {
-            entityRepository
-                .searchAll(CommonSpecification.projectEquals(project))
-                .forEach(e -> {
-                    try {
-                        delete(e.getId(), cascade);
-                    } catch (StoreException ex) {
-                        log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
-                    }
-                });
-        } else {
-            long count = entityRepository.deleteAll(CommonSpecification.projectEquals(project));
-            log.debug("deleted {} entities", count);
-        }
+    public void deleteByProject(@NotNull String project) throws StoreException {
+        log.debug("delete extensions by project {}", project);
+        deleteEach(entityRepository.searchAll(CommonSpecification.projectEquals(project)));
     }
 
     @Override
-    public void deleteByKind(@NotNull String kind, @Nullable Boolean cascade) throws StoreException {
-        log.debug("delete extensions by kind {} (cascade: {})", kind, cascade);
-        if (Boolean.TRUE.equals(cascade)) {
-            entityRepository
-                .searchAll(CommonSpecification.kindEquals(kind))
-                .forEach(e -> {
-                    try {
-                        delete(e.getId(), cascade);
-                    } catch (StoreException ex) {
-                        log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
-                    }
-                });
-        } else {
-            long count = entityRepository.deleteAll(CommonSpecification.kindEquals(kind));
-            log.debug("deleted {} entities", count);
+    public void deleteByKind(@NotNull String kind) throws StoreException {
+        log.debug("delete extensions by kind {}", kind);
+        deleteEach(entityRepository.searchAll(CommonSpecification.kindEquals(kind)));
+    }
+
+    /**
+     * Delete one by one, through the same path as a single delete: no orphans
+     */
+    private void deleteEach(List<Extension> extensions) {
+        for (Extension e : extensions) {
+            try {
+                delete(e.getId());
+            } catch (StoreException | RuntimeException ex) {
+                log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
+            }
         }
     }
 

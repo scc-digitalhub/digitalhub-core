@@ -44,7 +44,6 @@ import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.KeyUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.core.events.EntityOperationsListener;
-import it.smartcommunitylabdhub.core.events.EntityOperationsPublisher;
 import it.smartcommunitylabdhub.core.persistence.AbstractEntity;
 import it.smartcommunitylabdhub.core.persistence.AbstractEntity_;
 import it.smartcommunitylabdhub.core.persistence.BaseEntity;
@@ -117,7 +116,6 @@ public abstract class BaseEntityServiceImpl<
 
     protected StringKeyGenerator nameGenerator = () -> UUID.randomUUID().toString().replace("-", "");
 
-    protected EntityOperationsPublisher operationsPublisher;
 
     protected OwnerContextManager ownerContextManager;
 
@@ -183,10 +181,6 @@ public abstract class BaseEntityServiceImpl<
         this.nameGenerator = nameGenerator;
     }
 
-    @Autowired(required = false)
-    public void setOperationsPublisher(EntityOperationsPublisher operationsPublisher) {
-        this.operationsPublisher = operationsPublisher;
-    }
 
     @Autowired(required = false)
     public void setOwnerContextManager(OwnerContextManager ownerContextManager) {
@@ -283,20 +277,7 @@ public abstract class BaseEntityServiceImpl<
                     break;
                 case EntityAction.DELETE:
                     //delete
-                    delete(dto.getId(), true);
-                    break;
-                case EntityAction.FINALIZE:
-                    //finalize if available
-                    if (finalizer != null) {
-                        finalizer.finalize(dto);
-                    } else {
-                        log.warn(
-                            "no finalizer available for {}, skipping finalize action for id {}",
-                            clazz.getSimpleName(),
-                            dto.getId()
-                        );
-                    }
-
+                    delete(dto.getId());
                     break;
                 default:
                     //no-op
@@ -595,7 +576,7 @@ public abstract class BaseEntityServiceImpl<
     }
 
     @Override
-    public D delete(@NotNull String id, @Nullable Boolean cascade) throws StoreException {
+    public D delete(@NotNull String id) throws StoreException {
         log.debug("delete with id {}", id);
 
         //resolve owner (immutable)
@@ -604,26 +585,34 @@ public abstract class BaseEntityServiceImpl<
             return null;
         }
 
-        //perform on behalf of the owner, inside the turn
-        try (OwnerContextManager.Scope scope = asOwner(stored); EntityLock lock = acquire(id)) {
-            //read the current version within the turn
-            D current = repository.find(id);
-            if (current == null) {
-                return null;
+        //perform on behalf of the owner
+        try (OwnerContextManager.Scope scope = asOwner(stored)) {
+            if (getLifecycleManager() == null) {
+                //not fully managed: finalize first, best effort, outside the turn (it acts on other objects)
+                finalize(stored);
             }
 
-            return doDelete(id, current, cascade);
+            //inside the turn
+            try (EntityLock lock = acquire(id)) {
+                //read the current version within the turn
+                D current = repository.find(id);
+                if (current == null) {
+                    return null;
+                }
+
+                return doDelete(id, current);
+            }
         }
     }
 
-    protected D doDelete(@NotNull String id, @NotNull D e, @Nullable Boolean cascade) throws StoreException {
+    protected D doDelete(@NotNull String id, @NotNull D e) throws StoreException {
         //we assume that missing status means CREATED
         StatusFieldAccessor curStatus = StatusFieldAccessor.with(e.getStatus());
         String curState = curStatus.getState() == null ? "CREATED" : curStatus.getState();
 
         if (getLifecycleManager() != null && !"DELETED".equals(curState)) {
             //delegate to lifecycle manager: finalization is part of the lifecycle, run by the
-            //effects of the DELETING step (cascade is not considered)
+            //effects of the DELETING step
             log.debug("handle delete via lifecycle manager for {}", id);
             return lifecycleManager.perform(e, "DELETE", null, (D dto, Serializable out) -> {
                 //after the detached effects, within the turn: conclude the delete
@@ -633,21 +622,15 @@ public abstract class BaseEntityServiceImpl<
             });
         }
 
-        //no lifecycle manager or already completed, just delete
+        //no lifecycle manager (already finalized) or already completed, just delete
         log.debug("no lifecycle manager, delete directly");
         repository.delete(id);
-
-        if (Boolean.TRUE.equals(cascade)) {
-            //not fully managed: finalize best effort, outside the turn
-            lockManager.runAfterRelease(type, id, () -> finalize(e));
-        }
 
         return null;
     }
 
     /**
-     * Finalize an object removed without lifecycle via the finalizer: dispatched via operations bus
-     * when available, inline otherwise
+     * Finalize an object without lifecycle via the finalizer, inline: best effort, failures logged
      */
     protected void finalize(@NotNull D dto) {
         if (getFinalizer() == null) {
@@ -655,20 +638,9 @@ public abstract class BaseEntityServiceImpl<
         }
 
         try {
-            if (operationsPublisher != null) {
-                try {
-                    //dispatch finalize op to trigger gc via finalizer
-                    operationsPublisher.publish(new EntityOperation<>(dto, EntityAction.FINALIZE));
-                    return;
-                } catch (IllegalStateException | UnsupportedOperationException ex) {
-                    log.warn("unable to dispatch finalize for {}, run inline: {}", dto.getId(), ex.getMessage());
-                }
-            }
-
-            //perform gc
             getFinalizer().finalize(dto);
-        } catch (StoreException e1) {
-            log.error("error finalizing {}: {}", dto.getId(), e1.getMessage());
+        } catch (StoreException | RuntimeException e) {
+            log.error("error finalizing {}: {}", dto.getId(), e.getMessage());
         }
     }
 
@@ -719,70 +691,48 @@ public abstract class BaseEntityServiceImpl<
     }
 
     @Override
-    public void deleteAll(@Nullable Boolean cascade) throws StoreException {
+    public void deleteAll() throws StoreException {
         log.debug("delete all");
-        deleteMatching(null, cascade);
+        deleteMatching(null);
     }
 
     @Override
-    public void deleteByUser(@NotNull String user, @Nullable Boolean cascade) throws StoreException {
+    public void deleteByUser(@NotNull String user) throws StoreException {
         log.debug("delete all by user {}", user);
-        deleteMatching(CommonSpecification.createdByEquals(user), cascade);
+        deleteMatching(CommonSpecification.createdByEquals(user));
     }
 
     @Override
-    public void deleteByProject(@NotNull String project, @Nullable Boolean cascade) throws StoreException {
+    public void deleteByProject(@NotNull String project) throws StoreException {
         log.debug("delete all by project {}", project);
-        deleteMatching(CommonSpecification.projectEquals(project), cascade);
+        deleteMatching(CommonSpecification.projectEquals(project));
     }
 
     @Override
-    public void deleteByKind(@NotNull String kind, @Nullable Boolean cascade) throws StoreException {
+    public void deleteByKind(@NotNull String kind) throws StoreException {
         log.debug("delete all by kind {}", kind);
-        deleteMatching(CommonSpecification.kindEquals(kind), cascade);
+        deleteMatching(CommonSpecification.kindEquals(kind));
     }
 
     /**
-     * Delete all matching objects ONE BY ONE, each one in its own turn and transaction.
-     *
-     * With cascade, every object goes through the full delete flow (lifecycle + finalizer), via
-     * the operations bus when available (possibly in parallel), sequentially otherwise.
-     * Without cascade, objects are removed directly from the store.
+     * Delete all matching objects ONE BY ONE, each one through the same path as a single delete:
+     * no orphans. A failure does not stop the others.
      */
-    protected void deleteMatching(@Nullable Specification<E> spec, @Nullable Boolean cascade) throws StoreException {
+    protected void deleteMatching(@Nullable Specification<E> spec) throws StoreException {
         List<D> list = spec != null ? repository.searchAll(spec) : repository.listAll();
-        log.debug("delete {} entities, cascade {}", list.size(), cascade);
+        log.debug("delete {} entities", list.size());
 
         long count = 0;
         for (D e : list) {
             try {
-                if (Boolean.TRUE.equals(cascade)) {
-                    deleteViaOperation(e);
-                } else {
-                    repository.delete(e.getId());
-                }
+                delete(e.getId());
                 count++;
-            } catch (StoreException ex) {
+            } catch (StoreException | RuntimeException ex) {
                 log.error("Error deleting {}: {}", e.getId(), ex.getMessage());
             }
         }
 
         log.debug("deleted {} entities", count);
-    }
-
-    private void deleteViaOperation(D e) throws StoreException {
-        if (operationsPublisher != null) {
-            try {
-                //dispatch op, the listener performs the full delete
-                operationsPublisher.publish(new EntityOperation<>(e, EntityAction.DELETE));
-                return;
-            } catch (IllegalStateException | UnsupportedOperationException ex) {
-                //bus unavailable or full: fallback to sequential delete
-                log.warn("unable to dispatch delete for {}, run inline: {}", e.getId(), ex.getMessage());
-            }
-        }
-
-        delete(e.getId(), true);
     }
 
     @Override

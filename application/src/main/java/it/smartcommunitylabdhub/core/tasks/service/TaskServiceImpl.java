@@ -49,7 +49,6 @@ import it.smartcommunitylabdhub.tasks.TaskService;
 import it.smartcommunitylabdhub.tasks.filters.TaskFilterConverter;
 import it.smartcommunitylabdhub.tasks.persistence.TaskEntity;
 import it.smartcommunitylabdhub.workflows.Workflow;
-import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.HashMap;
@@ -337,41 +336,39 @@ public class TaskServiceImpl implements TaskService {
     }
 
     @Override
-    public void deleteTask(@NotNull String id, @Nullable Boolean cascade) {
+    public void deleteTask(@NotNull String id) {
         log.debug("delete task with id {}", String.valueOf(id));
         try {
             Task task = findTask(id);
             if (task != null) {
-                if (Boolean.TRUE.equals(cascade)) {
-                    log.debug("cascade delete runs for task with id {}", String.valueOf(id));
+                log.debug("delete runs for task with id {}", String.valueOf(id));
 
-                    //define a spec for runs building task path
-                    String path = (task.getKind() + "://" + task.getProject() + "/" + task.getId());
-                    Specification<RunEntity> where = Specification.allOf(
-                        CommonSpecification.projectEquals(task.getProject()),
-                        createTaskSpecification(path)
-                    );
+                //define a spec for runs building task path
+                String path = (task.getKind() + "://" + task.getProject() + "/" + task.getId());
+                Specification<RunEntity> where = Specification.allOf(
+                    CommonSpecification.projectEquals(task.getProject()),
+                    createTaskSpecification(path)
+                );
 
-                    //delete via async event to let manager do cleanups
-                    //TODO do in sync to block for errors
-                    runService
-                        .searchAll(where)
-                        .forEach(run -> {
-                            log.debug("publish op: delete for {}", run.getId());
-                            EntityOperation<Run> event = new EntityOperation<>(run, EntityAction.DELETE);
-                            if (log.isTraceEnabled()) {
-                                log.trace("event: {}", String.valueOf(event));
-                            }
+                //delete via async event to let manager do cleanups
+                //TODO do in sync to block for errors
+                runService
+                    .searchAll(where)
+                    .forEach(run -> {
+                        log.debug("publish op: delete for {}", run.getId());
+                        EntityOperation<Run> event = new EntityOperation<>(run, EntityAction.DELETE);
+                        if (log.isTraceEnabled()) {
+                            log.trace("event: {}", String.valueOf(event));
+                        }
 
-                            try {
-                                operationsPublisher.publish(event);
-                            } catch (IllegalStateException | UnsupportedOperationException e) {
-                                //bus unavailable or full: fallback to inline delete with cascade
-                                log.warn("unable to dispatch delete for run {}, run inline: {}", run.getId(), e.getMessage());
-                                deleteRunInline(run.getId());
-                            }
-                        });
-                }
+                        try {
+                            operationsPublisher.publish(event);
+                        } catch (IllegalStateException | UnsupportedOperationException e) {
+                            //bus unavailable or full: fallback to inline delete
+                            log.warn("unable to dispatch delete for run {}, run inline: {}", run.getId(), e.getMessage());
+                            deleteRunInline(run.getId());
+                        }
+                    });
 
                 //delete the task
                 entityRepository.delete(id);
@@ -394,7 +391,7 @@ public class TaskServiceImpl implements TaskService {
         }
 
         try {
-            service.delete(runId, true);
+            service.delete(runId);
         } catch (StoreException e) {
             log.error("error deleting run {}: {}", runId, e.getMessage());
         }

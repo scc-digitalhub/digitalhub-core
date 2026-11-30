@@ -112,8 +112,7 @@ public class MyUserManager {
                 throw new InsufficientAuthenticationException("User not authorized to delete project");
             }
 
-            //delete with cascade
-            projectService.delete(user, true);
+            projectService.delete(slug);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -125,7 +124,7 @@ public class MyUserManager {
         log.debug("delete all projects for user {}", user);
 
         try {
-            projectService.deleteByUser(user, true);
+            projectService.deleteByUser(user);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -186,7 +185,7 @@ public class MyUserManager {
             .values()
             .forEach(s -> {
                 try {
-                    s.deleteByUser(user, true);
+                    s.deleteByUser(user);
                 } catch (StoreException e) {
                     log.error("store error: {}", e.getMessage());
                     throw new SystemException(e.getMessage());
@@ -206,7 +205,7 @@ public class MyUserManager {
                 .findFirst()
                 .orElseThrow(() -> new NoSuchEntityException("No such entity type: " + type))
                 .getValue()
-                .deleteByUser(user, true);
+                .deleteByUser(user);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -236,11 +235,11 @@ public class MyUserManager {
                 .map(Project::getId)
                 .collect(Collectors.toSet());
 
-            //(bulk?) delete all projects with cascade
+            //delete all projects, one by one
             //TODO send EntityOp.DELETE for async
             projectIds.forEach(slug -> {
                 try {
-                    projectService.delete(slug, true);
+                    projectService.delete(slug);
                 } catch (StoreException e) {
                     log.error("store error deleting project {}: {}", slug, e.getMessage());
                     throw new SystemException(e.getMessage());

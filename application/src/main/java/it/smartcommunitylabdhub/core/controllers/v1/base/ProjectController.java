@@ -184,11 +184,10 @@ public class ProjectController {
         return projectManager.updateProject(id, dto);
     }
 
-    @Operation(summary = "Delete a project", description = "Delete a specific project, with optional cascade")
+    @Operation(summary = "Delete a project", description = "Delete a specific project, with everything it contains")
     @DeleteMapping(path = "/{id}")
     public void deleteProject(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(required = false) Boolean cascade,
         Authentication auth
     ) {
         if (securityProperties.isRequired()) {
@@ -221,7 +220,7 @@ public class ProjectController {
             }
         }
 
-        projectManager.deleteProject(id, cascade);
+        projectManager.deleteProject(id);
     }
 
     @Operation(summary = "Share a project with a user", description = "Share project")

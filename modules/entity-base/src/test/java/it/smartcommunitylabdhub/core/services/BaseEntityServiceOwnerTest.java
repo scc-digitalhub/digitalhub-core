@@ -112,7 +112,7 @@ class BaseEntityServiceOwnerTest {
             .when(repository)
             .delete("e1");
 
-        service.delete("e1", false);
+        service.delete("e1");
 
         assertThat(observed).hasSize(1);
         assertThat(observed.get(0)).containsExactly("alice", "bob");

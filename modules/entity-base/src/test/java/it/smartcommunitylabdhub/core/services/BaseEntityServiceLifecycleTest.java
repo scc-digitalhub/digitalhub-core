@@ -10,7 +10,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
-import it.smartcommunitylabdhub.core.events.EntityEvent;
 import it.smartcommunitylabdhub.core.lifecycle.BaseLifecycleManager;
 import it.smartcommunitylabdhub.core.repositories.BaseEntityRepositoryImpl;
 import it.smartcommunitylabdhub.core.test.TestDTO;
@@ -19,7 +18,6 @@ import it.smartcommunitylabdhub.core.test.TestFsm;
 import it.smartcommunitylabdhub.core.test.TestJpaRepository;
 import it.smartcommunitylabdhub.core.test.TestPersistenceConfig;
 import it.smartcommunitylabdhub.core.test.TestPersistenceConfig.EventCollector;
-import it.smartcommunitylabdhub.events.EntityAction;
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
 import java.io.Serializable;
@@ -179,7 +177,7 @@ class BaseEntityServiceLifecycleTest {
     void deleteWithLifecycleLeavesFinalizationToTheLifecycle() throws Exception {
         service.create(dto("e1", null));
 
-        service.delete("e1", true);
+        service.delete("e1");
 
         //finalization runs as effects of the delete step, never via the service finalizer
         assertThat(repository.find("e1")).isNull();
@@ -193,46 +191,29 @@ class BaseEntityServiceLifecycleTest {
             throw new CoreRuntimeException("delete failed");
         });
 
-        service.delete("e1", true);
+        service.delete("e1");
 
         assertThat(storedState("e1")).isEqualTo("ERROR");
         assertThat(finalized).isEmpty();
     }
 
     @Test
-    void deleteWithoutLifecycleFinalizesAfterRemoval() throws Exception {
+    void deleteWithoutLifecycleFinalizesBeforeRemoval() throws Exception {
         service.setLifecycleManager(null);
         service.create(dto("e1", null));
 
-        service.delete("e1", true);
+        service.delete("e1");
 
         assertThat(repository.find("e1")).isNull();
         assertThat(finalized).containsExactly("e1:held=false");
     }
 
     @Test
-    void bulkDeleteWithoutCascadeRemovesOneByOne() throws Exception {
-        service.create(dto("e1", null));
-        service.create(dto("e2", null));
-        events.clear();
-
-        service.deleteByProject("prj", false);
-
-        assertThat(jpaRepository.count()).isZero();
-        //no lifecycle, no finalizer: plain store deletes, one event each
-        assertThat(fsm.calls()).isEmpty();
-        assertThat(finalized).isEmpty();
-        assertThat(events.getEvents())
-            .extracting(EntityEvent::getAction)
-            .containsExactly(EntityAction.DELETE, EntityAction.DELETE);
-    }
-
-    @Test
-    void bulkDeleteWithCascadeRunsTheFullFlowSequentially() throws Exception {
+    void bulkDeleteRunsTheFullFlowOneByOne() throws Exception {
         service.create(dto("e1", null));
         service.create(dto("e2", null));
 
-        service.deleteByProject("prj", true);
+        service.deleteByProject("prj");
 
         assertThat(jpaRepository.count()).isZero();
         assertThat(fsm.calls()).containsExactlyInAnyOrder("CREATED>DELETED", "CREATED>DELETED");

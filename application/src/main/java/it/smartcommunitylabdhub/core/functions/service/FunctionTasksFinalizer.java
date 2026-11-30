@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Function finalizer: delete the tasks of the function, with cascade (runs).
+ * Function finalizer: delete the tasks of the function, with their runs.
  *
  * TODO also track and cleanup runs: wait for the runs of the tasks to be gone before concluding
  */
@@ -43,10 +43,10 @@ public class FunctionTasksFinalizer implements Effect<Function> {
 
         List<Task> tasks = taskService.searchTasksByProject(function.getProject(), filter.toSearchFilter());
 
-        //delete all with cascade, a failure does not stop the others (idempotent: retried by the loop)
+        //delete all (with their runs), a failure does not stop the others (idempotent: retried by the loop)
         for (Task task : tasks) {
             try {
-                taskService.deleteTask(task.getId(), true);
+                taskService.deleteTask(task.getId());
             } catch (RuntimeException e) {
                 log.error("error deleting task {} of function {}: {}", task.getId(), function.getId(), e.getMessage());
             }

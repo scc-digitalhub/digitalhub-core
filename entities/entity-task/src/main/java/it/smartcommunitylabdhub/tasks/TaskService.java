@@ -123,9 +123,8 @@ public interface TaskService {
         throws NoSuchEntityException, BindException, IllegalArgumentException, SystemException;
 
     /**
-     * Delete a specific task via unique ID, with optional cascade
+     * Delete a specific task via unique ID, with its runs
      * @param id
-     * @param cascade
      */
-    void deleteTask(@NotNull String id, @Nullable Boolean cascade) throws SystemException;
+    void deleteTask(@NotNull String id) throws SystemException;
 }

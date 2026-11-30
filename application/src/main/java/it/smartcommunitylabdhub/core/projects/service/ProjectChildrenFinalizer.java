@@ -168,8 +168,8 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
                 }
 
                 try {
-                    log.debug("cascade delete {} {} for project {}", item.getKind(), item.getId(), id);
-                    service.delete(item.getId(), true);
+                    log.debug("delete {} {} for project {}", item.getKind(), item.getId(), id);
+                    service.delete(item.getId());
                 } catch (StoreException | RuntimeException e) {
                     log.error("error deleting {} for project {}: {}", item.getId(), id, e.getMessage());
                 }

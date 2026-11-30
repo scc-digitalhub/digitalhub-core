@@ -78,8 +78,8 @@ public class TriggerContextController extends BaseEntityController<Trigger, Trig
     }
 
     @Override
-    @Operation(summary = "Delete a specific trigger, with optional cascade")
-    public void deleteById(String project, String id, Boolean cascade) throws NoSuchEntityException, StoreException {
+    @Operation(summary = "Delete a specific trigger")
+    public void deleteById(String project, String id) throws NoSuchEntityException, StoreException {
         Trigger trigger = entityService.get(id);
 
         //check for project  match
@@ -93,6 +93,6 @@ public class TriggerContextController extends BaseEntityController<Trigger, Trig
         } catch (Exception e) {
             log.debug("Error stopping trigger: {}", e.getMessage());
         }
-        entityService.delete(id, cascade != null && cascade);
+        entityService.delete(id);
     }
 }
