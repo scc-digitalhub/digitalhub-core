@@ -25,7 +25,9 @@ import it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor.K8sBaseMoni
 import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sLabelHelper;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.util.Assert;
@@ -87,7 +89,17 @@ public class K8sWatcher implements DisposableBean {
         }
 
         log.info("watch pods, jobs, deployments in {} with labels {} for {}", namespace, labelSelector, monitors.keySet());
-        factory = new SharedInformerFactory(apiClient);
+        //named threads: one per informer, plus event processing
+        AtomicInteger counter = new AtomicInteger();
+        factory = new SharedInformerFactory(
+            apiClient,
+            Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r);
+                t.setName("k8s-informer-" + counter.incrementAndGet());
+                t.setDaemon(true);
+                return t;
+            })
+        );
 
         CoreV1Api coreApi = new CoreV1Api(apiClient);
         BatchV1Api batchApi = new BatchV1Api(apiClient);
