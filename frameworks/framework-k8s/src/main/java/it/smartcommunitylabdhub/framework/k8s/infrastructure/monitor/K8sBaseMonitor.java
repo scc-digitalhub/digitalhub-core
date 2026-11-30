@@ -125,13 +125,8 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     public void monitor() {
         log.debug("monitor all active...");
 
-        //snapshot of the ids only: every runnable is re-read within its turn
-        List<String> ids = store
-            .findAll()
-            .stream()
-            .filter(r -> r.getState() != null)
-            .map(K8sRunnable::getId)
-            .toList();
+        //snapshot of the ids only (unreadable rows included): every runnable is re-read within its turn
+        List<String> ids = store.findIds();
 
         for (String id : ids) {
             log.debug("monitor run {}", id);
@@ -171,10 +166,27 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
                 return true;
             }
 
-            T runnable = store.find(id);
+            T runnable;
+            try {
+                runnable = store.find(id);
+            } catch (StoreException e) {
+                //unreadable: observed as an error, the row goes (the run cleanup deletes the resources)
+                log.error("runnable {} unreadable from store, move to ERROR: {}", id, e.getMessage());
+                T failed = unreadable(id);
+                store.remove(id);
+                publish(failed, null);
+                return true;
+            }
+
             if (runnable == null) {
                 //nothing to do
                 log.debug("runnable {} not found", id);
+                return true;
+            }
+
+            if (runnable.getState() == null) {
+                //nothing observed yet
+                log.debug("runnable {} without state, skipping", id);
                 return true;
             }
 
@@ -253,6 +265,22 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
             throw e;
         } catch (Exception e) {
             throw new K8sFrameworkException(e.getMessage());
+        }
+    }
+
+    /**
+     * An empty runnable of the store type in ERROR, standing for a row that can not be read
+     */
+    @SuppressWarnings("unchecked")
+    protected T unreadable(String id) throws StoreException {
+        try {
+            T runnable = (T) lockType().getDeclaredConstructor().newInstance();
+            runnable.setId(id);
+            runnable.setState(K8sRunnableState.ERROR.name());
+            runnable.setError("unable to read runnable from store");
+            return runnable;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new StoreException("unable to build runnable " + id + ": " + e.getMessage());
         }
     }
 

@@ -37,4 +37,9 @@ public interface RunnableStore<T extends RunRunnable> extends ResolvableTypeProv
     T find(@NotNull String id) throws StoreException;
 
     List<T> findAll();
+
+    /**
+     * Ids of all the stored runnables, readable or not
+     */
+    List<String> findIds();
 }
