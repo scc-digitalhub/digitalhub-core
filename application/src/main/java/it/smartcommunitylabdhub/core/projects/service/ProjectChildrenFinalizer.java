@@ -7,8 +7,10 @@
 package it.smartcommunitylabdhub.core.projects.service;
 
 import it.smartcommunitylabdhub.artifacts.Artifact;
+import it.smartcommunitylabdhub.authorization.model.ResourceShareEntity;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.CredentialsService;
+import it.smartcommunitylabdhub.authorization.services.ResourceSharingService;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.annotations.common.EffectType;
@@ -38,10 +40,11 @@ import java.util.List;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 
 /**
- * Project finalizer: delete every child, then the shared content (project files, secrets, labels) once
+ * Project finalizer: delete every child, then the shared content (project files, secrets, labels, shares) once
  * no child is left. Children deletes run inline in the project detached execution: the project lifecycle
  * concludes when no child is left.
  */
@@ -64,6 +67,7 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
 
     private LabelService labelService;
     private SecretService secretService;
+    private ResourceSharingService sharingService;
 
     private FilesService filesService;
     private CredentialsService credentialsService;
@@ -119,6 +123,11 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
     }
 
     @Autowired(required = false)
+    public void setSharingService(ResourceSharingService sharingService) {
+        this.sharingService = sharingService;
+    }
+
+    @Autowired(required = false)
     public void setFilesService(FilesService filesService) {
         this.filesService = filesService;
     }
@@ -148,6 +157,8 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
     }
 
     @Override
+    //shares are read (cached) for authorization: evict after revoking
+    @CacheEvict(value = { "findIdsBySharedTo", "findNamesBySharedTo" }, allEntries = true)
     public void process(String stage, Project project, @Nullable Serializable output) {
         String id = project.getId();
         log.debug("finalize project with id {}", id);
@@ -197,6 +208,25 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
             } catch (StoreException e) {
                 log.error("error deleting labels for project {}: {}", id, e.getMessage());
             }
+        }
+
+        //shares grant access: a project created later with the same id must not inherit them
+        removeShares(id);
+    }
+
+    private void removeShares(String project) {
+        if (sharingService == null) {
+            return;
+        }
+
+        log.debug("cascade delete shares for project {}", project);
+        try {
+            for (ResourceShareEntity share : sharingService.listByProject(project)) {
+                sharingService.revoke(share.getId());
+            }
+        } catch (StoreException e) {
+            log.error("error deleting shares for project {}: {}", project, e.getMessage());
+            throw new CoreRuntimeException("error deleting project shares: " + e.getMessage(), e);
         }
     }
 
