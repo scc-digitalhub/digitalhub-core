@@ -220,10 +220,26 @@ Each finalizer attempts every item and throws at the end when some failed; every
 
 A run executes through a **runnable**, built by its runtime and executed by a framework (Kubernetes jobs, deployments, services, custom resources, Argo, Ray, Kaniko). Each run has at most one runnable, with the run id: it is the run's child, found across all runnable stores by run id.
 
+The core and the frameworks talk through commands and observations, never through a shared state:
+
+- **Commands** go from the core to the frameworks as `RunnableOperation` envelopes: an action (`RUN`, `STOP`, `RESUME`, `DELETE`) and the runnable, the wanted definition of the whole run ("I want this run like this"). The run transition returns the envelope, since the operation is part of its output; `RunLifecycleManager` unwraps it for the post processors (credentials, configurations, …) and rewraps it, so no other component knows about it. The runnable `state` is never a command: runners may still set one, nobody reads it.
+- **Observations** go back as `RunnableChangedEvent`s: the observed state, plus the state previously stored.
+
+Both transports are kept by design: the message channel, partitioned by the envelope id, and the application event, which keeps the flow testable without Spring messaging.
+
+Listeners are **actors**. A command is recorded in a durable log (`RunnableOperationRegistry`, table `runnable_operations`), performed within the runnable's turn, and closed when its outcome is stored and published:
+
+- `RUN` uses the transported definition; a live runnable already stored means the command was performed. `STOP`, `RESUME` and `DELETE` act on the stored runnable, with the transported one as fallback.
+- Nothing is written in flight: the runnable store only receives outcomes, after acting. An interrupted action leaves the store as it was, and the open command in the log is performed again.
+- One pending command per runnable: a newer one replaces it, since commands are whole intentions and the run FSM already orders them. `DELETE` is terminal: only another `DELETE` replaces it.
+- Failures are retried by HTTP status: server errors and throttling (5xx, 429) may succeed later and are retried with backoff until a timeout; any other failure gives the same answer again, so the command fails now and the runnable moves to ERROR. Exhausted retries publish an ERROR outcome: for a cleanup of a finished run the core ignores it today, leaving room for a future resolution. Making a repeated call a no-op (ex. `RUN` finding its resources) is the framework's job.
+- Commands left open by a restart are performed again: they are self contained, unlike the core's detached operations whose in-memory state is lost. The log assumes a single instance, as the lock manager.
+- A turn not available in time fails the command: actors wait or fail, never skip.
+
 Deleting a run:
 
 1. `DELETE` moves the run to `DELETING`; the transition logic asks the runtime for the delete runnable, dispatched to the framework listener. Every retry pass asks again.
-2. The listener, holding the runnable's turn, stores it as `DELETING`, asks the framework to delete it and keeps it `DELETING`. "Not found" (404) means already deleted; any other failure on the main resource fails the delete (the run moves to ERROR); secondary resources are only logged.
+2. The listener, holding the runnable's turn, asks the framework to delete it and stores the outcome, `DELETING`. "Not found" (404) means already deleted; server errors are retried, any other failure on the main resource fails the delete (the run moves to ERROR); secondary resources are only logged.
 3. The monitor re-reads each runnable within its turn; for a `DELETING` runnable it checks whether the main resources still exist, and only when they are gone (404) marks it `DELETED` and removes it from the store.
 4. Meanwhile the run's finalizers remove logs and user metrics, and the run lifecycle checks the store on every pass: runnable still there, delete again later; gone, `DELETED`.
 
@@ -231,7 +247,7 @@ The listener and the monitors share the per-runnable turn (`EntityLockManager`, 
 
 Runnable events are observations, handled without traversal. They never drive a run delete: `DELETING` and `DELETED` runnables only acknowledge a delete the core requested, either the run delete or the cleanup of completed or failed runs (both `COMPLETED` and `ERROR` have a direct `→ DELETING`, so one step alone is not enough), and are ignored. For a run being deleted only a runnable `ERROR` is handled, moving the run to ERROR.
 
-Monitors are observers: they never wait for the runnable turn (`tryAcquire`). A busy runnable is being acted upon, so the monitor skips it and the next pass checks again. Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried. Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
+Monitors are observers: they never wait for the runnable turn (`tryAcquire`). A busy runnable is being acted upon, so the monitor skips it and the next pass checks again. The same holds for a runnable with a pending command, possibly waiting for a retry: a half done delete would otherwise look like missing resources, and the listener publishes the outcome anyway. Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried. Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
 
 ## Files and ownership
 

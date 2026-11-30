@@ -24,6 +24,7 @@ package it.smartcommunitylabdhub.runtimes.lifecycle;
 
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.core.lifecycle.BaseLifecycleManager;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.lifecycle.RunEvent;
@@ -85,15 +86,15 @@ public class RunLifecycleManager<
         BiConsumer<Run, RT> effect,
         boolean traverse
     ) {
-        //by default we expect a runnable as optional output from runtimes
-        BiConsumer<Run, RT> callback = (run, runnable) -> {
-            if (runnable instanceof RunRunnable runRunnable) {
-                dispatch(run, runRunnable);
+        //by default we expect a runnable operation as optional output from runtimes
+        BiConsumer<Run, RT> callback = (run, output) -> {
+            if (output instanceof RunnableOperation<?> operation) {
+                dispatch(run, operation);
             }
 
             //if provided, execute the effect
             if (effect != null) {
-                effect.accept(run, runnable);
+                effect.accept(run, output);
             }
         };
 
@@ -107,10 +108,10 @@ public class RunLifecycleManager<
         I input,
         BiConsumer<Run, RT> effect
     ) {
-        //by default we expect a runnable as optional output from runtimes
-        BiConsumer<Run, RT> callback = (run, runnable) -> {
-            if (runnable instanceof RunRunnable runRunnable) {
-                dispatch(run, runRunnable);
+        //by default we expect a runnable operation as optional output from runtimes
+        BiConsumer<Run, RT> callback = (run, output) -> {
+            if (output instanceof RunnableOperation<?> operation) {
+                dispatch(run, operation);
             }
 
             if (RunEvent.DELETE.name().equals(event) && RunState.DELETING.name().equals(state(run))) {
@@ -127,7 +128,7 @@ public class RunLifecycleManager<
 
             //if provided, execute the effect
             if (effect != null) {
-                effect.accept(run, runnable);
+                effect.accept(run, output);
             }
         };
 
@@ -152,25 +153,42 @@ public class RunLifecycleManager<
         return false;
     }
 
-    private void dispatch(Run run, RunRunnable runnable) {
-        if (runnable != null) {
-            //runnables always act on behalf of the run OWNER: async callbacks restore this identity
-            if (run != null && run.getUser() != null) {
-                runnable.setUser(run.getUser());
-            }
+    /**
+     * Post processors work on the runnable, never on the envelope: unwrap, process, rewrap
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    protected <O extends Serializable> O postProcessOutput(@NotNull Run dto, @NotNull String state, O output) {
+        if (output instanceof RunnableOperation<?> operation && operation.getRunnable() != null) {
+            RunRunnable runnable = super.postProcessOutput(dto, state, operation.getRunnable());
+            return (O) RunnableOperation.of(operation.getAction(), runnable);
+        }
 
-            //publish to dispatcher, we will receive a callback
-            if (runnablePublisher != null) {
-                if (log.isTraceEnabled()) {
-                    log.trace("publishing runnable {} as message to dispatcher", runnable);
-                }
-                runnablePublisher.publish(runnable);
-            } else {
-                if (log.isTraceEnabled()) {
-                    log.trace("publishing runnable {} as event to listener", runnable);
-                }
-                this.eventPublisher.publishEvent(runnable);
+        return super.postProcessOutput(dto, state, output);
+    }
+
+    private void dispatch(Run run, RunnableOperation<?> operation) {
+        RunRunnable runnable = operation.getRunnable();
+        if (runnable == null) {
+            return;
+        }
+
+        //runnables always act on behalf of the run OWNER: async callbacks restore this identity
+        if (run != null && run.getUser() != null) {
+            runnable.setUser(run.getUser());
+        }
+
+        //publish to dispatcher, we will receive a callback
+        if (runnablePublisher != null) {
+            if (log.isTraceEnabled()) {
+                log.trace("publishing operation {} as message to dispatcher", operation);
             }
+            runnablePublisher.publish(operation);
+        } else {
+            if (log.isTraceEnabled()) {
+                log.trace("publishing operation {} as event to listener", operation);
+            }
+            this.eventPublisher.publishEvent(operation);
         }
     }
 }

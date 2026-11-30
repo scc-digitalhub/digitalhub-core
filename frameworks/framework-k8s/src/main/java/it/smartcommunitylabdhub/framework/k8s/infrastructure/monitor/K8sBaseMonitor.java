@@ -38,6 +38,8 @@ import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager.EntityLock;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
 import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
+import it.smartcommunitylabdhub.runtimes.operations.InMemoryRunnableOperationRegistry;
+import it.smartcommunitylabdhub.runtimes.operations.RunnableOperationRegistry;
 import it.smartcommunitylabdhub.runtimes.store.RunnableStore;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -68,6 +70,9 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     //per-runnable turn, shared with the listener
     private EntityLockManager lockManager = LocalEntityLockManager.shared();
 
+    //commands in progress, shared with the listeners
+    private RunnableOperationRegistry registry = InMemoryRunnableOperationRegistry.shared();
+
     protected Boolean collectLogs = Boolean.TRUE;
     protected Boolean collectMetrics = Boolean.TRUE;
     protected String collectResults = "default";
@@ -76,6 +81,13 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
         Assert.notNull(runnableStore, "runnable store is required");
 
         this.store = runnableStore;
+    }
+
+    @Autowired(required = false)
+    public void setRegistry(RunnableOperationRegistry registry) {
+        if (registry != null) {
+            this.registry = registry;
+        }
     }
 
     @Autowired(required = false)
@@ -117,7 +129,7 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
         List<String> ids = store
             .findAll()
             .stream()
-            .filter(r -> r.getState() != null && (!r.isTransient() || isDeleting(r)))
+            .filter(r -> r.getState() != null)
             .map(K8sRunnable::getId)
             .toList();
 
@@ -150,7 +162,15 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
             return false;
         }
 
+        String previousState;
+
         try (lock) {
+            //a command in progress (possibly waiting for a retry): the listener will publish its outcome
+            if (registry.isPending(id)) {
+                log.debug("runnable {} has a pending command, skipping", id);
+                return true;
+            }
+
             T runnable = store.find(id);
             if (runnable == null) {
                 //nothing to do
@@ -158,16 +178,15 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
                 return true;
             }
 
+            //captured before refreshing: the refresh updates the same instance
+            previousState = runnable.getState();
+
             if (isDeleting(runnable)) {
                 //deletion requested: wait for the resources to be gone
                 refreshed = refreshDeleting(runnable);
                 if (refreshed == null) {
                     return true;
                 }
-            } else if (runnable.getState() != null && runnable.isTransient()) {
-                //skip refresh for transient states, we don't wanna override an operation in progress
-                log.debug("runnable {} in transient state {}, skipping refresh", id, runnable.getState());
-                return true;
             } else {
                 //if final avoid refresh
                 refreshed = runnable.isFinal() ? runnable : refresh(runnable);
@@ -192,7 +211,7 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
         }
 
         //always publish, even if final. We expect receivers to be idempotent
-        publish(refreshed);
+        publish(refreshed, previousState);
         return true;
     }
 
@@ -248,12 +267,12 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
 
     public abstract T refresh(T runnable);
 
-    protected void publish(T runnable) {
+    protected void publish(T runnable, String previousState) {
         if (eventPublisher != null) {
             log.debug("publish run {}", runnable.getId());
 
             // Send message to Serve manager
-            eventPublisher.publishEvent(RunnableChangedEvent.build(runnable, null));
+            eventPublisher.publishEvent(RunnableChangedEvent.build(runnable, previousState));
         }
     }
 

@@ -26,6 +26,8 @@ package it.smartcommunitylabdhub.framework.k8s.listeners;
 import it.smartcommunitylabdhub.commons.exceptions.FrameworkException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableAction;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.framework.k8s.exceptions.K8sFrameworkException;
 import it.smartcommunitylabdhub.framework.k8s.infrastructure.k8s.K8sBaseFramework;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
@@ -37,18 +39,57 @@ import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager.EntityLock;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
 import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
 import it.smartcommunitylabdhub.runtimes.events.RunnableListener;
+import it.smartcommunitylabdhub.runtimes.operations.InMemoryRunnableOperationRegistry;
+import it.smartcommunitylabdhub.runtimes.operations.RunnableOperationEntry;
+import it.smartcommunitylabdhub.runtimes.operations.RunnableOperationRegistry;
 import it.smartcommunitylabdhub.runtimes.store.RunnableStore;
-import java.util.Map;
+import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.ResolvableTypeProvider;
 import org.springframework.util.Assert;
 
+/**
+ * Actor for the commands on a runnable type: performs the operation with the framework, stores the
+ * outcome and publishes it.
+ *
+ * - the command is the action of the envelope, never the runnable state: RUN uses the transported
+ *   definition, STOP/RESUME/DELETE act on the stored runnable (the transported one as fallback);
+ * - nothing is written in flight: the runnable store only receives outcomes, after acting;
+ * - commands are recorded in a durable log (one per runnable, the latest replaces the previous one,
+ *   DELETE is terminal) and closed with the outcome; failures retryable by HTTP status (5xx, 429) are
+ *   performed again with backoff until a timeout, open entries are performed again after a restart;
+ * - listeners never skip: they wait for the runnable turn or fail.
+ */
 @Slf4j
-public abstract class K8sRunnableListener<
-    R extends K8sRunnable
-> implements RunnableListener<R>, ResolvableTypeProvider {
+public abstract class K8sRunnableListener<R extends K8sRunnable>
+    implements RunnableListener<R>, ResolvableTypeProvider, ApplicationListener<ApplicationReadyEvent> {
+
+    //shared timer for retries: the work runs on virtual threads
+    private static final ScheduledExecutorService SHARED_SCHEDULER = Executors.newSingleThreadScheduledExecutor(
+        new java.util.concurrent.ThreadFactory() {
+            private final AtomicInteger counter = new AtomicInteger();
+
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r);
+                t.setName("runnable-retry-" + counter.incrementAndGet());
+                t.setDaemon(true);
+                return t;
+            }
+        }
+    );
 
     private final Class<R> clazz;
 
@@ -60,6 +101,15 @@ public abstract class K8sRunnableListener<
 
     //per-runnable turn, shared with the monitor (keyed by runnable type + id)
     private EntityLockManager lockManager = LocalEntityLockManager.shared();
+
+    //durable log of the commands in progress
+    private RunnableOperationRegistry registry = InMemoryRunnableOperationRegistry.shared();
+
+    private ScheduledExecutorService scheduler = SHARED_SCHEDULER;
+
+    private Duration timeout = Duration.ofHours(12);
+    private Duration baseDelay = Duration.ofSeconds(1);
+    private Duration maxDelay = Duration.ofHours(1);
 
     @SuppressWarnings("unchecked")
     protected K8sRunnableListener(K8sBaseFramework<R, ?> k8sFramework, RunnableStore<R> runnableStore) {
@@ -85,209 +135,278 @@ public abstract class K8sRunnableListener<
         this.eventPublisher = eventPublisher;
     }
 
-    public void receive(R runnable) {
-        if (runnable != null) {
-            process(runnable);
+    @Autowired(required = false)
+    public void setRegistry(RunnableOperationRegistry registry) {
+        if (registry != null) {
+            this.registry = registry;
         }
     }
 
-    public void process(R runnable) {
-        Assert.notNull(runnable, "runnable can not be null");
-        Assert.hasText(runnable.getId(), "runnable id can not be null or empty");
-        log.info(
-            "Receive runnable {} for execution: {} state {}",
-            clazz.getSimpleName(),
-            runnable.getId(),
-            runnable.getState()
-        );
+    public void setScheduler(@NotNull ScheduledExecutorService scheduler) {
+        Assert.notNull(scheduler, "scheduler can not be null");
+        this.scheduler = scheduler;
+    }
 
-        if (log.isTraceEnabled()) {
-            log.trace("runnable {}: {}", clazz.getSimpleName(), runnable);
+    @Autowired
+    public void setTimeout(@Value("${kubernetes.commands.timeout:12h}") Duration timeout) {
+        Assert.isTrue(timeout != null && !timeout.isNegative(), "timeout can not be negative");
+        this.timeout = timeout;
+    }
+
+    @Autowired
+    public void setBaseDelay(@Value("${kubernetes.commands.base-delay:1s}") Duration baseDelay) {
+        Assert.isTrue(baseDelay != null && !baseDelay.isNegative(), "base delay can not be negative");
+        this.baseDelay = baseDelay;
+    }
+
+    @Autowired
+    public void setMaxDelay(@Value("${kubernetes.commands.max-delay:1h}") Duration maxDelay) {
+        Assert.isTrue(maxDelay != null && !maxDelay.isNegative(), "max delay can not be negative");
+        this.maxDelay = maxDelay;
+    }
+
+    /*
+     * Commands
+     */
+
+    @Override
+    public void listen(RunnableOperation<R> operation) {
+        if (operation == null || operation.getRunnable() == null || operation.getAction() == null) {
+            return;
         }
 
-        String id = runnable.getId();
-        String framework = runnable.getFramework();
-        String state = runnable.getState();
+        String id = operation.getId();
+        Assert.hasText(id, "runnable id can not be null or empty");
+        log.info("Receive {} for runnable {} {}", operation.getAction(), clazz.getSimpleName(), id);
+
+        if (log.isTraceEnabled()) {
+            log.trace("operation: {}", operation);
+        }
+
+        //DELETE is terminal: only another DELETE replaces it
+        RunnableOperationEntry pending = registry.get(id);
+        if (
+            pending != null &&
+            RunnableAction.DELETE == pending.operation().getAction() &&
+            RunnableAction.DELETE != operation.getAction()
+        ) {
+            log.warn("runnable {} {} has a pending DELETE, ignore {}", clazz.getSimpleName(), id, operation.getAction());
+            return;
+        }
+
+        //record the command: the latest replaces the pending one
+        RunnableOperationEntry entry = registry.put(operation);
+        execute(entry);
+    }
+
+    /**
+     * Recovery: commands left open (ex. restart) are performed again
+     */
+    @Override
+    public void onApplicationEvent(ApplicationReadyEvent event) {
+        registry
+            .list()
+            .stream()
+            .filter(e -> clazz.isInstance(e.operation().getRunnable()))
+            .forEach(e -> {
+                log.info("resume {} for runnable {} {}", e.operation().getAction(), clazz.getSimpleName(), e.id());
+                schedule(e, baseDelay);
+            });
+    }
+
+    /**
+     * Perform the command of the entry within the runnable turn, then store and publish the outcome
+     */
+    @SuppressWarnings("unchecked")
+    protected void execute(RunnableOperationEntry entry) {
+        String id = entry.id();
+        RunnableOperation<R> operation = (RunnableOperation<R>) entry.operation();
+        RunnableAction action = operation.getAction();
 
         EntityLock lock;
         try {
             lock = lockManager.acquire(clazz, id);
         } catch (EntityLockException e) {
-            log.warn("Unable to acquire lock for runnable {} {}, skipping state {}", clazz.getSimpleName(), id, state);
+            //never skip a command: fail
+            log.error("unable to acquire turn for {} on runnable {} {}: {}", action, clazz.getSimpleName(), id, e.getMessage());
+            registry.remove(id, entry.operationId());
+            publish(failed(operation.getRunnable(), "unable to acquire runnable turn for " + action), null);
             return;
         }
 
         try {
-            //load runnable from store to ensure we have the latest version, and to check if it exists
-            R stored = null;
-            try {
-                stored = runnableStore.find(id);
-            } catch (StoreException e) {
-                log.error("Error loading runnable {} {} from store: {}", clazz.getSimpleName(), id, e.getMessage());
+            R outcome = null;
+            String previousState = null;
+
+            //replaced (or closed) while waiting for the turn
+            RunnableOperationEntry current = registry.attempt(id, entry.operationId());
+            if (current == null) {
+                log.debug("{} on runnable {} {} superseded, skip", action, clazz.getSimpleName(), id);
+                return;
             }
 
-            //if present and state is different update to new state now to avoid concurrency, we'll sync in finally
-            if (stored != null) {
-                if (!state.equals(stored.getState())) {
-                    log.debug("update state for runnable {} {} to {}", clazz.getSimpleName(), id, state);
-                    stored.setState(state);
-                    // try {
-                    //     runnableStore.store(id, stored);
-                    // } catch (StoreException e) {
-                    //     log.error(
-                    //         "Error updating state for runnable {} {} in store: {}",
-                    //         clazz.getSimpleName(),
-                    //         id,
-                    //         e.getMessage()
-                    //     );
-                    // }
-                }
-            } else {
-                log.warn(
-                    "runnable {} {} not found in store, processing with provided instance",
-                    clazz.getSimpleName(),
-                    id
-                );
-                stored = runnable;
-            }
+            R stored = find(id);
+            previousState = stored != null ? stored.getState() : null;
 
             try {
-                //handle supported operations with framework
-                runnable = switch (K8sRunnableState.valueOf(state)) {
-                    case K8sRunnableState.READY -> {
-                        //READY needs the new runnable
-                        //sanity check: reset left-over messages
-                        runnable.setMessage(null);
-                        yield k8sFramework.run(runnable);
-                    }
-                    case K8sRunnableState.STOP -> {
-                        //stop on old if present
-                        if (stored != null) {
-                            runnable = stored;
-                            runnable.setState(state);
-                        }
-
-                        //sanity check: reset left-over messages
-                        runnable.setMessage(null);
-
-                        yield k8sFramework.stop(runnable);
-                    }
-                    // case K8sRunnableState.RESUME -> {
-                    //     //resume on old if present
-                    //     if (stored != null) {
-                    //         runnable = stored;
-                    //         runnable.setState(state);
-                    //     }
-
-                    //     //sanity check: reset left-over messages
-                    //     runnable.setMessage(null);
-                    //     //TODO drop
-                    //     yield k8sFramework.resume(runnable);
-                    // }
-                    case K8sRunnableState.DELETING -> {
-                        //delete on old if present
-                        if (stored != null) {
-                            runnable = stored;
-                            runnable.setState(state);
-                        }
-
-                        //sanity check: reset left-over messages
-                        runnable.setMessage(null);
-
-                        //mark as DELETING in store before acting: the monitor waits for the resources to be gone
-                        try {
-                            runnableStore.store(id, runnable);
-                        } catch (StoreException e) {
-                            log.error("Error storing runnable {} {}: {}", clazz.getSimpleName(), id, e.getMessage());
-                        }
-
-                        yield k8sFramework.delete(runnable);
-                    }
-                    default -> {
-                        //return null as no action is taken for unsupported states so no output is generated
-                        if (log.isTraceEnabled()) {
-                            log.trace("no action for runnable {} {} state {}", clazz.getSimpleName(), id, state);
-                        }
-                        yield null;
-                    }
-                };
-
-                if (runnable != null) {
-                    //sanity check: id+framework can not change
-                    if (!id.equals(runnable.getId()) || !framework.equals(runnable.getFramework())) {
-                        throw new IllegalArgumentException("id mismatch");
-                    }
-
-                    if (log.isTraceEnabled()) {
-                        log.trace("runnable result from framework {}: {}", clazz.getSimpleName(), runnable);
-                    }
+                outcome = perform(action, operation.getRunnable(), stored);
+            } catch (K8sFrameworkException e) {
+                if (retryable(e) && !expired(current)) {
+                    Duration delay = backoff(current.attempts());
+                    log.warn(
+                        "error performing {} on runnable {} {}, retry in {}: {}",
+                        action,
+                        clazz.getSimpleName(),
+                        id,
+                        delay,
+                        e.getMessage()
+                    );
+                    schedule(current, delay);
+                    return;
                 }
-            } catch (FrameworkException e) {
-                // Set runnable to error state send event
-                log.error("Error with k8s for runnable {} {}: {}", clazz.getSimpleName(), id, e.getMessage());
-                if (runnable != null) {
-                    runnable.setState(K8sRunnableState.ERROR.name());
-                    runnable.setError(clazz.getSimpleName() + ":" + String.valueOf(e.getMessage()));
 
-                    if (e instanceof K8sFrameworkException) {
-                        runnable.setError(((K8sFrameworkException) e).toError());
-                    }
+                log.error("error performing {} on runnable {} {}: {}", action, clazz.getSimpleName(), id, e.getMessage());
+                outcome = failed(target(operation.getRunnable(), stored), e.toError());
+            } catch (FrameworkException | RuntimeException e) {
+                log.error("error performing {} on runnable {} {}: {}", action, clazz.getSimpleName(), id, e.getMessage());
+                outcome = failed(target(operation.getRunnable(), stored), String.valueOf(e.getMessage()));
+            }
+
+            if (outcome != null) {
+                //sanity check: id and framework can not change
+                if (!id.equals(outcome.getId()) || !operation.getRunnable().getFramework().equals(outcome.getFramework())) {
+                    outcome = failed(target(operation.getRunnable(), stored), "id or framework mismatch");
                 }
-            } catch (RuntimeException e) {
-                // Set runnable to error state send event
-                log.error("Error for runnable {} {}: {}", clazz.getSimpleName(), id, e.getMessage());
-                if (runnable != null) {
-                    runnable.setState(K8sRunnableState.ERROR.name());
-                    runnable.setError(String.valueOf(e.getMessage()));
-                }
-            } finally {
-                if (runnable != null) {
-                    try {
-                        log.debug("update runnable {} {} in store", clazz.getSimpleName(), id);
-                        //runnables shouldn't have a transient state at this point, but we can have a state change in case of error, so we update the store with the new state
-                        //DELETING is kept: the monitor confirms when the resources are gone
-                        if (runnable.isTransient() && !K8sRunnableState.DELETING.name().equals(runnable.getState())) {
-                            log.warn(
-                                "runnable {} {} in transient state {}, updating to non-transient state {}",
-                                clazz.getSimpleName(),
-                                id,
-                                runnable.getState(),
-                                K8sRunnableState.ERROR.name()
-                            );
-                            runnable.setState(K8sRunnableState.ERROR.name());
-                        }
 
-                        //if runnable state is final, remove from store, otherwise update
-                        if (runnable.isFinal()) {
-                            log.debug("delete run {} with state {}", runnable.getId(), runnable.getState());
-                            runnableStore.remove(id);
-                        } else {
-                            log.debug("store run {} with state {}", runnable.getId(), runnable.getState());
-                            runnableStore.store(id, runnable);
-                        }
-                    } catch (StoreException se) {
-                        log.error("Error with store: {}", se.getMessage());
-                    }
+                //the outcome only, after acting
+                save(outcome);
+            }
 
-                    log.debug("Processed runnable {} {}", clazz.getSimpleName(), id);
+            registry.remove(id, entry.operationId());
 
-                    if (eventPublisher != null) {
-                        log.debug("Publish runnable {} {}", clazz.getSimpleName(), id);
-
-                        RunnableChangedEvent<RunRunnable> event = RunnableChangedEvent.build(runnable, state);
-
-                        if (log.isTraceEnabled()) {
-                            log.trace("runnable {} {} event {}", clazz.getSimpleName(), id, event);
-                        }
-
-                        // Publish event to Run Manager
-                        eventPublisher.publishEvent(event);
-                    }
-                }
+            //within the turn: observations of the same runnable never overtake the outcome
+            if (outcome != null) {
+                log.debug("Publish runnable {} {} after {}", clazz.getSimpleName(), id, action);
+                publish(outcome, previousState);
             }
         } finally {
             lock.close();
         }
+    }
+
+    /**
+     * Perform the action with the framework: returns the outcome
+     */
+    protected R perform(RunnableAction action, R transported, @Nullable R stored) throws FrameworkException {
+        return switch (action) {
+            case RUN -> {
+                if (stored != null && !stored.isFinal()) {
+                    //already performed: the runnable lives, nothing to create
+                    log.debug("runnable {} {} already present, RUN done", clazz.getSimpleName(), transported.getId());
+                    yield stored;
+                }
+
+                //the transported runnable is the wanted definition
+                transported.setMessage(null);
+                yield k8sFramework.run(transported);
+            }
+            case STOP -> k8sFramework.stop(clean(target(transported, stored)));
+            case RESUME -> k8sFramework.resume(clean(target(transported, stored)));
+            case DELETE -> k8sFramework.delete(clean(target(transported, stored)));
+        };
+    }
+
+    /*
+     * Helpers
+     */
+
+    //act on the stored runnable, the transported one as fallback
+    private R target(R transported, @Nullable R stored) {
+        return stored != null ? stored : transported;
+    }
+
+    private R clean(R runnable) {
+        //sanity check: reset left-over messages
+        runnable.setMessage(null);
+        return runnable;
+    }
+
+    private R failed(R runnable, String error) {
+        runnable.setState(K8sRunnableState.ERROR.name());
+        runnable.setError(error);
+        return runnable;
+    }
+
+    @Nullable
+    private R find(String id) {
+        try {
+            return runnableStore.find(id);
+        } catch (StoreException e) {
+            //unreadable: act on the transported runnable, the outcome overwrites it
+            log.error("Error loading runnable {} {} from store: {}", clazz.getSimpleName(), id, e.getMessage());
+            return null;
+        }
+    }
+
+    private void save(R runnable) {
+        try {
+            if (runnable.isFinal()) {
+                log.debug("delete run {} with state {}", runnable.getId(), runnable.getState());
+                runnableStore.remove(runnable.getId());
+            } else {
+                log.debug("store run {} with state {}", runnable.getId(), runnable.getState());
+                runnableStore.store(runnable.getId(), runnable);
+            }
+        } catch (StoreException e) {
+            log.error("Error with store: {}", e.getMessage());
+        }
+    }
+
+    private void publish(R runnable, @Nullable String previousState) {
+        if (eventPublisher != null && runnable != null) {
+            RunnableChangedEvent<RunRunnable> event = RunnableChangedEvent.build(runnable, previousState);
+            if (log.isTraceEnabled()) {
+                log.trace("runnable {} {} event {}", clazz.getSimpleName(), runnable.getId(), event);
+            }
+
+            eventPublisher.publishEvent(event);
+        }
+    }
+
+    /*
+     * Retries
+     */
+
+    //by HTTP status: server errors and throttling may succeed later, anything else gives the same answer
+    protected boolean retryable(K8sFrameworkException e) {
+        int status = e.getStatus();
+        return status >= 500 || status == 429;
+    }
+
+    private boolean expired(RunnableOperationEntry entry) {
+        return entry.startedAt().plus(timeout).isBefore(Instant.now());
+    }
+
+    private Duration backoff(int attempts) {
+        //base delay doubled on every attempt, capped
+        long factor = 1L << Math.min(Math.max(attempts - 1, 0), 20);
+        Duration delay = baseDelay.multipliedBy(factor);
+        return delay.compareTo(maxDelay) > 0 ? maxDelay : delay;
+    }
+
+    private void schedule(RunnableOperationEntry entry, Duration delay) {
+        scheduler.schedule(
+            () ->
+                Thread.ofVirtual().start(() -> {
+                    try {
+                        execute(entry);
+                    } catch (RuntimeException e) {
+                        log.error("error retrying {} on runnable {}: {}", entry.operation().getAction(), entry.id(), e.getMessage());
+                    }
+                }),
+            delay.toMillis(),
+            TimeUnit.MILLISECONDS
+        );
     }
 
     public ResolvableType getResolvableType() {

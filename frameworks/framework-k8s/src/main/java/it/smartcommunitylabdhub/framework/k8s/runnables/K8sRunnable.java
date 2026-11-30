@@ -75,13 +75,6 @@ public class K8sRunnable implements RunRunnable, SecuredRunnable, ConfigurableRu
         K8sRunnableState.STOPPED.name(),
     };
 
-    public static final String[] TRANSIENT_STATES = {
-        K8sRunnableState.READY.name(),
-        K8sRunnableState.STOP.name(),
-        K8sRunnableState.RESUME.name(),
-        K8sRunnableState.DELETING.name(),
-    };
-
     private String id;
 
     private String user;
@@ -219,10 +212,6 @@ public class K8sRunnable implements RunRunnable, SecuredRunnable, ConfigurableRu
         return Arrays.asList(FINAL_STATES).contains(getState());
     }
 
-    //transient state means we are waiting for an update from the framework
-    public boolean isTransient() {
-        return Arrays.asList(TRANSIENT_STATES).contains(getState());
-    }
 
     public abstract static class K8sRunnableBuilder<
         C extends K8sRunnable,

@@ -23,7 +23,7 @@
 
 package it.smartcommunitylabdhub.core.config;
 
-import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.core.events.EntityEventDispatcher;
 import it.smartcommunitylabdhub.core.events.EntityOperationsDispatcher;
 import it.smartcommunitylabdhub.core.events.RunnableEventListener;
@@ -145,8 +145,8 @@ public class AsyncConfig implements AsyncConfigurer {
         // Same run id always maps to the same partition → sequential per-run processing.
         PartitionedChannel partitionedChannel = new PartitionedChannel(CORE_POOL_SIZE, msg -> {
             Object payload = msg.getPayload();
-            if (payload instanceof RunRunnable run) {
-                return run.getId();
+            if (payload instanceof RunnableOperation<?> operation) {
+                return operation.getId();
             }
             return msg.getHeaders().getId();
         });

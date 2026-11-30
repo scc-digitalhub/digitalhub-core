@@ -24,6 +24,11 @@ kubernetes:
     group: ${K8S_SEC_GROUP:}
   image-pull-policy: ${K8S_IMAGE_PULL_POLICY:IfNotPresent}
   registry-secret: ${K8S_REGISTRY_SECRET:${registry.secret}}
+  # runnable commands: retries of server errors (5xx, 429) with backoff, until the timeout
+  commands:
+    timeout: ${K8S_COMMANDS_TIMEOUT:12h}
+    base-delay: ${K8S_COMMANDS_BASE_DELAY:1s}
+    max-delay: ${K8S_COMMANDS_MAX_DELAY:1h}
   watchers:
     enabled: ${K8S_WATCHERS_ENABLED:true}
     threads: ${K8S_WATCHERS_THREADS:2}

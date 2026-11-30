@@ -16,10 +16,4 @@ public class K8sRayJobListener extends K8sRunnableListener<K8sRayJobRunnable> {
     public K8sRayJobListener(K8sRayJobFramework k8sFramework, RunnableStore<K8sRayJobRunnable> runnableStore) {
         super(k8sFramework, runnableStore);
     }
-
-    public void listen(K8sRayJobRunnable runnable) {
-        if (runnable != null) {
-            process(runnable);
-        }
-    }
 }

@@ -26,9 +26,11 @@ package it.smartcommunitylabdhub.core.config;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import it.smartcommunitylabdhub.core.lifecycle.JdbcDetachedRegistry;
 import it.smartcommunitylabdhub.core.repositories.ResolvableTypeCacheResolver;
+import it.smartcommunitylabdhub.core.runs.operations.JdbcRunnableOperationRegistry;
 import it.smartcommunitylabdhub.lifecycle.detached.DetachedOperations;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
+import it.smartcommunitylabdhub.runtimes.operations.RunnableOperationRegistry;
 import java.time.Duration;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,6 +72,12 @@ public class PersistenceConfig {
         return operations;
     }
 
+    @Bean
+    RunnableOperationRegistry runnableOperationRegistry(DataSource dataSource) {
+        //persistent log of runnable commands: open entries are performed again after a restart
+        return new JdbcRunnableOperationRegistry(dataSource);
+    }
+
     @Bean(name = "resolvableTypeCacheResolver")
     CacheResolver resolvableTypeCacheResolver(CacheManager cacheManager) {
         return new ResolvableTypeCacheResolver(cacheManager);
@@ -77,7 +85,6 @@ public class PersistenceConfig {
 
     @Bean
     CacheManager cacheManager() {
-
         if (caffeineSpec == null || caffeineSpec.isBlank()) {
             return new ConcurrentMapCacheManager();
         }
