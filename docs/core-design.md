@@ -169,6 +169,8 @@ FSM definitions are beans injected into their managers. To avoid dependency cycl
 
 Deleting an object usually means cleaning up what it owns: child objects (a project's functions and runs, a function's tasks) and content living elsewhere (files in stores, logs, metrics, registry images, Kubernetes resources). That is the finalizers' job.
 
+There is no `cascade` option: every delete, on every path (API, bulk, operations, internal), cleans up what the object owns. No orphans. What the platform must not remove is protected by ownership, not by a flag: external files and resources are never owned (see "Files and ownership").
+
 **Finalizers are effects on the `onDeleting` stage**, many per type, ordered with `@Order`, idempotent (retries re-run them). They use services and managers, never repositories: children have children, and going through their lifecycle keeps every level consistent. Shared logic lives in base classes extended per type (`BaseFilesFinalizer` and `BaseVersionableFilesFinalizer` for artifacts, data items, models and extensions, see "Files and ownership"; `BaseEntityMetricsFinalizer` for runs and models).
 
 ### With a lifecycle
@@ -184,24 +186,33 @@ DELETING                                ->  ERROR      (no event)
 
 The finalizers run as the detached effects of `DELETING`, then the caller concludes. By default the conclusion is the inline lambda passed by `BaseEntityServiceImpl.doDelete`: still `DELETING`, so `handle(DELETED)`, which removes the object. A failed removal of owned content throws `CoreRuntimeException`: the object moves to ERROR with the message and the user deletes it again; a missing item (404) is not a failure.
 
-Entities that must wait for children conclude in their own lifecycle manager, which wraps `DELETE` for every caller (API, lifecycle actions, cascades); their service overrides `doDelete` without a lambda:
+Entities that must wait for children conclude in their own lifecycle manager, which wraps `DELETE` for every caller (API, lifecycle actions, parent finalizers); their service overrides `doDelete` without a lambda:
 
 - **runs**: the runnable is the child. While it is still in a runnable store the run deletes again later; once it is gone the run reaches `DELETED`.
-- **projects**: the project finalizer deletes every child one by one (inline, skipping children already `DELETING`), and removes the shared content (secrets, labels) only when no child is left. Then the project lifecycle checks the children: one in ERROR fails the project, children left mean another pass later (a run waiting for Kubernetes), none concludes the delete. No orphans, shared content removed last.
+- **projects**: the project finalizer deletes every child one by one (inline, skipping children already `DELETING`), and removes the shared content (files, secrets, labels, shares) only when no child is left. Shares grant access: a failed revoke moves the project to ERROR, since leftovers would apply to a later project with the same name. Then the project lifecycle checks the children: one in ERROR fails the project, children left mean another pass later (a run waiting for Kubernetes), none concludes the delete. No orphans, shared content removed last.
 
 Functions and workflows delete their tasks (no lifecycle, synchronous); tracking their runs is still to do.
 
-`cascade` is not considered with a lifecycle: deleting always cleans up.
-
 ### Without a lifecycle
 
-The object is not fully managed: it is removed, then, with `cascade`, a FINALIZE operation (operations bus, inline as fallback) runs `BaseEntityFinalizer`, which every entity extends: the type's `onDeleting` effects, best effort, every effect runs and failures are logged. There is nothing left to move to ERROR.
+The object is not fully managed. `BaseEntityFinalizer`, which every entity extends, runs the type's `onDeleting` effects first, outside the object's turn (they act on other objects), best effort: every effect runs and failures are logged. Then the object is removed. There is no state to move to ERROR. Extensions always finalize; tasks always delete their runs, then the task.
 
 ### Bulk deletes and internal work
 
-Bulk deletes (`deleteByProject`, `deleteByKind`, …) go object by object: with cascade each object goes through the full flow (via the operations bus, possibly in parallel, or sequentially as fallback); without cascade objects are removed from the store one by one, each in its own turn and transaction.
+Bulk deletes (`deleteByProject`, `deleteByKind`, …) go object by object through the single delete: the same flow, each object in its own turn, a failure logged without stopping the others.
 
 Internal work uses the lifecycle and service APIs directly, for example a trigger firing creates its run as `BUILT` and then performs `RUN`. `EntityOperation`s are only used to dispatch work asynchronously.
+
+### Users
+
+A user's content is the user's: deleting the user removes all of it, and only it. There is no user object (no state, no lifecycle), so the user delete is driven by `MyUserManager` through `UserFinalizer`s (application, `core.user`), ordered with `@Order`, idempotent, keyed by the user name:
+
+1. owned projects, deleted as a whole (their content goes with them, whoever created it);
+2. objects owned by the user in projects of others, one by one through their services, skipping the ones already `DELETING`;
+3. shares to the user and made by the user;
+4. tokens, always last.
+
+Each finalizer attempts every item and throws at the end when some failed; every finalizer runs, also after a failure. The caller gets the errors and retries by deleting again. Tracking the operation is left to the audit trail. The user name stays in `createdBy`/`updatedBy` of other objects, logs and metrics.
 
 ## Runs and runnables
 
@@ -251,7 +262,7 @@ The reason is consistency and safety. Runtimes build credentials from the curren
 
 How it works:
 
-- `OwnerContextManager.asOwner` switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (a cascade on a child owned by someone else switches again) and restore the previous context when closed.
+- `OwnerContextManager.asOwner` switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
 - The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor). The auditor writes the actor into `updatedBy`: "B stopped A's workspace" stays visible.
 - Creation runs as the creator, who becomes the owner.
 - Asynchronous paths (operations, events, runtime callbacks) restore the owner. Runnables are always stamped with the run's owner, so all later callbacks act as the owner.

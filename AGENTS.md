@@ -21,7 +21,7 @@ These rules are binding. Rationale and flows: `docs/core-design.md`. Any behavio
 - Repository `update` rebuilds the entity from the DTO and then RESTORES the fixed fields (`id`, `kind`, `project`, `name`, `created`, `createdBy`): derived entities may change any other field. Keep this logic.
 - Repository `create` uses `persist` (never `merge`): an existing row must never be silently overwritten. Only unique violations map to `DuplicatedEntityException`.
 - `EntityEvent`s are published inside the repository transaction and delivered `AFTER_COMMIT`. Listeners must not rely on an outer transaction; use `fallbackExecution = true` when an event may be published outside a transaction.
-- Bulk deletes in services go ONE BY ONE: `repository.delete` without cascade, the full delete flow (operations bus or inline) with cascade.
+- Bulk deletes in services go ONE BY ONE through the single delete (`delete(id)`): same flow as a single delete, no orphans.
 
 ### Per-object turns (ordering)
 
@@ -67,13 +67,15 @@ After the outermost turn is released: the caller effect runs once per written (a
 
 ### Delete and finalize
 
+- There is no `cascade`: every delete cleans up what the object owns (no orphans), on every path (API, bulk, operations, internal).
 - Finalizers ARE effects on stage `onDeleting` (`@EffectType(stages = "onDeleting", type = X.class)`), many per type, `@Order`, `void`, idempotent (re-run by retries). They clean children and owned content (files, logs, metrics, registry images), never the object itself; they use services/managers, not repositories. Shared logic lives in base classes (`BaseFilesFinalizer`, `BaseVersionableFilesFinalizer`, `BaseEntityMetricsFinalizer`) extended per type.
-- With a lifecycle: `DELETE` → `DELETING` (detached, with a `DELETING -(DELETE)-> DELETING` loop for retries) → finalizers → the caller concludes: `DELETED` (repository delete) or ERROR; `DELETING → DELETED/ERROR` have no event. `cascade` is not considered.
+- With a lifecycle: `DELETE` → `DELETING` (detached, with a `DELETING -(DELETE)-> DELETING` loop for retries) → finalizers → the caller concludes: `DELETED` (repository delete) or ERROR; `DELETING → DELETED/ERROR` have no event.
   - Default conclusion: inline lambda in `BaseEntityServiceImpl.doDelete` (`DELETING` → `handle(DELETED)`).
   - Entities with children to wait for conclude in their lifecycle manager (wrapping `DELETE` for every caller), with the service overriding `doDelete` without lambda: runs (`RunLifecycleManager`: runnable still present → delete again, gone → `DELETED`) and projects (`ProjectLifecycleManager`: child in ERROR → ERROR, children left → delete again, none → `DELETED`).
-  - Children are deleted one by one by the parent finalizer (inline, skipping children already `DELETING`); shared content (ex. project secrets, labels) only once no child is left.
+  - Children are deleted one by one by the parent finalizer (inline, skipping children already `DELETING`); shared content (ex. project secrets, labels, shares) only once no child is left. Project shares are revoked with failure → ERROR: leftovers would grant access to a later project with the same name.
   - Failed removal of owned content throws `CoreRuntimeException` (→ ERROR, delete again to retry); a missing item (404) is not a failure.
-- Without a lifecycle (not fully managed): repository delete, then with `cascade` a FINALIZE operation (bus, inline as fallback) runs `BaseEntityFinalizer` (every entity extends it): the type's `onDeleting` effects, best effort, all run, failures logged.
+- Without a lifecycle (not fully managed): `BaseEntityFinalizer` (every entity extends it) runs the type's `onDeleting` effects FIRST, outside the turn (they act on other objects), best effort (all run, failures logged), then the repository delete. Extensions always finalize; tasks always delete their runs, then the task.
+- User delete: `UserFinalizer`s (application `core.user`, `@Order`, idempotent, by user name) driven by `MyUserManager`: owned projects (as a whole), owned objects in projects of others (one by one via services, skipping `DELETING`), shares to and by the user, tokens LAST. Each finalizer attempts every item and throws at the end; every finalizer runs, also after a failure; the caller gets the errors and retries by deleting again. No user object, no state.
 - Triggers have no `DELETING`: `actuator.stop()` in the `→ DELETED` logic is quick and idempotent.
 
 ### Runs and runnables
