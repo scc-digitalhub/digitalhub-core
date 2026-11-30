@@ -29,6 +29,19 @@ import org.springframework.util.Assert;
 @Slf4j
 public class JdbcDetachedRegistry implements DetachedRegistry {
 
+    //portable DDL (H2, PostgreSQL): internal table, created if missing
+    public static final String CREATE_TABLE_SQL =
+        "CREATE TABLE IF NOT EXISTS detached_operations (" +
+        "entity_type VARCHAR(255) NOT NULL, " +
+        "entity_id VARCHAR(255) NOT NULL, " +
+        "state VARCHAR(255) NOT NULL, " +
+        "event VARCHAR(255), " +
+        "started_at TIMESTAMP NOT NULL, " +
+        "last_attempt TIMESTAMP, " +
+        "attempts INTEGER NOT NULL DEFAULT 0, " +
+        "PRIMARY KEY (entity_type, entity_id, state)" +
+        ")";
+
     private static final String INSERT_SQL =
         "INSERT INTO detached_operations (entity_type, entity_id, state, event, started_at, last_attempt, attempts) VALUES (?, ?, ?, ?, ?, ?, ?)";
     private static final String ATTEMPT_SQL =
@@ -45,6 +58,9 @@ public class JdbcDetachedRegistry implements DetachedRegistry {
     public JdbcDetachedRegistry(@NotNull DataSource dataSource) {
         Assert.notNull(dataSource, "DataSource required");
         this.jdbcTemplate = new JdbcTemplate(dataSource);
+
+        //internal and fundamental for orchestration: never depend on migrations being applied
+        jdbcTemplate.execute(CREATE_TABLE_SQL);
     }
 
     @Override

@@ -817,14 +817,20 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         }
 
         log.debug("schedule detached {} for {}", state, id);
-        detachedOperations().schedule(
-            type,
-            id,
-            state,
-            event,
-            withContext(() -> runDetached(saved, state, output, effect, true)),
-            withContext(() -> fail(id, state, "detached " + state + " timed out"))
-        );
+        try {
+            detachedOperations().schedule(
+                type,
+                id,
+                state,
+                event,
+                withContext(() -> runDetached(saved, state, output, effect, true)),
+                withContext(() -> fail(id, state, "detached " + state + " timed out"))
+            );
+        } catch (RuntimeException e) {
+            //never leave the object stuck: nothing will run it
+            log.error("unable to start detached {} for {}: {}", state, id, e.getMessage());
+            fail(id, state, "unable to start detached " + state + ": " + e.getMessage());
+        }
     }
 
     /**

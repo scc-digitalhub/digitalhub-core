@@ -170,7 +170,8 @@ public class DetachedOperations implements AutoCloseable {
      * Launch a detached operation after the backoff delay.
      *
      * Registers the operation if absent and records the attempt. Collapses into an existing live
-     * execution owned by another thread (running or scheduled).
+     * execution owned by another thread (running or scheduled). A registry failure is thrown back,
+     * nothing is scheduled.
      *
      * @param task     the execution, already wrapped with its context
      * @param onExpire invoked when the operation exceeds the long timeout
@@ -200,8 +201,15 @@ public class DetachedOperations implements AutoCloseable {
             return;
         }
 
-        registry.register(type, id, state, event);
-        DetachedEntry entry = registry.attempt(type, id, state);
+        DetachedEntry entry;
+        try {
+            registry.register(type, id, state, event);
+            entry = registry.attempt(type, id, state);
+        } catch (RuntimeException e) {
+            //not registered: release the live slot, nothing will run
+            live.remove(key, next);
+            throw e;
+        }
         int attempts = entry != null ? entry.attempts() : 1;
         Duration delay = backoff(attempts);
         log.debug("schedule detached {} attempt {} in {}", key, attempts, delay);
