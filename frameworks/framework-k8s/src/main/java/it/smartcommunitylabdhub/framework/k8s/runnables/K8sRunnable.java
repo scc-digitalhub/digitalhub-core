@@ -173,20 +173,20 @@ public class K8sRunnable implements RunRunnable, SecuredRunnable, ConfigurableRu
     public void setConfigurations(Collection<Configuration> configurations) {
         if (configurations == null) {
             this.configurations = null;
+        } else {
+            //copy to detach + ensure serializable
+            this.configurations = new ArrayList<>(configurations);
         }
-
-        //copy to detach + ensure serializable
-        this.configurations = new ArrayList<>(configurations);
     }
 
     @Override
     public void setCredentials(Collection<Credentials> credentials) {
         if (credentials == null) {
             this.credentials = null;
+        } else {
+            //copy to detach + ensure serializable
+            this.credentials = new ArrayList<>(credentials);
         }
-
-        //copy to detach + ensure serializable
-        this.credentials = new ArrayList<>(credentials);
     }
 
     @JsonIgnore
