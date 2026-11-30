@@ -86,13 +86,18 @@ public class K8sServeMonitor extends K8sBaseMonitor<K8sServeRunnable> {
 
             // check status
             // if ERROR signal, otherwise let RUNNING
-            if (
-                deployment == null || service == null || deployment.getStatus() == null || service.getStatus() == null
-            ) {
-                // something is missing, no recovery
-                log.error("Missing or invalid deployment for {}", runnable.getId());
+            if (deployment == null || service == null) {
+                //defensive: the API throws on missing resources
+                log.error("Missing deployment or service for {}", runnable.getId());
                 runnable.setState(K8sRunnableState.ERROR.name());
-                runnable.setError("Deployment missing or invalid");
+                runnable.setError("Deployment or service missing");
+                return runnable;
+            }
+
+            if (deployment.getStatus() == null || service.getStatus() == null) {
+                //just created: status not known yet, check again next cycle
+                log.debug("deployment or service {} has no status yet", runnable.getId());
+                return runnable;
             }
 
             log.debug("deployment status: replicas {}", deployment.getStatus().getReadyReplicas());

@@ -65,11 +65,8 @@ public class K8sArgoWorkflowMonitor extends K8sBaseMonitor<K8sArgoWorkflowRunnab
 
             IoArgoprojWorkflowV1alpha1WorkflowStatus status = workflow.getWorkflow().getStatus();
             if (status == null) {
-                // something is missing, no recovery
-                log.error("Missing or invalid Argo Workflow for {}", runnable.getId());
-                runnable.setState(K8sRunnableState.ERROR.name());
-                runnable.setError("Argo Workflow missing or invalid");
-
+                //just submitted: status not known yet, check again next cycle
+                log.debug("argo workflow {} has no status yet", runnable.getId());
                 return runnable;
             }
 
