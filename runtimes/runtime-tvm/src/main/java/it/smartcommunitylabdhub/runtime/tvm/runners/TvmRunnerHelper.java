@@ -6,7 +6,7 @@
 
 package it.smartcommunitylabdhub.runtime.tvm.runners;
 
-import io.fabric8.kubernetes.api.model.Quantity;
+import io.kubernetes.client.custom.Quantity;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.accessors.fields.KeyAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
@@ -172,7 +172,7 @@ public final class TvmRunnerHelper {
     public static int parseCpuCores(String value) {
         final BigDecimal cores;
         try {
-            cores = Quantity.parse(value).getNumericalAmount();
+            cores = Quantity.fromString(value).getNumber();
         } catch (IllegalArgumentException | ArithmeticException e) {
             throw new IllegalArgumentException("invalid Kubernetes CPU quantity: " + value, e);
         }

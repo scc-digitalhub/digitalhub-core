@@ -134,7 +134,12 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
         log.debug("monitor completed.");
     }
 
-    public void monitor(String id) throws StoreException {
+    /**
+     * Refresh the runnable, within its turn. Never waits: a busy runnable is skipped.
+     *
+     * @return false when the runnable is busy (not refreshed, to retry), true otherwise
+     */
+    public boolean monitor(String id) throws StoreException {
         T refreshed;
 
         //turn shared with the listener: one operation at a time per runnable.
@@ -142,7 +147,7 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
         EntityLock lock = lockManager.tryAcquire(lockType(), id);
         if (lock == null) {
             log.debug("runnable {} busy, skipping", id);
-            return;
+            return false;
         }
 
         try (lock) {
@@ -150,19 +155,19 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
             if (runnable == null) {
                 //nothing to do
                 log.debug("runnable {} not found", id);
-                return;
+                return true;
             }
 
             if (isDeleting(runnable)) {
                 //deletion requested: wait for the resources to be gone
                 refreshed = refreshDeleting(runnable);
                 if (refreshed == null) {
-                    return;
+                    return true;
                 }
             } else if (runnable.getState() != null && runnable.isTransient()) {
                 //skip refresh for transient states, we don't wanna override an operation in progress
                 log.debug("runnable {} in transient state {}, skipping refresh", id, runnable.getState());
-                return;
+                return true;
             } else {
                 //if final avoid refresh
                 refreshed = runnable.isFinal() ? runnable : refresh(runnable);
@@ -188,6 +193,7 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
 
         //always publish, even if final. We expect receivers to be idempotent
         publish(refreshed);
+        return true;
     }
 
     /**
