@@ -82,7 +82,8 @@ public class RunLifecycleManager<
         @NotNull Run dto,
         String nextStateValue,
         I input,
-        BiConsumer<Run, RT> effect
+        BiConsumer<Run, RT> effect,
+        boolean traverse
     ) {
         //by default we expect a runnable as optional output from runtimes
         BiConsumer<Run, RT> callback = (run, runnable) -> {
@@ -96,7 +97,7 @@ public class RunLifecycleManager<
             }
         };
 
-        return super.handle(dto, nextStateValue, input, callback);
+        return super.handle(dto, nextStateValue, input, callback, traverse);
     }
 
     @Override

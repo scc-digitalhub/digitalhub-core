@@ -35,6 +35,7 @@ These rules are binding. Rationale and flows: `docs/core-design.md`. Any behavio
 
 - Only the FSM changes state. Updates without a state change keep the STORED state; a missing state in an update means "keep the current one".
 - `perform(event)` executes exactly one step. `handle(state)` reconciles to a state following the shortest path (`Fsm.pathTo`: at least one step, transitions in declaration order, same state only via explicit self loop). The path is planned BEFORE starting: no path → `InvalidTransitionException`, nothing written.
+- Path traversal is for INTERNAL use only. External (user) calls go through `perform` (1 step). Observed states (ex. runnable callbacks) use `handle(dto, state, input, traverse = false)`: one DIRECT step, never a path (paths may cross commands such as STOP, RESUME, DELETE); no direct transition → `InvalidTransitionException`, nothing written, the observation is ignored.
 - Create persists `CREATED`, then walks to the requested state via `handle`. FSM authors are responsible for graphs without ambiguous paths.
 - Invalid transitions and rejected FSM executions throw back to the caller: nothing written, no ERROR. Failures DURING a step move the object to ERROR (no automatic recovery: what is allowed from ERROR is decided by the FSM, at least deleting again), keeping the partially changed DTO (the pre-step DTO on FSM timeout). The ERROR step receives the operation input.
 - From the FSM context take back ONLY `metadata`, `spec` and `status`: every other field is effectively final.
@@ -83,7 +84,8 @@ After the outermost turn is released: the caller effect runs once per written (a
 - A run has at most one runnable, with the run id: it is the run's child, found across all `RunnableStore`s by run id.
 - The runnable delete is requested by the `DELETING` transition logic (`runtime.delete`), on every pass (retry). Framework deletes treat "not found" (404) as already deleted, fail on any other error of the MAIN resource (secondary resources only logged), and return the runnable in `DELETING`.
 - Listener and monitors share a per-runnable turn (`EntityLockManager`, keyed by runnable type + id). The listener stores `DELETING` before acting and keeps it; monitors re-read each runnable within its turn and confirm `DELETED` only when the main resources are gone (HTTP 404, `K8sFrameworkException.isNotFound()`).
-- Runnable events never drive `handle(DELETED)` (a `DELETED` runnable also comes from the cleanup of completed/failed runs). For a run in `DELETING` only a runnable `ERROR` is handled (→ run ERROR).
+- Runnable events are observations: `handle` without traversal (one direct step). They never drive a run delete: `DELETING`/`DELETED` runnables only acknowledge a delete requested by the core (the run delete, or the cleanup of completed/failed runs) and are ignored. For a run in `DELETING` only a runnable `ERROR` is handled (→ run ERROR).
+- Monitors never wait for the runnable turn (`EntityLockManager.tryAcquire`): busy → skip, the next pass checks again. Watchers (informers on pods, jobs, deployments with our labels) only signal the monitor of the runnable, coalesced per runnable; a busy runnable is retried. Listeners reconcile: they wait or fail, never skip.
 
 ### Files and ownership
 

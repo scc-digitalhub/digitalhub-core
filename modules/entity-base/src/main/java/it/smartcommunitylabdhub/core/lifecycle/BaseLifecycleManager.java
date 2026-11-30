@@ -313,7 +313,8 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     /*
-     * Handle: reconcile to the given state, following the shortest path (N steps)
+     * Handle: reconcile to the given state. With traverse (default) following the shortest path
+     * (N steps, internal use only); without, only a direct transition (1 step, observed states).
      */
     public D handle(@NotNull D dto, String nextState) {
         return handle(dto, nextState, null, null);
@@ -323,11 +324,31 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         return handle(dto, nextState, input, null);
     }
 
+    @Override
+    public <I extends Serializable> D handle(
+        @NotNull D dto,
+        String nextState,
+        @Nullable I input,
+        boolean traverse
+    ) {
+        return handle(dto, nextState, input, null, traverse);
+    }
+
     public <I extends Serializable, R extends Serializable> D handle(
         @NotNull D dto,
         String nextState,
         @Nullable I input,
         @Nullable BiConsumer<D, R> effect
+    ) {
+        return handle(dto, nextState, input, effect, true);
+    }
+
+    public <I extends Serializable, R extends Serializable> D handle(
+        @NotNull D dto,
+        String nextState,
+        @Nullable I input,
+        @Nullable BiConsumer<D, R> effect,
+        boolean traverse
     ) {
         Assert.notNull(dto, "dto can not be null");
         Assert.hasText(nextState, "state can not be null or empty");
@@ -339,6 +360,11 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
             List<String> path = fsm(current)
                 .pathTo(nextState)
                 .orElseThrow(() -> new InvalidTransitionException(from, nextState));
+
+            //no traversal: only a direct transition (the shortest path is 1 step when one exists)
+            if (!traverse && path.size() > 1) {
+                throw new InvalidTransitionException(from, nextState);
+            }
 
             log.debug("planned path {} -> {} for {}: {}", from, nextState, current.getId(), path);
             return path

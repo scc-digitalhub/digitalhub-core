@@ -68,6 +68,8 @@ The lifecycle manager offers two ways to move an object:
 
 The path is planned **before** anything runs: when there is no path, `InvalidTransitionException` is thrown and nothing is written. FSM authors are responsible for graphs without ambiguous paths.
 
+Path traversal is for internal use only (for example creation, or a lifecycle concluding a delete). External calls, from users, always go through `perform`: one step. Observed states, such as runnable callbacks, use `handle` **without traversal** (`traverse = false`): only a direct transition from the current state, one step. When there is none the observation is stale or repeated, `InvalidTransitionException` is thrown, nothing is written and the caller ignores it. The reason: a path may cross command transitions (`STOP`, `RESUME`, `DELETE`). An echo arriving on a finished run would otherwise walk it through `DELETING`, running its finalizers or deleting it, and a late `RUNNING` on a stopped resumable run would resume it.
+
 Creation persists the object as `CREATED` first, so the full lifecycle (processors, effects, events) applies to every step, then walks to the requested state. For example a run created as `BUILT` goes `CREATED → BUILT`, and the build logic runs.
 
 A transition works on a copy of the object; from its result only `metadata`, `spec` and `status` are taken back. Every other field is effectively final.
@@ -227,7 +229,9 @@ Deleting a run:
 
 The listener and the monitors share the per-runnable turn (`EntityLockManager`, keyed by runnable type and id), so the monitor never overwrites what the listener is doing with a stale view.
 
-Runnable events never complete a run delete: a `DELETED` runnable also comes from the cleanup of completed or failed runs and is ignored. For a run being deleted only a runnable `ERROR` is handled, moving the run to ERROR.
+Runnable events are observations, handled without traversal. They never drive a run delete: `DELETING` and `DELETED` runnables only acknowledge a delete the core requested, either the run delete or the cleanup of completed or failed runs (both `COMPLETED` and `ERROR` have a direct `→ DELETING`, so one step alone is not enough), and are ignored. For a run being deleted only a runnable `ERROR` is handled, moving the run to ERROR.
+
+Monitors are observers: they never wait for the runnable turn (`tryAcquire`). A busy runnable is being acted upon, so the monitor skips it and the next pass checks again. Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried. Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
 
 ## Files and ownership
 

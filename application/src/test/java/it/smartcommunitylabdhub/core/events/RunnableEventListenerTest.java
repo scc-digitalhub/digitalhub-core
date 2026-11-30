@@ -7,6 +7,7 @@
 package it.smartcommunitylabdhub.core.events;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -27,7 +28,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /**
@@ -74,14 +75,28 @@ class RunnableEventListenerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "COMPLETED", "ERROR", "STOPPED", "RUNNING", "DELETING" })
-    void deletedRunnableNeverHandlesTheRun(String runState) throws Exception {
+    @CsvSource(
+        {
+            "COMPLETED,DELETED",
+            "ERROR,DELETED",
+            "STOPPED,DELETED",
+            "RUNNING,DELETED",
+            "DELETING,DELETED",
+            "COMPLETED,DELETING",
+            "ERROR,DELETING",
+            "STOPPED,DELETING",
+            "RUNNING,DELETING",
+            "DELETING,DELETING",
+        }
+    )
+    void deletedRunnableNeverHandlesTheRun(String runState, String runnableState) throws Exception {
         run(runState);
 
-        listener.receive(event("DELETED"));
+        listener.receive(event(runnableState));
 
         verify(runManager, never()).handle(any(), anyString());
         verify(runManager, never()).handle(any(), anyString(), any());
+        verify(runManager, never()).handle(any(), anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -91,7 +106,7 @@ class RunnableEventListenerTest {
 
         listener.receive(event);
 
-        verify(runManager).handle(eq(run), eq("ERROR"), eq(event.getRunnable()));
+        verify(runManager).handle(eq(run), eq("ERROR"), eq(event.getRunnable()), eq(false));
     }
 
     @Test
@@ -102,6 +117,7 @@ class RunnableEventListenerTest {
 
         verify(runManager, never()).handle(any(), anyString());
         verify(runManager, never()).handle(any(), anyString(), any());
+        verify(runManager, never()).handle(any(), anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -111,6 +127,6 @@ class RunnableEventListenerTest {
 
         listener.receive(event);
 
-        verify(runManager).handle(eq(run), eq("COMPLETED"), eq(event.getRunnable()));
+        verify(runManager).handle(eq(run), eq("COMPLETED"), eq(event.getRunnable()), eq(false));
     }
 }
