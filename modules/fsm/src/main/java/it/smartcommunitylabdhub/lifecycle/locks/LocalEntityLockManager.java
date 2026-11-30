@@ -101,6 +101,33 @@ public class LocalEntityLockManager implements EntityLockManager {
             throw new EntityLockException("unable to acquire turn on " + key + ", held by " + holderName);
         }
 
+        return handle(key, entry);
+    }
+
+    @Override
+    public EntityLock tryAcquire(@NotNull Class<?> type, @NotNull String id) {
+        String key = key(type, id);
+
+        //register interest, so the entry is not removed while we try
+        Entry entry = locks.compute(key, (k, e) -> {
+            Entry en = e != null ? e : new Entry();
+            en.refs++;
+            return en;
+        });
+
+        if (!entry.lock.tryLock()) {
+            //busy: never wait
+            release(key, entry);
+            if (log.isTraceEnabled()) {
+                log.trace("turn on {} busy, not acquired", key);
+            }
+            return null;
+        }
+
+        return handle(key, entry);
+    }
+
+    private EntityLock handle(String key, Entry entry) {
         if (log.isTraceEnabled()) {
             log.trace("acquired turn on {} (hold count {})", key, entry.lock.getHoldCount());
         }

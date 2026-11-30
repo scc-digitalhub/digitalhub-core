@@ -34,11 +34,10 @@ import it.smartcommunitylabdhub.framework.k8s.objects.CoreLog;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnableState;
 import it.smartcommunitylabdhub.framework.k8s.runnables.RunnableEventPublisher;
-import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
-import it.smartcommunitylabdhub.lifecycle.locks.EntityLockException;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager.EntityLock;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
+import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
 import it.smartcommunitylabdhub.runtimes.store.RunnableStore;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -138,8 +137,15 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     public void monitor(String id) throws StoreException {
         T refreshed;
 
-        //turn shared with the listener: one operation at a time per runnable
-        try (EntityLock lock = lockManager.acquire(lockType(), id)) {
+        //turn shared with the listener: one operation at a time per runnable.
+        //never wait: busy means someone else is acting or refreshing, the next pass checks again
+        EntityLock lock = lockManager.tryAcquire(lockType(), id);
+        if (lock == null) {
+            log.debug("runnable {} busy, skipping", id);
+            return;
+        }
+
+        try (lock) {
             T runnable = store.find(id);
             if (runnable == null) {
                 //nothing to do
@@ -175,10 +181,6 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
                 log.debug("store run {} with state {}", refreshed.getId(), refreshed.getState());
                 store.store(refreshed.getId(), refreshed);
             }
-        } catch (EntityLockException e) {
-            //busy (ex. the listener is acting on it): next cycle
-            log.debug("runnable {} busy, skipping: {}", id, e.getMessage());
-            return;
         } catch (StoreException e) {
             log.error("Error with runnable store: {}", e.getMessage());
             throw e;

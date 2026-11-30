@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.lifecycle.locks;
 
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -49,6 +50,18 @@ public interface EntityLockManager {
      * @throws EntityLockException if the turn can not be acquired in time or the thread is interrupted
      */
     EntityLock acquire(@NotNull Class<?> type, @NotNull String id) throws EntityLockException;
+
+    /**
+     * Acquire the turn for the given object only if it is free (or already held by the current
+     * thread), without waiting. For observers (ex. monitors): a busy object is being acted upon,
+     * skip it and check again later. Actors that must reconcile use {@link #acquire}.
+     *
+     * @param type the object type (DTO class)
+     * @param id   the object id
+     * @return a handle which MUST be closed by the same thread to release the turn, or null when busy
+     */
+    @Nullable
+    EntityLock tryAcquire(@NotNull Class<?> type, @NotNull String id);
 
     /**
      * Check if the current thread holds the turn for the given object
