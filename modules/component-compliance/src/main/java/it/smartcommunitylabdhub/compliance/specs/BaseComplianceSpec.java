@@ -3,6 +3,7 @@ package it.smartcommunitylabdhub.compliance.specs;
 import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.Set;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -35,6 +36,10 @@ public class BaseComplianceSpec extends BaseSpec {
     @Schema(title = "fields.compliance.compliance.documentation.title", description = "fields.compliance.compliance.documentation.description")
     private ComplianceDocumentation documentation;
 
+    @Builder.Default
+    @Schema(title = "fields.compliance.provenance.title", description = "fields.compliance.provenance.description")
+    private Map<String, Serializable> provenance = new HashMap<>();
+
 
     @Override
     public void configure(Map<String, Serializable> data) {
@@ -42,5 +47,6 @@ public class BaseComplianceSpec extends BaseSpec {
         this.objectives = spec.getObjectives();
         this.complianceStatus = spec.getComplianceStatus();
         this.documentation = spec.getDocumentation();
+        this.provenance = spec.getProvenance();
     }
 }

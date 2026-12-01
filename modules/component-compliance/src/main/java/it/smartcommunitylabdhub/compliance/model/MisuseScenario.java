@@ -30,9 +30,11 @@ import lombok.experimental.SuperBuilder;
 public class MisuseScenario extends BaseComplianceObject {
 
     @Schema(title = "fields.compliance.misuse_scenario.misuse_kind.title", description = "fields.compliance.misuse_scenario.misuse_kind.description")
+    @JsonProperty("misuse_kind")
     private MisuseKind misuseKind;
     /** Populated when misuseKind is {@code OTHER}. */
     @Schema(title = "fields.compliance.misuse_scenario.misuse_kind_value.title", description = "fields.compliance.misuse_scenario.misuse_kind_value.description")
+    @JsonProperty("misuse_kind_value")
     private String misuseKindValue;
 
     @Schema(title = "fields.compliance.misuse_scenario.intentionality.title", description = "fields.compliance.misuse_scenario.intentionality.description")

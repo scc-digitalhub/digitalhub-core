@@ -12,6 +12,8 @@ import java.util.Set;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.util.HashMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
@@ -49,6 +51,9 @@ public class ReportSpec extends BaseSpec {
     @Schema(title = "fields.compliance.report.objectives.title", description = "fields.compliance.report.objectives.description")
     private Set<String> objectives = new HashSet<>();
     
+    @Schema(title = "fields.compliance.provenance.title", description = "fields.compliance.provenance.description")
+    private Map<String, Serializable> provenance = new HashMap<>();
+
     public enum ReportKind {
         EVALUATION,
         TEST,
@@ -64,5 +69,6 @@ public class ReportSpec extends BaseSpec {
         this.content = spec.getContent();
         this.objectives = spec.getObjectives();
         this.lineage = spec.getLineage();
+        this.provenance = spec.getProvenance();
     }
 }

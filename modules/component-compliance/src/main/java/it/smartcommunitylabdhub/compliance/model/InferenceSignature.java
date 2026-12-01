@@ -2,6 +2,8 @@ package it.smartcommunitylabdhub.compliance.model;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -37,6 +39,7 @@ public class InferenceSignature {
         @Schema(title = "fields.compliance.parameter_spec.dtype.title", description = "fields.compliance.parameter_spec.dtype.description")
         private FieldSpec.DataType dtype;
         @Schema(title = "fields.compliance.parameter_spec.default_value.title", description = "fields.compliance.parameter_spec.default_value.description")
+        @JsonProperty("default_value")
         private Object defaultValue;
         @Schema(title = "fields.compliance.parameter_spec.description.title", description = "fields.compliance.parameter_spec.description.description")
         private String description;

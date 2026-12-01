@@ -39,6 +39,7 @@ public class DataComplianceSpec extends BaseComplianceSpec {
         DataComplianceSpec spec = mapper.convertValue(data, DataComplianceSpec.class);
         this.governance = spec.getGovernance();
         this.attributes = spec.getAttributes();
+        this.scope = spec.getScope();
     }
 
     public static enum DataScope {
