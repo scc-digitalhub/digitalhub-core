@@ -30,7 +30,7 @@ public enum RunEvent implements LifecycleEvents<Run> {
     BUILD,
     // COMPLETE,
     DELETE,
-    // ERROR,
+    ERROR,
     // LOOP,
     RESUME,
     RUN,

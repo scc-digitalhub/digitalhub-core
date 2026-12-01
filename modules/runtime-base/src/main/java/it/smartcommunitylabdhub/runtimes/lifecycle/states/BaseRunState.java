@@ -74,10 +74,17 @@ public class BaseRunState<
 
     //TODO evaluate splitting to factory classes
     protected Transition.Builder<String, String, Run> toError() {
-        //(ERROR)->ERROR
-        //NOTE: this is a callback, no event should lead to error
+        //(ERROR)->ERROR: observed (handle, with the runnable) or commanded (perform ERROR)
+        return errorTransition().event(RunEvent.ERROR.name());
+    }
+
+    protected Transition.Builder<String, String, Run> toErrorObserved() {
+        //->ERROR reachable only via handle: no command can interrupt (ex. a detached delete)
+        return errorTransition();
+    }
+
+    private Transition.Builder<String, String, Run> errorTransition() {
         return new Transition.Builder<String, String, Run>()
-            // .event(RunEvent.ERROR.name())
             .nextState(RunState.ERROR.name())
             .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
@@ -90,12 +97,13 @@ public class BaseRunState<
                     run.setStatus(MapUtils.mergeMultipleMaps(run.getStatus(), status.toMap()))
                 );
 
-                //final state, cleanup (a failed delete is not cleaned up again)
-                if (runnable != null && !RunState.DELETING.name().equals(currentState)) {
+                //final state, cleanup: observed, handled or commanded alike (nothing left behind), the
+                //runtime decides if there is anything to delete (404 is done). A failed delete is not
+                //cleaned up again
+                if (!RunState.DELETING.name().equals(currentState)) {
                     return operation(RunnableAction.DELETE, runtime.delete(run));
                 }
 
-                //no-op, nothing happened yet
                 return Optional.empty();
             });
     }
