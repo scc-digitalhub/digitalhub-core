@@ -119,8 +119,7 @@ public abstract class BaseEntityController<D extends BaseDTO, F extends EntityFi
     @DeleteMapping(path = "")
     public void deleteAll(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name,
-        @RequestParam(required = false) Boolean cascade
+        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name
     ) throws StoreException {
         if (versionableService == null) {
             throw new UnsupportedOperationException("versionable service not available");
@@ -128,7 +127,7 @@ public abstract class BaseEntityController<D extends BaseDTO, F extends EntityFi
 
         //delete all versions of the dto
         for (D dto : versionableService.findAll(project, name)) {
-            entityService.delete(dto.getId(), cascade);
+            entityService.delete(dto.getId());
         }
     }
 
@@ -241,8 +240,7 @@ public abstract class BaseEntityController<D extends BaseDTO, F extends EntityFi
     @DeleteMapping(path = "/{id}")
     public void deleteById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(required = false) Boolean cascade
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException, StoreException {
         D dto = entityService.get(id);
 
@@ -251,6 +249,6 @@ public abstract class BaseEntityController<D extends BaseDTO, F extends EntityFi
             throw new IllegalArgumentException("invalid project");
         }
 
-        entityService.delete(id, cascade);
+        entityService.delete(id);
     }
 }

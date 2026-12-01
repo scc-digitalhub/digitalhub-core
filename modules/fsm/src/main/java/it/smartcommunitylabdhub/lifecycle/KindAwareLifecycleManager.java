@@ -89,4 +89,9 @@ public class KindAwareLifecycleManager<D extends BaseDTO & SpecDTO & StatusDTO> 
     public <I extends Serializable> D handle(@NotNull D dto, String nexState, I input) {
         return getManager(resolve(dto)).handle(dto, nexState, input);
     }
+
+    @Override
+    public <I extends Serializable> D handle(@NotNull D dto, String nexState, I input, boolean traverse) {
+        return getManager(resolve(dto)).handle(dto, nexState, input, traverse);
+    }
 }

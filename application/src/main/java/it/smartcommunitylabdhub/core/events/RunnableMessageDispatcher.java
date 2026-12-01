@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.core.events;
 
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.runtimes.events.RunnableListener;
 import java.util.HashMap;
 import java.util.List;
@@ -66,32 +67,34 @@ public class RunnableMessageDispatcher {
 
     @Async
     @EventListener
-    public void listen(RunRunnable runnable) {
-        if (runnable == null) {
+    public void listen(RunnableOperation<?> operation) {
+        if (operation == null) {
             return;
         }
 
-        receive(MessageBuilder.withPayload(runnable).build());
+        receive(MessageBuilder.withPayload(operation).build());
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    public void receive(Message<? extends RunRunnable> message) {
+    public void receive(Message<? extends RunnableOperation<?>> message) {
         if (message == null) {
             return;
         }
 
-        RunRunnable runnable = message.getPayload();
-        if (runnable == null) {
+        RunnableOperation<?> operation = message.getPayload();
+        if (operation == null || operation.getRunnable() == null) {
             return;
         }
+
+        RunRunnable runnable = operation.getRunnable();
         RunnableListener listener = listeners.get(runnable.getClass());
         if (listener == null) {
             log.warn("no listener registered for runnable class {}", runnable.getClass().getName());
             return;
         }
 
-        log.debug("dispatch runnable event for {}", runnable.getClass().getSimpleName());
+        log.debug("dispatch {} for {} {}", operation.getAction(), runnable.getClass().getSimpleName(), runnable.getId());
 
-        listener.listen(runnable);
+        listener.listen(operation);
     }
 }

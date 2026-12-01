@@ -23,7 +23,7 @@
 
 package it.smartcommunitylabdhub.runtimes.events;
 
-import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.support.MessageBuilder;
@@ -37,16 +37,16 @@ public class RunnableMessagePublisher {
         this.channel = runnableMessageChannel;
     }
 
-    public void publish(RunRunnable runnable) {
-        if (runnable == null) {
+    public void publish(RunnableOperation<?> operation) {
+        if (operation == null || operation.getRunnable() == null) {
             return;
         }
 
-        log.debug("publish message for runnable {}", runnable.getId());
+        log.debug("publish {} for runnable {}", operation.getAction(), operation.getId());
         if (log.isTraceEnabled()) {
-            log.trace("publishing runnable event for runnable {}", runnable.getId());
+            log.trace("publishing operation: {}", operation);
         }
 
-        channel.send(MessageBuilder.withPayload(runnable).build());
+        channel.send(MessageBuilder.withPayload(operation).build());
     }
 }

@@ -36,7 +36,6 @@ import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.lifecycle.RunState;
 import it.smartcommunitylabdhub.runs.persistence.RunEntity;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
-import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,10 +45,21 @@ import org.springframework.validation.BindException;
 import org.springframework.validation.annotation.Validated;
 
 @Service
-@Transactional
 @Validated
 @Slf4j
 public class RunEntityServiceImpl extends BaseEntityServiceImpl<Run, RunEntity> {
+
+    //runs: no caller effect, the run lifecycle manager concludes the delete itself once the
+    //runnable (child of the run) is gone, for every caller of perform(DELETE)
+    @Override
+    protected Run doDelete(@NotNull String id, @NotNull Run e) throws StoreException {
+        StatusFieldAccessor status = StatusFieldAccessor.with(e.getStatus());
+        if (getLifecycleManager() != null && !RunState.DELETED.name().equals(status.getState())) {
+            return getLifecycleManager().perform(e, "DELETE");
+        }
+
+        return super.doDelete(id, e);
+    }
 
     private EntityRepository<Project> projectRepository;
 

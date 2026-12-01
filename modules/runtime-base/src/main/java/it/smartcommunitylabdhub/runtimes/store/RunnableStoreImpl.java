@@ -95,6 +95,12 @@ public class RunnableStoreImpl<T extends RunRunnable> implements RunnableStore<T
     }
 
     @Override
+    public List<String> findIds() {
+        log.debug("find ids of runnable {}", clazz.getName());
+        return runnableRepository.findIds(clazz.getName());
+    }
+
+    @Override
     public List<T> findAll() {
         log.debug("find all runnable {}", clazz.getName());
 

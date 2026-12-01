@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -120,26 +119,27 @@ public abstract class TemplateServiceImpl<D> implements TemplateService<D>, Init
     public void setTemplateProviders(List<TemplateProvider<D>> templateProviders) {
         this.templateProviders = templateProviders;
     }
-    
+
     @Override
     public void afterPropertiesSet() throws Exception {
         log.debug("Load templates for {}...", type);
-        List<Template> list = readTemplates(templatesPath);
+        List<Template> list = new ArrayList<>(readTemplates(templatesPath));
+
         if (templateProviders != null) {
             log.debug("Load templates from providers for {}...", type);
-            String key = type.getSimpleName().toLowerCase();
-            for (TemplateProvider<D> provider : templateProviders) {
-                List<Template> providerTemplates = provider.getTemplates();
-                if (providerTemplates != null) {
-                    providerTemplates.forEach(t -> t.setType(key));
-                    list.addAll(providerTemplates);
-                }
+            templateProviders.forEach(provider -> list.addAll(readTemplates(provider)));
+        }
+
+        //keep the first template for every id, discard duplicates
+        Map<String, Template> map = new LinkedHashMap<>();
+        for (Template template : list) {
+            if (map.putIfAbsent(template.getId(), template) != null) {
+                log.error("Duplicated template id {} for {}: discarded {}", template.getId(), type, template.getName());
             }
         }
-        this.templates = list.stream().collect(Collectors.toMap(Template::getId, t -> t));
+        this.templates = map;
 
-
-        log.debug("Initialized {} templates for {}", list.size(), type);
+        log.debug("Initialized {} templates for {}", map.size(), type);
     }
 
     @Override
@@ -165,18 +165,7 @@ public abstract class TemplateServiceImpl<D> implements TemplateService<D>, Init
                 try {
                     //read via mapper
                     Template template = mapper.readValue(resource.getInputStream(), Template.class);
-                    // force inject type
-                    template.setType(key);
-                    //generate id if missing
-                    if (!StringUtils.hasText(template.getId())) {
-                        template.setId(keyGenerator.generateKey());
-                    }
-
-                    //sanitize content
-                    sanitize(template);
-
-                    //discard invalid
-                    validate(template);
+                    prepare(template);
 
                     result.add(template);
                 } catch (IllegalArgumentException | IOException | NoSuchEntityException e1) {
@@ -192,6 +181,63 @@ public abstract class TemplateServiceImpl<D> implements TemplateService<D>, Init
         }
 
         return result;
+    }
+
+    /*
+     * Providers are read once at startup: every template is copied and goes through
+     * the same checks as the ones read from files. Failures are isolated: an invalid
+     * template or a failing provider is logged and skipped.
+     */
+    private List<Template> readTemplates(TemplateProvider<D> provider) {
+        List<Template> result = new ArrayList<>();
+        String name = provider.getClass().getName();
+
+        try {
+            List<Template> list = provider.getTemplates();
+            if (list == null) {
+                return result;
+            }
+
+            for (Template t : list) {
+                try {
+                    //work on a copy: provider templates are never modified
+                    Template template = mapper.convertValue(t, Template.class);
+                    prepare(template);
+
+                    result.add(template);
+                } catch (RuntimeException e1) {
+                    log.error(
+                        "Error reading template {} from provider {}: {}",
+                        t != null ? t.getName() : null,
+                        name,
+                        e1.getMessage()
+                    );
+                }
+            }
+        } catch (RuntimeException e) {
+            log.error("Error reading templates from provider {}: {}", name, e.getMessage());
+        }
+
+        return result;
+    }
+
+    private void prepare(Template template) {
+        if (template == null) {
+            throw new IllegalArgumentException("invalid or missing template");
+        }
+
+        // force inject type
+        template.setType(type.getSimpleName().toLowerCase());
+        //generate id if missing
+        if (!StringUtils.hasText(template.getId())) {
+            template.setId(keyGenerator.generateKey());
+        }
+
+        //sanitize content
+        sanitize(template);
+
+        //discard invalid
+        validate(template);
     }
 
     private void validate(Template template) {

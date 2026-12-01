@@ -63,17 +63,30 @@ public class K8sDeploymentMonitor extends K8sBaseMonitor<K8sDeploymentRunnable> 
     }
 
     @Override
+    protected boolean exists(K8sDeploymentRunnable runnable) throws K8sFrameworkException {
+        //main resources of the runnable
+        return found(() -> framework.get(framework.build(runnable)));
+    }
+
+    @Override
     public K8sDeploymentRunnable refresh(K8sDeploymentRunnable runnable) {
         try {
             V1Deployment deployment = framework.get(framework.build(runnable));
 
             // check status
             // if ERROR signal, otherwise let RUNNING
-            if (deployment == null || deployment.getStatus() == null) {
-                // something is missing, no recovery
-                log.error("Missing or invalid deployment for {}", runnable.getId());
+            if (deployment == null) {
+                //defensive: the API throws on missing resources
+                log.error("Missing deployment for {}", runnable.getId());
                 runnable.setState(K8sRunnableState.ERROR.name());
-                runnable.setError("Deployment missing or invalid");
+                runnable.setError("Deployment missing");
+                return runnable;
+            }
+
+            if (deployment.getStatus() == null) {
+                //just created: status not known yet, check again next cycle
+                log.debug("deployment {} has no status yet", runnable.getId());
+                return runnable;
             }
 
             log.debug("deployment status: replicas {}", deployment.getStatus().getReadyReplicas());

@@ -121,11 +121,10 @@ public class ContainerImageContextController {
     @DeleteMapping(path = "")
     public void deleteAllContainerImages(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name,
-        @RequestParam(required = false) Boolean cascade
+        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name
     ) throws StoreException {
         for (ContainerImage containerImage : versionableService.findAll(project, name)) {
-            entityService.delete(containerImage.getId(), cascade);
+            entityService.delete(containerImage.getId());
         }
     }
 
@@ -174,8 +173,7 @@ public class ContainerImageContextController {
     @DeleteMapping(path = "/{id}")
     public void deleteContainerImageById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(required = false) Boolean cascade
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException, StoreException {
         ContainerImage containerImage = entityService.get(id);
 
@@ -184,6 +182,6 @@ public class ContainerImageContextController {
             throw new IllegalArgumentException("invalid project");
         }
 
-        entityService.delete(id, cascade);
+        entityService.delete(id);
     }
 }

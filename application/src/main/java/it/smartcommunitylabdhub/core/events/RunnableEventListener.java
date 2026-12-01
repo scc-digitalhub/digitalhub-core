@@ -26,11 +26,14 @@ package it.smartcommunitylabdhub.core.events;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
+import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
 import it.smartcommunitylabdhub.core.runs.lifecycle.KindAwareRunLifecycleManager;
+import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.RunManager;
+import it.smartcommunitylabdhub.runs.lifecycle.RunState;
 import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
 import it.smartcommunitylabdhub.runtimes.store.RunnableStore;
 import java.util.Collection;
@@ -193,6 +196,24 @@ public class RunnableEventListener {
                 return;
             }
 
+            //runnables never drive a run delete: DELETING/DELETED only acknowledge a delete requested by
+            //the core (the run delete, or the cleanup of completed or failed runs)
+            if (RunState.DELETING.name().equals(state) || RunState.DELETED.name().equals(state)) {
+                log.debug("runnable for run {} {}, nothing to handle", id, state);
+                return;
+            }
+
+            //a run being deleted only reacts to a failed delete
+            String runState = StatusFieldAccessor.with(run.getStatus()).getState();
+            if (RunState.DELETING.name().equals(runState)) {
+                if (RunState.ERROR.name().equals(state)) {
+                    wrap(run, event.getRunnable(), (r, rb) -> runManager.handle(r, RunState.ERROR.name(), rb, false));
+                } else {
+                    log.debug("run {} is deleting, ignore runnable state {}", id, state);
+                }
+                return;
+            }
+
             // handle with manager
             // Note: we always handle the event, as it can be a progress update
             // even if the state is the same (e.g., RUNNING)
@@ -204,7 +225,11 @@ public class RunnableEventListener {
             // even if the state is not changed
             // Finally, we may want to log or track progress even if the state is the same
             // for monitoring purposes
-            wrap(run, event.getRunnable(), (r, rb) -> runManager.handle(r, state, rb));
+            //observed state: one direct step, never a path (paths may cross commands as STOP, RESUME, DELETE)
+            wrap(run, event.getRunnable(), (r, rb) -> runManager.handle(r, state, rb, false));
+        } catch (InvalidTransitionException e) {
+            //no direct transition from the current state: stale or repeated observation, ignore
+            log.debug("ignore runnable state {} for run {}: {}", event.getState(), id, e.getMessage());
         } catch (Exception e) {
             log.error("Error handling runnable changed event: {}", e.getMessage(), e);
         } finally {

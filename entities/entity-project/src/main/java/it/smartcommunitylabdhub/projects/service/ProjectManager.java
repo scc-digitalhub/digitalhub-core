@@ -113,9 +113,8 @@ public interface ProjectManager {
         throws NoSuchEntityException, BindException, IllegalArgumentException, SystemException;
 
     /**
-     * Delete a specific project via unique ID, with optional cascade
+     * Delete a specific project via unique ID, with everything it contains
      * @param id
-     * @param cascade
      */
-    void deleteProject(@NotNull String id, @Nullable Boolean cascade) throws SystemException;
+    void deleteProject(@NotNull String id) throws SystemException;
 }

@@ -23,75 +23,95 @@
 
 package it.smartcommunitylabdhub.framework.k8s.config;
 
-import io.fabric8.kubernetes.client.KubernetesClient;
+import io.kubernetes.client.openapi.ApiClient;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.framework.k8s.annotations.ConditionalOnKubernetes;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor.K8sDeploymentMonitor;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor.K8sJobMonitor;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor.K8sServeMonitor;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.watcher.K8sDeploymentWatcher;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.watcher.K8sJobWatcher;
-import it.smartcommunitylabdhub.framework.k8s.infrastructure.watcher.K8sServeWatcher;
+import it.smartcommunitylabdhub.commons.annotations.infrastructure.MonitorComponent;
+import it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor.K8sBaseMonitor;
+import it.smartcommunitylabdhub.framework.k8s.infrastructure.watcher.K8sWatcher;
+import it.smartcommunitylabdhub.framework.k8s.infrastructure.watcher.RefreshCoalescer;
+import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sBuilderHelper;
 import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sLabelHelper;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.annotation.Order;
+import org.springframework.util.ClassUtils;
 
+/**
+ * Watchers: informers on our resources trigger the refresh of their runnables, without waiting for
+ * the poll cycle
+ */
 @Configuration
 @Slf4j
 @Order(7)
 @ConditionalOnKubernetes
+@ConditionalOnProperty(name = "kubernetes.watchers.enabled", havingValue = "true", matchIfMissing = true)
 public class K8sWatcherConfig {
 
-    @Autowired
-    private KubernetesClient kubernetesClient;
-
-    @Autowired
-    private K8sLabelHelper k8sLabelHelper;
-
-    @Autowired
-    private ApplicationProperties applicationProperties;
-
-    @Value("${kubernetes.namespace}")
-    private String namespace;
-
     @Bean
-    @ConditionalOnKubernetes
-    public K8sJobWatcher k8sJobWatcher(K8sJobMonitor k8sJobMonitor) {
-        K8sJobWatcher watcher = new K8sJobWatcher(kubernetesClient, k8sJobMonitor);
-        watcher.setK8sLabelHelper(k8sLabelHelper);
-        watcher.setNamespace(namespace);
-        watcher.setApplicationProperties(applicationProperties);
+    public K8sWatcher k8sWatcher(
+        ApiClient apiClient,
+        K8sLabelHelper k8sLabelHelper,
+        ApplicationProperties applicationProperties,
+        List<K8sBaseMonitor<?>> k8sMonitors,
+        @Value("${kubernetes.namespace}") String namespace,
+        @Value("${kubernetes.watchers.threads:2}") int threads,
+        @Value("${kubernetes.watchers.quiet-delay:2}") int quietDelay,
+        @Value("${kubernetes.watchers.max-delay:10}") int maxDelay
+    ) {
+        //monitors by framework label
+        Map<String, K8sBaseMonitor<?>> monitors = new HashMap<>();
+        for (K8sBaseMonitor<?> monitor : k8sMonitors) {
+            MonitorComponent annotation = AnnotationUtils.findAnnotation(
+                ClassUtils.getUserClass(monitor),
+                MonitorComponent.class
+            );
+            if (annotation != null) {
+                monitors.put(K8sBuilderHelper.sanitizeNames(annotation.framework()), monitor);
+            }
+        }
 
-        watcher.start();
+        //our resources only
+        String labelSelector =
+            "app.kubernetes.io/managed-by=" +
+            K8sLabelHelper.NAME +
+            ",app.kubernetes.io/part-of=" +
+            K8sBuilderHelper.sanitizeNames(applicationProperties.getName());
 
-        return watcher;
-    }
+        AtomicInteger counter = new AtomicInteger();
+        ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(Math.max(1, threads), r -> {
+            Thread t = new Thread(r);
+            t.setName("k8s-watch-" + counter.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+        });
 
-    @Bean
-    @ConditionalOnKubernetes
-    public K8sDeploymentWatcher k8sDeploymentWatcher(K8sDeploymentMonitor k8sDeploymentMonitor) {
-        K8sDeploymentWatcher watcher = new K8sDeploymentWatcher(kubernetesClient, k8sDeploymentMonitor);
-        watcher.setK8sLabelHelper(k8sLabelHelper);
-        watcher.setNamespace(namespace);
-        watcher.setApplicationProperties(applicationProperties);
+        RefreshCoalescer coalescer = new RefreshCoalescer(
+            scheduler,
+            Duration.ofSeconds(quietDelay),
+            Duration.ofSeconds(maxDelay)
+        );
 
-        watcher.start();
-
-        return watcher;
-    }
-
-    @Bean
-    @ConditionalOnKubernetes
-    public K8sServeWatcher k8sServeWatcher(K8sServeMonitor k8sServeMonitor) {
-        K8sServeWatcher watcher = new K8sServeWatcher(kubernetesClient, k8sServeMonitor);
-        watcher.setK8sLabelHelper(k8sLabelHelper);
-        watcher.setNamespace(namespace);
-        watcher.setApplicationProperties(applicationProperties);
-
+        K8sWatcher watcher = new K8sWatcher(
+            apiClient,
+            namespace,
+            labelSelector,
+            k8sLabelHelper,
+            monitors,
+            scheduler,
+            coalescer
+        );
         watcher.start();
 
         return watcher;

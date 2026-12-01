@@ -60,16 +60,29 @@ public class K8sJobMonitor extends K8sBaseMonitor<K8sJobRunnable> {
     }
 
     @Override
+    protected boolean exists(K8sJobRunnable runnable) throws K8sFrameworkException {
+        //main resources of the runnable
+        return found(() -> framework.get(framework.build(runnable)));
+    }
+
+    @Override
     public K8sJobRunnable refresh(K8sJobRunnable runnable) {
         try {
             log.debug("load job for {}", runnable.getId());
             V1Job job = framework.get(framework.build(runnable));
 
-            if (job == null || job.getStatus() == null) {
-                // something is missing, no recovery
-                log.error("Missing or invalid job for {}", runnable.getId());
+            if (job == null) {
+                //defensive: the API throws on missing resources
+                log.error("Missing job for {}", runnable.getId());
                 runnable.setState(K8sRunnableState.ERROR.name());
-                runnable.setError("Job missing or invalid");
+                runnable.setError("Job missing");
+                return runnable;
+            }
+
+            if (job.getStatus() == null) {
+                //just created: status not known yet, check again next cycle
+                log.debug("job {} has no status yet", runnable.getId());
+                return runnable;
             }
 
             if (log.isTraceEnabled()) {

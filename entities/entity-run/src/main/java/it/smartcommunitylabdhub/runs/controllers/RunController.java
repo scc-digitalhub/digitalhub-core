@@ -116,14 +116,14 @@ public class RunController {
         return runManager.update(id, dto);
     }
 
-    @Operation(summary = "Delete a run", description = "Delete a specific run, with optional cascade on logs")
+    @Operation(summary = "Delete a run", description = "Delete a specific run")
     @DeleteMapping(path = "/{id}")
     public Run deleteRun(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id)
         throws NoSuchEntityException, StoreException {
         Run run = runManager.get(id);
 
         //delete via manager
-        return runManager.delete(run.getId(), true);
+        return runManager.delete(run.getId());
     }
 
     @Operation(summary = "Perform action on a specific run")

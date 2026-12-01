@@ -123,21 +123,19 @@ public class ContainerImageController {
     @Operation(summary = "Delete a specific containerImage version")
     @DeleteMapping(path = "/{id}")
     public void deleteContainerImageById(
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(required = false) Boolean cascade
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException, StoreException {
-        entityService.delete(id, cascade);
+        entityService.delete(id);
     }
 
     @Operation(summary = "Delete all version of an containerImage")
     @DeleteMapping(path = "")
     public void deleteAllContainerImages(
         @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name,
-        @RequestParam(required = false) Boolean cascade
+        @ParameterObject @RequestParam @Valid @NotNull @Pattern(regexp = Keys.NAME_PATTERN) String name
     ) throws StoreException {
         for (ContainerImage containerImage : versionableService.findAll(project, name)) {
-            entityService.delete(containerImage.getId(), cascade);
+            entityService.delete(containerImage.getId());
         }
     }
 }
