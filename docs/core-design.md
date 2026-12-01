@@ -173,6 +173,10 @@ Deleting an object usually means cleaning up what it owns: child objects (a proj
 
 There is no `cascade` option: every delete, on every path (API, bulk, operations, internal), cleans up what the object owns. No orphans. What the platform must not remove is protected by ownership, not by a flag: external files and resources are never owned (see "Files and ownership").
 
+**No orphans and no invisible resources.** An object is removed only when nothing it owns is left. While children or owned content remain, the delete keeps going (`DELETING`, retried) or ends in ERROR, possibly by timeout; it never concludes `DELETED` and drops the object with children still there. Eventually ERROR by timeout is acceptable; leaving something behind without a visible owner is not. A project is never removed while any of its children exist.
+
+Runs are derived from an executable parent (a function, a workflow) but live by themselves once created: a run is a visible object of its project, owned by the project. Where a run starts other runs (the steps of a Hera or KFP pipeline), deleting it requests the deletion of those runs, which complete it on their own, with their own retries; a failure stays visible on them, and they are still removed with the project. Nothing in the run lifecycle waits for them.
+
 **Finalizers are effects on the `onDeleting` stage**, many per type, ordered with `@Order`, idempotent (retries re-run them). They use services and managers, never repositories: children have children, and going through their lifecycle keeps every level consistent. Shared logic lives in base classes extended per type (`BaseFilesFinalizer` and `BaseVersionableFilesFinalizer` for artifacts, data items, models and extensions, see "Files and ownership"; `BaseEntityMetricsFinalizer` for runs and models).
 
 ### With a lifecycle
