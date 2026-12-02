@@ -45,9 +45,15 @@ public class DocumentSection {
     private List<EntityRef> reports;
 
     public enum SectionFormat {
+        SUMMARY, 
         MODELCARD,
         DATACARD,
         SYSTEMCARD,
+        TECHNICAL_DOCUMENTATION, 
+        DCAT, 
+        PROV,
+        DPV, 
+        OSCAL,
         OTHER,
     }
 }

@@ -247,7 +247,7 @@ export const COMPLIANCE_SCHEMAS: Record<string, JSONSchemaNode> = {
     properties: {
       title: { type: "string" },
       content: { type: "string", description: "compliance.explanations.documentContent" },
-      format: { type: "string", enum: ["MODELCARD", "DATACARD", "SYSTEMCARD", "OTHER"] },
+      format: { type: "string", enum: ["MODELCARD", "DATACARD", "SYSTEMCARD", "SUMMARY", "TECHNICAL_DOCUMENTATION", "DCAT", "PROV", "DPV", "OSCAL", "OTHER"] },
       format_value: { type: "string" },
       subsections: { type: "array", items: { $ref: "DocumentSection" } },
       specification: { type: "object", description: "compliance.explanations.documentSpecification" },
