@@ -13,25 +13,22 @@ import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
+import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.framework.k8s.model.ContextRef;
 import it.smartcommunitylabdhub.framework.k8s.model.ContextSource;
 import it.smartcommunitylabdhub.models.Model;
 import it.smartcommunitylabdhub.models.ModelManager;
 import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
-import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.util.StringUtils;
 
@@ -46,12 +43,6 @@ public final class TvmRunnerHelper {
         "benchmark.py",
         "toolchain.py"
     );
-
-    public static final String NODE_ARCH_LABEL = "kubernetes.io/arch";
-
-    // Accept both JSON targets and LLVM target flags.
-    private static final Pattern TARGET_TRIPLE = Pattern.compile("mtriple\"?\\s*[:=]\\s*\"?([\\w.-]+)");
-    private static final Pattern TARGET_X86_CPU = Pattern.compile("mcpu\"?\\s*[:=]\\s*\"?x86-64");
 
     private static final DefaultResourceLoader RESOURCE_LOADER = new DefaultResourceLoader();
     private static final Map<String, String> SHARED_SCRIPT_CACHE = new ConcurrentHashMap<>();
@@ -126,6 +117,17 @@ public final class TvmRunnerHelper {
         return model;
     }
 
+    public static String modelTarget(Model model) {
+        Object target = model.getSpec().get("target");
+        if (target == null && model.getSpec().get("manifest") instanceof Map<?, ?> manifest) {
+            target = manifest.get("target");
+        }
+        if (target instanceof Map<?, ?>) {
+            return JacksonMapper.OBJECT_MAPPER.valueToTree(target).toString();
+        }
+        return target instanceof String text ? text : null;
+    }
+
     public static String resolveModelPath(String reference, ModelManager modelManager) {
         if (!StringUtils.hasText(reference)) {
             throw new IllegalArgumentException("model path is missing or invalid");
@@ -184,55 +186,5 @@ public final class TvmRunnerHelper {
         } catch (ArithmeticException e) {
             throw new IllegalArgumentException("CPU quantity is too large: " + value, e);
         }
-    }
-
-    // Fall back to the target for models published before target_triple was recorded.
-    public static String modelArchitecture(Map<String, Serializable> spec) {
-        if (spec == null) {
-            return null;
-        }
-        if (
-            spec.get("manifest") instanceof Map<?, ?> manifest &&
-            manifest.get("target_triple") instanceof String triple &&
-            StringUtils.hasText(triple)
-        ) {
-            String architecture = tripleArchitecture(triple);
-            if (architecture == null) {
-                throw new IllegalArgumentException(
-                    "No serve node architecture mapping for model target_triple: " + triple
-                );
-            }
-            return architecture;
-        }
-        return spec.get("target") instanceof String target ? targetArchitecture(target) : null;
-    }
-
-    // Host-dependent targets such as plain "llvm" have no fixed architecture.
-    public static String targetArchitecture(String target) {
-        if (!StringUtils.hasText(target)) {
-            return null;
-        }
-        Matcher triple = TARGET_TRIPLE.matcher(target);
-        if (triple.find()) {
-            return tripleArchitecture(triple.group(1));
-        }
-        return TARGET_X86_CPU.matcher(target).find() ? "amd64" : null;
-    }
-
-    public static String tripleArchitecture(String triple) {
-        String arch = triple.split("-", 2)[0].toLowerCase(Locale.ROOT);
-        if (arch.equals("x86_64") || arch.equals("amd64")) {
-            return "amd64";
-        }
-        if (arch.equals("aarch64") || arch.equals("arm64")) {
-            return "arm64";
-        }
-        if (arch.equals("arm") || arch.startsWith("armv") || arch.startsWith("thumb")) return "arm";
-        return switch (arch) {
-            case "riscv64", "s390x" -> arch;
-            case "powerpc64le", "ppc64le" -> "ppc64le";
-            case "i386", "i486", "i586", "i686" -> "386";
-            default -> null;
-        };
     }
 }

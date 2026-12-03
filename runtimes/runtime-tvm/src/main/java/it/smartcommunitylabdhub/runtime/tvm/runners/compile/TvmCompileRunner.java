@@ -9,12 +9,14 @@ package it.smartcommunitylabdhub.runtime.tvm.runners.compile;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.accessors.spec.TaskSpecAccessor;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
+import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sBuilderHelper;
 import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sLabelHelper;
 import it.smartcommunitylabdhub.framework.k8s.model.ContextRef;
 import it.smartcommunitylabdhub.framework.k8s.model.ContextSource;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreEnv;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sJobRunnable;
+import it.smartcommunitylabdhub.models.Model;
 import it.smartcommunitylabdhub.models.ModelManager;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.tvm.config.TvmProperties;
@@ -87,7 +89,15 @@ public class TvmCompileRunner extends TvmBaseRunner {
                     "(function.spec.ir_model is empty)"
             );
         }
-        String irFolder = TvmRunnerHelper.resolveModelDir(irModelKey, modelManager);
+        String irPath = irModelKey;
+        if (irModelKey.startsWith(Keys.STORE_PREFIX)) {
+            Model ir = TvmRunnerHelper.resolveModel(irModelKey, modelManager);
+            irPath = TvmRunnerHelper.modelPath(ir, irModelKey);
+            irModelKey = ir.getKey();
+        }
+        // Keep the exact input even if a newer Build completes while this Job runs.
+        run.setSpec(MapUtils.mergeMultipleMaps(run.getSpec(), Map.of("ir_model_path", irModelKey)));
+        String irFolder = TvmRunnerHelper.modelDir(irPath);
 
         Integer cpuCores = requestedCpuCores(taskSpec);
         Integer targetNumCores = optimization.getTargetNumCores() != null ? optimization.getTargetNumCores() : cpuCores;
@@ -117,6 +127,11 @@ public class TvmCompileRunner extends TvmBaseRunner {
         // In-pod path only: compile_model.py reads it as it is.
         addEnv(envs, "TVM_PARAMS_FILE", optimization.getParamsPath());
         addEnv(envs, "TVM_TAG", runSpec.getTag());
+        boolean offlineCompile = Integer.valueOf(0).equals(optimization.getBenchmarkRuns())
+            && tuning.getTuningMode() != TvmTuningMode.tune;
+        if (cuda && offlineCompile) {
+            envs.add(new CoreEnv("TVM_OFFLINE_CUDA_COMPILE", "true"));
+        }
         addEnv(envs, "TVM_BENCHMARK_RUNS", optimization.getBenchmarkRuns());
         addTuningEnvironment(envs, runSpec, cpuCores, cuda);
         // Only store:// references can participate in entity lineage.
@@ -145,13 +160,12 @@ public class TvmCompileRunner extends TvmBaseRunner {
 
         String image = resolveImage(
             runSpec.getImage(),
-            properties.getCompiler(),
-            "no compiler image configured: set run.image or runtime.tvm.compiler"
+            cuda ? properties.getCompilerCuda() : properties.getCompiler(),
+            "no compiler image configured for this target: set run.image or configure the toolkit image"
         );
 
         return applyCommon(
             K8sJobRunnable.builder()
-                .nodeSelector(architectureSelector(explicitTarget ? null : profile.compilerArchitecture()))
                 .command("/bin/bash")
                 .args(new String[] { homeDir + "/" + TvmRunnerHelper.ENTRYPOINT_NAME })
                 .contextSources(contextSources)

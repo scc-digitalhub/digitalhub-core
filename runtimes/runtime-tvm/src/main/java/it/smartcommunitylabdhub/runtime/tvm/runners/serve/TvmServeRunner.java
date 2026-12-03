@@ -24,6 +24,7 @@ import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.tvm.config.TvmProperties;
 import it.smartcommunitylabdhub.runtime.tvm.runners.TvmBaseRunner;
 import it.smartcommunitylabdhub.runtime.tvm.runners.TvmRunnerHelper;
+import it.smartcommunitylabdhub.runtime.tvm.specs.compile.TvmTargetValidator;
 import it.smartcommunitylabdhub.runtime.tvm.specs.serve.TvmServeRunSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.serve.TvmServeTaskSpec;
 import java.util.ArrayList;
@@ -64,9 +65,12 @@ public class TvmServeRunner extends TvmBaseRunner {
 
         String modelKey = resolveModelKey(runSpec.getSoModelPath());
         Model model = resolveCompiledModel(modelKey);
+        Object state = run.getStatus().get("state");
+        if (("CREATED".equals(state) || "BUILT".equals(state)) && !"READY".equals(model.getStatus().get("state"))) {
+            throw new IllegalArgumentException("The selected tvm-so Model must be READY: " + modelKey);
+        }
         String modelFolder = TvmRunnerHelper.modelDir(TvmRunnerHelper.modelPath(model, modelKey));
         String modelDir = homeDir + "/model";
-        String architecture = modelArchitecture(modelKey, model);
 
         List<CoreEnv> envs = createEnvList(run, taskSpec);
         envs.add(new CoreEnv("TVM_TASK_KIND", TvmServeTaskSpec.KIND));
@@ -83,8 +87,8 @@ public class TvmServeRunner extends TvmBaseRunner {
 
         String image = resolveImage(
                 runSpec.getImage(),
-                properties.getServe(),
-                "no serve image configured: set run.image or runtime.tvm.serve");
+                usesCuda(model) ? properties.getServeCuda() : properties.getServe(),
+                "no serving image configured for this model: set run.image or configure the runtime image");
 
         List<CorePort> servicePorts = List.of(
                 new CorePort(HTTP_PORT, HTTP_PORT, AppProtocol.openinference_v2),
@@ -109,7 +113,6 @@ public class TvmServeRunner extends TvmBaseRunner {
         // Leave command/args unset to use the serving image's ENTRYPOINT.
         return applyCommon(
                 K8sServeRunnable.builder()
-                        .nodeSelector(architectureSelector(architecture))
                         .replicas(runSpec.getReplicas())
                         .servicePorts(servicePorts)
                         .serviceType(runSpec.getServiceType())
@@ -153,15 +156,10 @@ public class TvmServeRunner extends TvmBaseRunner {
         return soModelPath;
     }
 
-    private String modelArchitecture(String modelKey, Model model) {
-        if (model == null) {
-            return null;
-        }
-        String architecture = TvmRunnerHelper.modelArchitecture(model.getSpec());
-        if (architecture == null) {
-            log.warn("no target architecture in {}: the serve pod can run on any node", modelKey);
-        }
-        return architecture;
+    private static boolean usesCuda(Model model) {
+        String target = TvmRunnerHelper.modelTarget(model);
+        return target != null && target.stripLeading().startsWith("{") &&
+                "cuda".equals(TvmTargetValidator.parse(target).path("kind").asText());
     }
 
     // Each worker owns a thread pool: split the pod's CPUs to avoid

@@ -220,6 +220,10 @@ def simplify_graph(model):
     return simplified
 
 
+def standard_opset(model) -> int | None:
+    return next((op.version for op in model.opset_import if op.domain in ("", "ai.onnx")), None)
+
+
 def prepare(model, args: argparse.Namespace, simplify: bool):
     """Convert the opset before simplification and shape inference, which depend on it."""
     from onnx import shape_inference, version_converter
@@ -228,7 +232,7 @@ def prepare(model, args: argparse.Namespace, simplify: bool):
 
     if args.target_opset is not None:
         print(
-            f"      converting opset {model.opset_import[0].version} -> {args.target_opset}"
+            f"      converting opset {standard_opset(model)} -> {args.target_opset}"
         )
         try:
             model = version_converter.convert_version(model, args.target_opset)
@@ -360,7 +364,7 @@ def build_metadata(
         "source_format": "onnx",
         "source_sha256": sha256_of(source),
         "tvm_version": tvm_version,
-        "opset": prepared.opset_import[0].version,
+        "opset": standard_opset(prepared),
         "model_name": args.name,
         "keep_params_in_input": args.keep_params_in_input,
         "sanitize_input_names": args.sanitize_input_names,
@@ -383,7 +387,7 @@ def main(argv: list[str] | None = None) -> None:
 
     step(1, STEPS, f"loading {source}")
     model = onnx.load(str(source))
-    print(f"      {len(model.graph.node)} nodes, opset {model.opset_import[0].version}")
+    print(f"      {len(model.graph.node)} nodes, opset {standard_opset(model)}")
 
     step(2, STEPS, "preparing the ONNX graph")
     try:

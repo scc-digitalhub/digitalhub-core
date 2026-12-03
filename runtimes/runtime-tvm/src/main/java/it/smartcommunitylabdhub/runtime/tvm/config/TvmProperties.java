@@ -35,8 +35,9 @@ public class TvmProperties {
     private Map<String, String> builders;
 
     private String compiler;
-
+    private String compilerCuda;
     private String serve;
+    private String serveCuda;
 
     private String entrypoint;
     private Map<String, String> builderScripts;

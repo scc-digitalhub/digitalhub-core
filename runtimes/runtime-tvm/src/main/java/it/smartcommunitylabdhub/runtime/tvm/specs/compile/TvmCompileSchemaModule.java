@@ -14,6 +14,7 @@ import com.github.victools.jsonschema.generator.CustomDefinitionProviderV2;
 import com.github.victools.jsonschema.generator.SchemaGenerationContext;
 import com.github.victools.jsonschema.generator.SchemaGeneratorConfigBuilder;
 import it.smartcommunitylabdhub.runtime.tvm.config.TvmProperties;
+import it.smartcommunitylabdhub.runtime.tvm.specs.serve.TvmServeRunSpec;
 import java.util.List;
 
 public class TvmCompileSchemaModule implements com.github.victools.jsonschema.generator.Module {
@@ -36,6 +37,8 @@ public class TvmCompileSchemaModule implements com.github.victools.jsonschema.ge
         ) return;
         builder
             .forFields()
+            .withNullableCheck(field -> field.getDeclaringType().getErasedType() == TvmServeRunSpec.class
+                && "soModelPath".equals(field.getDeclaredName()) ? true : null)
             .withInstanceAttributeOverride((attributes, field, context) -> {
                 String declaringType = field.getDeclaringType().getErasedType().getName();
                 if (!declaringType.startsWith("it.smartcommunitylabdhub.runtime.tvm.")) return;
@@ -69,13 +72,19 @@ public class TvmCompileSchemaModule implements com.github.victools.jsonschema.ge
                 ObjectNode schema = context.createStandardDefinition(type, this);
                 return new CustomDefinition(tuningSchema((ObjectNode) schema.get("properties")), true);
             }
+            if (name.equals(TvmServeRunSpec.class.getName()) || name.equals(TvmServeRunSpec.class.getName() + "Proxy")) {
+                ObjectNode schema = context.createStandardDefinition(type, this);
+                ObjectNode fields = (ObjectNode) schema.get("properties");
+                fields.set("target_architecture", targetProfileSchema(fields, config, true));
+                return new CustomDefinition(schema);
+            }
             if (
                 !name.equals(TvmCompileRunSpec.class.getName()) &&
                 !name.equals(TvmCompileRunSpec.class.getName() + "Proxy")
             ) return null;
             ObjectNode schema = context.createStandardDefinition(type, this);
             ObjectNode properties = (ObjectNode) schema.get("properties");
-            properties.set("target_architecture", targetProfileSchema(properties, config));
+            properties.set("target_architecture", targetProfileSchema(properties, config, false));
             properties.set("target", explicitTargetSchema(properties));
             requireAutoProfileForExplicitTarget(schema, config);
             cudaTuningSchema(schema);
@@ -83,19 +92,26 @@ public class TvmCompileSchemaModule implements com.github.victools.jsonschema.ge
         }
     }
 
-    private static ObjectNode targetProfileSchema(ObjectNode factory, TvmProperties config) {
-        ObjectNode profile = factory
-            .objectNode()
-            .put("type", "string")
-            .put("title", "Target profile")
-            .put("default", "auto");
-        ArrayNode profiles = profile.putArray("oneOf");
-        config.getTargets().forEach((name, target) -> {
-            profiles.addObject().put("const", name).put("title", target.label() != null ? target.label() : name);
+    private static ObjectNode targetProfileSchema(ObjectNode factory, TvmProperties config, boolean serving) {
+        ObjectNode profile = factory.objectNode().put("type", "string");
+        ArrayNode options = profile.putArray("oneOf");
+        if (serving) {
+            profile.put("title", "Serving target");
+            options.addObject().put("const", "").put("title", "Use the execution profile");
+        } else {
+            profile.put("title", "Target profile").put("default", "auto");
+        }
+        var targets = config.getTargets().entrySet().stream()
+            .filter(entry -> !serving || TvmTargetValidator.servingTarget(entry.getValue().target()) != null)
+            .toList();
+        targets.forEach(entry -> {
+            String name = entry.getKey();
+            String label = entry.getValue().label();
+            options.addObject().put("const", name).put("title", label != null ? label : name);
         });
-        config.getTargets().forEach((name, target) -> target.aliases().forEach(alias -> {
+        targets.forEach(entry -> entry.getValue().aliases().forEach(alias -> {
             if (!config.getTargets().containsKey(alias)) {
-                profiles.addObject().put("const", alias).put("title", alias + " (alias of " + name + ")");
+                options.addObject().put("const", alias).put("title", alias + " (alias of " + entry.getKey() + ")");
             }
         }));
         return profile;

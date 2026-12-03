@@ -48,9 +48,9 @@
   },
   "image": {
     "ui:title@en": "Container Image",
-    "ui:description@en": "Image of the compile Job; empty uses the TVM toolkit image configured on the platform.",
+    "ui:description@en": "Optional override for the CPU or CUDA toolkit image selected from the compilation target.",
     "ui:title@it": "Immagine container",
-    "ui:description@it": "Immagine del Job di compilazione; vuoto usa l'immagine TVM toolkit configurata sulla piattaforma."
+    "ui:description@it": "Opzionale. CORE sceglie il toolkit CPU o CUDA dal target di compilazione."
   },
   "optimization": {
     "ui:title@en": "Advanced compilation",
@@ -102,9 +102,9 @@
     },
     "system_lib": {
       "ui:title@en": "System Library",
-      "ui:description@en": "Self-registering library for static linking; not supported by the serve images. Example: false.",
+      "ui:description@en": "Self-registering TVM module for static linking. Leave disabled for standard serving and compile-time benchmarking.",
       "ui:title@it": "Libreria di sistema",
-      "ui:description@it": "Libreria autoregistrante per linking statico; non supportata dalle immagini di serve. Esempio: false."
+      "ui:description@it": "Modulo TVM autoregistrante per il collegamento statico. Lascia disattivato per il serving standard e per il benchmark di compilazione."
     },
     "benchmark_runs": {
       "ui:title@en": "Benchmark Runs",
@@ -170,9 +170,9 @@
     },
     "tuning_model_path": {
       "ui:title@en": "Tuning Database Source",
-      "ui:description@en": "Compiled Model containing the tuning database; required with apply. Example: store://my-project/model/tvm-so/xinet-tuned:version.",
+      "ui:description@en": "Leave empty for the first tune. To continue tuning or to apply a database, enter the versioned key of the compiled Model containing it.",
       "ui:title@it": "Origine database tuning",
-      "ui:description@it": "Model compilato che contiene il database di tuning; obbligatorio con apply. Esempio: store://my-project/model/tvm-so/xinet-tuned:version."
+      "ui:description@it": "Al primo tune lascia vuoto. Per continuare il tuning o applicare il database con apply, inserisci la chiave del Model compilato che lo contiene, inclusa la versione."
     },
     "tuning_runner": {
       "ui:title@en": "Runner",
