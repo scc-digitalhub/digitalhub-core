@@ -46,6 +46,7 @@ public class DocumentSection {
 
     public enum SectionFormat {
         SUMMARY, 
+        PROVENANCE,
         MODELCARD,
         DATACARD,
         SYSTEMCARD,
