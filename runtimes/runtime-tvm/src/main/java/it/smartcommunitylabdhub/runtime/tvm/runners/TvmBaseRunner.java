@@ -13,7 +13,6 @@ import it.smartcommunitylabdhub.framework.k8s.kubernetes.K8sLabelHelper;
 import it.smartcommunitylabdhub.framework.k8s.model.ContextRef;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreEnv;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreLabel;
-import it.smartcommunitylabdhub.framework.k8s.objects.CoreNodeSelector;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreResource;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreVolume;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
@@ -130,13 +129,6 @@ public abstract class TvmBaseRunner {
     protected List<CoreLabel> functionLabels(String funcName) {
         return k8sLabelHelper != null
             ? List.of(new CoreLabel(k8sLabelHelper.buildCoreLabel("function"), funcName))
-            : null;
-    }
-
-    // Profiles may override this selector; unknown architectures leave placement unrestricted.
-    protected static List<CoreNodeSelector> architectureSelector(String architecture) {
-        return architecture != null
-            ? List.of(new CoreNodeSelector(TvmRunnerHelper.NODE_ARCH_LABEL, architecture))
             : null;
     }
 

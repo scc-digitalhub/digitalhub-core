@@ -23,7 +23,7 @@ shows Python usage.
 | Task (`tvm+build`, `tvm+compile`, `tvm+serve`) | Function reference and common Kubernetes settings: `profile`, `resources`, `envs`, `secrets`, `volumes` |
 | Build Run (`tvm+build:run`) | `image` and ONNX conversion options |
 | Compile Run (`tvm+compile:run`) | `ir_model_path`, `target_architecture` or `target`, `tag`, `image`, `optimization`, `tuning` |
-| Serve Run (`tvm+serve:run`) | Required versioned `so_model_path` from the selected Compile; `served_name`, `image`, `replicas`, `workers`, `service_type`, `service_name` |
+| Serve Run (`tvm+serve:run`) | Optional versioned `so_model_path`, serving preset `target_architecture`, `served_name`, `image`, `replicas`, `workers`, `service_type`, `service_name` |
 
 Runs can override common Task settings. TVM options belong to the Run and are not
 inherited from old Tasks or previous Runs. Triggers put them in `spec.template`.
@@ -83,8 +83,7 @@ spec:
     tuning_mode: "off"
 ```
 
-Copy `status.outputs.compiled_so` from the completed Compile into the Serve
-Run's `so_model_path`. Start the Run and wait for `RUNNING`.
+For a specific Compile, copy its `status.outputs.compiled_so` into the Serve Run's `so_model_path`. Start the Run and wait for `RUNNING`.
 
 ```yaml
 kind: tvm+serve:run
@@ -123,17 +122,30 @@ with `tuning_runner: rpc`; that mode ignores the local runner timeout.
 
 ## Model references and files
 
-Compile uses Run `ir_model_path`, otherwise the Function's `ir_model`. Build updates
-only `ir_model` on the exact Function version. Each Compile publishes its own
-`tvm-so` Model and records its key in `status.outputs.compiled_so`, without changing
-the Function.
+Build saves the published IR key in `function.spec.ir_model`. Compile uses that IR or a Run's explicit `ir_model_path`. Each Compile publishes its versioned key in `run.status.outputs.compiled_so`. The completion callback adds an entry to `function.status.compiled_models`, keyed by Compile Run ID, with the input IR, effective target, compiled Model key and request time.
 
-Serve requires a versioned `so_model_path` containing the selected Compile's
-`status.outputs.compiled_so`. Compiles for AMD64, ARM64 or other targets can therefore
-share one IR without replacing each other's serving reference. CORE does not select
-the latest Compile or use a legacy Function `so_model`. Existing services keep their
-selected Model; changing the served build requires an explicit new `so_model_path`.
-Existing stored `so_model` fields are ignored, not migrated or deleted.
+Each new entry stores the target as a JSON object. Serve also accepts older entries containing the same target as JSON text. A stale or invalid entry is skipped when choosing a Model. For a single YOLO IR, the index can hold all four of these targets:
+
+| Destination | LLVM host | GPU architecture | Serving preset |
+| --- | --- | --- | --- |
+| AMD64 CPU | `x86_64-linux-gnu` | — | `amd64` |
+| ARM64 CPU | `aarch64-linux-gnu` | — | `arm64` |
+| A40 on AMD64 | `x86_64-linux-gnu` | `sm_86` | Configure a site preset matching the Compile target |
+| Orin | `aarch64-linux-gnu` | `sm_87` | `jetson_orin_cuda` |
+
+
+Serve uses the target preset supplied by the execution profile or by the Run's `target_architecture`. For the Function's current IR, CORE chooses the most recently requested compatible Compile that completed successfully and still has a ready Model. Set `so_model_path` to a versioned `tvm-so` key to pin a specific build. The Serve Run keeps that key for its lifetime.
+
+An administrator can add this YAML document to an existing Kubernetes profile template. Keep the profile's placement settings in its first document.
+
+```yaml
+---
+kind: tvm+serve:run
+spec:
+  target_architecture: amd64
+```
+
+Choose the preset for the hardware behind the profile, for example `jetson_orin_cuda` for Orin. A placement-only profile needs a concrete `target_architecture` on the Serve Run or an explicit `so_model_path`. For artifacts produced before CORE recorded compilations on the Function, pass the versioned Model key.
 
 For older Runs, `model_path` is read as `ir_model_path` on Compile and
 as `so_model_path` on Serve. New requests should use the phase-specific name.
@@ -155,19 +167,17 @@ the SDK's Model lifecycle: `CREATED` → `UPLOADING` → `READY`, recording file
 before marking the Model ready. Upload failures mark the Model `ERROR`. A `READY`
 Model is distinct from a `COMPLETED` Run: wait for the Run to finish before continuing.
 
-Output registration and the Build's update of `function.spec.ir_model` each allow
-up to three attempts on transient errors. If the monitor advances a Run from
-`PENDING` to `RUNNING` during an output update, the publisher rereads the Run
-and retries the merge. Other HTTP 400 responses
-remain errors. Missing outputs or an unconfirmed writeback fail the Run; registered
-Models remain recoverable from the log and, when recorded, `run.status.outputs`.
+Output registration and the completion callbacks that update the Function each allow
+up to three attempts on transient errors. The publisher patches the individual
+Run output and checks the Model key in CORE's response. CORE merges it with the
+current Run status while the monitor continues to update the Run state.
+If registration fails, the Model key is available in the job log.
 
 Registration errors include CORE's validation message. A Model name can have multiple
 versions of the same kind, but cannot be reused for a different kind in the same
 project. Generated artifact names are normalized to CORE's Model naming rules.
 
-Build updates to the Function are serialized within one CORE instance. Other CORE
-instances and clients can still edit the Function concurrently.
+The callbacks merge their fields into the stored Function using CORE's per-entity lock.
 
 ## Target configuration
 
@@ -185,7 +195,7 @@ The catalogue is [runtime-tvm.yaml](src/main/resources/runtime-tvm.yaml).
 | `jetson_orin_cuda` | CUDA `sm_87` with an AArch64 Linux GNU LLVM host; optional CUDA images required |
 
 Toolkit images run on AMD64 or ARM64; both include linkers for AMD64, ARM64 and ARM32.
-Only `amd64_native` restricts the compiler to AMD64. Go/Rust CPU runtime builds cover all
+For `amd64_native`, choose an AMD64 compile-node profile. Go/Rust CPU runtime builds cover all
 three destinations. CORE's default init image is AMD64/ARM64 only: ARM32 serving
 through CORE also needs a compatible init image. Standalone ARM32 serving can mount
 the Model directly. CPU instructions, ABI and TVM build must match the runtime.
@@ -208,13 +218,13 @@ The Orin preset is a base compilation target, with no fabricated hardware limits
 ```
 
 The nested LLVM host determines `target_triple` and the host ELF architecture.
-The preset supplies `aarch64-linux-gnu-g++`; an explicit target needs its own
-`optimization.cross_cc` when the native linker is unsuitable. AMD64 NVIDIA targets
+The toolkit selects the linker for the CUDA target's host. Use
+`optimization.cross_cc` to override it. AMD64 NVIDIA targets
 use an explicit `host.mtriple: x86_64-linux-gnu` and the actual GPU architecture.
 There is no separate top-level `target_host` or serving device field.
 
 An AMD64 CUDA toolkit can compile for AMD64 or ARM64 without a GPU. This offline
-Run explicitly opts into the toolkit's isolated driver stub:
+Run sets zero benchmarks and disables tuning. CORE makes the toolkit driver stub available to the compiler process before Python starts:
 
 ```yaml
 kind: tvm+compile:run
@@ -223,10 +233,6 @@ spec:
   target_architecture: jetson_orin_cuda
   tag: orin-cuda
   profile: amd64-compiler # Replace with the configured profile for an AMD64 node.
-  image: ghcr.io/scc-digitalhub/tvm-toolkit:0.16.1-tvm0.26.0-cuda13.2.1
-  envs:
-    - name: LD_LIBRARY_PATH
-      value: /opt/tvm/cuda-driver-stubs:/opt/tvm/lib:/usr/local/cuda/lib64
   resources: {cpu: "4", mem: 8Gi}
   optimization: {benchmark_runs: 0}
   tuning: {tuning_mode: "off"}
@@ -247,9 +253,7 @@ CUDA builder workers default to one; explicit workers may build candidates in
 parallel, while GPU measurements remain sequential. CPU cache flushing is rejected
 for active CUDA tuning. `target_num_cores` only configures the LLVM host.
 
-To serve a CUDA artifact, copy `status.outputs.compiled_so` from the selected CUDA
-Compile into the Serve Run's `so_model_path`. Choose a CUDA-enabled Go or Rust image
-and use `profile` and `resources.gpu` to schedule the service on a GPU node. The runtime
+To serve a CUDA artifact, use a profile with the matching CUDA preset or pass the compiled Model key in `so_model_path`. CORE selects the configured CUDA serve image from the published target. Use `profile` and `resources.gpu` to schedule the service on a GPU node. The runtime
 uses visible CUDA device 0 and refuses a missing CUDA backend/device without CPU
 fallback. A CPU artifact can still run on a compatible Jetson ARM64 CPU.
 
@@ -259,7 +263,7 @@ output transfer or HTTP. Client end-to-end latency is separate. A missing GPU
 produces a skipped benchmark, not a device performance result.
 
 The intended Jetson baseline is JetPack 7.2 / L4T 39.2 / CUDA 13.2.1 / Ubuntu 24.04.
-Real Jetson/AMD64 NVIDIA inference, accuracy, tuning and performance are **NOT_RUN**.
+Choose a Run profile compatible with the compiled host and GPU. Validate accuracy, tuning and performance on the intended device.
 See the authoritative [CUDA guide](https://scc-digitalhub.github.io/docs/0.16/runtimes/tvm/#cuda-fp32-optional)
 for image builds, complete serve examples and vendor compatibility information.
 
@@ -293,7 +297,7 @@ Select it with `target_architecture: arm64_pi4`. Each entry has:
 | `linker.command` | C++ compiler that links `model.so` |
 | `linker.options` | Separate compiler arguments, such as `["--sysroot=/opt/sysroots/arm64"]` |
 | `aliases` | Optional alternative names; use lowercase, unique names |
-| `compiler-architecture` | Optional compile-node architecture constraint, as for `amd64_native` |
+| `compiler-architecture` | Legacy configuration field. Select a compatible node with the Run profile. |
 
 The external file can also be named `runtime-tvm.yaml`: it does not replace the
 bundled property source. Omitted profiles and fields retain their bundled defaults.
@@ -355,6 +359,8 @@ family still needs its LLVM backend, linker/sysroot, runtime build and tests.
 | `SPRING_CONFIG_ADDITIONAL_LOCATION` | No additional TVM file; bundled YAML supplies the catalogue |
 | `RUNTIME_TVM_BUILDER_ONNX`, `RUNTIME_TVM_BUILDER_TFLITE`, `RUNTIME_TVM_COMPILER` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.1-tvm0.26.0` |
 | `RUNTIME_TVM_SERVE` | `ghcr.io/scc-digitalhub/tvm-runtime-go:0.16.1-dev.d029e960cab3-tvm0.26.0` |
+| `RUNTIME_TVM_COMPILER_CUDA` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.1-tvm0.26.0-cuda13.2.1` |
+| `RUNTIME_TVM_SERVE_CUDA` | `ghcr.io/scc-digitalhub/tvm-runtime-go-cuda:0.16.1-dev.d029e960cab3-tvm0.26.0-cuda13.2.1` |
 | `RUNTIME_TVM_HOME_DIR` | `/shared` |
 | `RUNTIME_TVM_VOLUME_SIZE` | `4Gi` |
 | `RUNTIME_TVM_USER_ID`, `RUNTIME_TVM_GROUP_ID` | Platform Kubernetes user/group |
@@ -364,6 +370,11 @@ Each Run can override its image. Set `RUNTIME_TVM_SERVE` to
 These images bundle Apache TVM 0.26.0. Tags include the codebase version and
 the TVM version; CUDA images also include the CUDA version. The Go development
 tag identifies source commit `d029e960cab3` after release `0.16.1`.
+The default toolkit and serving tags include Linux AMD64 and ARM64 images.
+The CPU serving tag also includes ARMv7. The node selected by the profile pulls
+the variant for its own CPU. A compile Job on AMD64 targeting Orin therefore
+uses the AMD64 CUDA toolkit and produces a model for an ARM64 host with GPU
+architecture `sm_87`.
 Storage uses the platform's default store; there is no TVM bucket setting.
 
 ## Code map and development

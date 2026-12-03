@@ -148,7 +148,7 @@
     "image" : {
       "type" : "string",
       "title" : "Container Image",
-      "description" : "Image of the compile Job; empty uses the TVM toolkit image configured on the platform."
+      "description" : "Optional override for the CPU or CUDA toolkit image selected from the compilation target."
     },
     "inputs" : {
       "$ref" : "#/$defs/Map_String.String_",
@@ -229,7 +229,7 @@
         "system_lib" : {
           "type" : "boolean",
           "title" : "System Library",
-          "description" : "Self-registering library for static linking; not supported by the serve images. Example: false.",
+          "description" : "Self-registering TVM module for static linking. Leave disabled for standard serving and compile-time benchmarking.",
           "default" : false
         },
         "target_num_cores" : {
@@ -623,7 +623,7 @@
               "tuning_model_path" : {
                 "type" : "string",
                 "title" : "Tuning Database Source",
-                "description" : "Compiled Model containing the tuning database; required with apply. Example: store://my-project/model/tvm-so/xinet-tuned:version."
+                "description" : "Leave empty for the first tune. To continue tuning or to apply a database, enter the versioned key of the compiled Model containing it."
               },
               "tuning_ops" : {
                 "title" : "Operator Names",
@@ -804,7 +804,7 @@
                 "pattern" : "\\S",
                 "type" : "string",
                 "title" : "Tuning Database Source",
-                "description" : "Compiled Model containing the tuning database; required with apply. Example: store://my-project/model/tvm-so/xinet-tuned:version."
+                "description" : "Leave empty for the first tune. To continue tuning or to apply a database, enter the versioned key of the compiled Model containing it."
               },
               "tuning_ops" : {
                 "title" : "Operator Names",
@@ -849,7 +849,7 @@
               "tuning_model_path" : {
                 "type" : "string",
                 "title" : "Tuning Database Source",
-                "description" : "Compiled Model containing the tuning database; required with apply. Example: store://my-project/model/tvm-so/xinet-tuned:version."
+                "description" : "Leave empty for the first tune. To continue tuning or to apply a database, enter the versioned key of the compiled Model containing it."
               },
               "tuning_ops" : {
                 "title" : "Operator Names",
@@ -1030,7 +1030,7 @@
                 "pattern" : "\\S",
                 "type" : "string",
                 "title" : "Tuning Database Source",
-                "description" : "Compiled Model containing the tuning database; required with apply. Example: store://my-project/model/tvm-so/xinet-tuned:version."
+                "description" : "Leave empty for the first tune. To continue tuning or to apply a database, enter the versioned key of the compiled Model containing it."
               },
               "tuning_ops" : {
                 "title" : "Operator Names",

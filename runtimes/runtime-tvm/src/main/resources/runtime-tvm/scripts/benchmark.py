@@ -28,7 +28,7 @@ def benchmark_library(so_path: Path, metadata: dict, runs: int, execution_error:
     if execution_error:
         return {"skipped": execution_error}
     if system_lib:
-        return {"skipped": "a system-lib module cannot be loaded as a shared library"}
+        return {"skipped": "compile-time benchmarking is disabled for system-lib modules"}
     if not metadata.get("inputs"):
         return {"skipped": "metadata.json declares no inputs"}
 

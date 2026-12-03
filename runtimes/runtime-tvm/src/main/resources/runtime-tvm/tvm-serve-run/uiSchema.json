@@ -23,9 +23,15 @@
   },
   "so_model_path": {
     "ui:title@en": "Compiled Model",
-    "ui:description@en": "Required versioned tvm-so Model key: use status.outputs.compiled_so from the selected Compile Run. The selected reference is saved in this run.",
+    "ui:description@en": "Optional versioned tvm-so Model. Omit to select by serving target and current IR.",
     "ui:title@it": "Modello compilato",
-    "ui:description@it": "Chiave obbligatoria di una versione del Model tvm-so: usa status.outputs.compiled_so della Run di Compile scelta. Il riferimento viene salvato in questa Run."
+    "ui:description@it": "Versione del Model tvm-so da servire. Lascia vuoto per scegliere in base al target di serving e all’IR corrente."
+  },
+  "target_architecture": {
+    "ui:title@en": "Serving target",
+    "ui:title@it": "Target di serving",
+    "ui:description@en": "Usually supplied by the execution profile. Used when no compiled Model is specified.",
+    "ui:description@it": "Di norma fornito dal profilo di esecuzione. Si usa quando manca un modello compilato esplicito."
   },
   "served_name": {
     "ui:title@en": "Served Model Name",
@@ -35,9 +41,9 @@
   },
   "image": {
     "ui:title@en": "Serve Image",
-    "ui:description@en": "Image that serves the model; empty uses the serve image configured on the platform (Go).",
+    "ui:description@en": "Optional override for the CPU or CUDA serving image selected from the compiled model target.",
     "ui:title@it": "Immagine di serve",
-    "ui:description@it": "Immagine che serve il modello; vuoto usa l'immagine di serve configurata sulla piattaforma (Go)."
+    "ui:description@it": "Opzionale. CORE sceglie l’immagine di serve CPU o CUDA dal target del modello compilato."
   },
   "replicas": {
     "ui:title@en": "Replicas",
@@ -67,6 +73,7 @@
     "task",
     "inputs",
     "so_model_path",
+    "target_architecture",
     "served_name",
     "image",
     "replicas",
