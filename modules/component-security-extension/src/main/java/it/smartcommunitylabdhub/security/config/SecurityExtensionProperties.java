@@ -29,8 +29,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "security-extension", ignoreUnknownFields = true)
 public class SecurityExtensionProperties {
 
-    private boolean enabled = false;
-
     //location of predefined analyzer definitions (*.yaml)
     private String analyzersPath;
 }

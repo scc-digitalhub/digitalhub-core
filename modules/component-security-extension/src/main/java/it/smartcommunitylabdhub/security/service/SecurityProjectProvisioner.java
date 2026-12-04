@@ -63,10 +63,6 @@ public class SecurityProjectProvisioner {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void provision(String project, String user) throws Exception {
-        if (!properties.isEnabled()) {
-            return;
-        }
-
         for (SecurityAnalyzer analyzer : registry.list()) {
             BaseMetadata metadata = new BaseMetadata();
             metadata.setName(analyzer.getName());
