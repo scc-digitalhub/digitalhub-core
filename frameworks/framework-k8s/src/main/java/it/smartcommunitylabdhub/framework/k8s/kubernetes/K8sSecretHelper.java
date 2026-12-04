@@ -205,6 +205,14 @@ public class K8sSecretHelper {
 
     public void storeSecretData(@NotNull String secretName, Map<String, String> data)
         throws JsonProcessingException, ApiException {
+        storeSecretData(secretName, data, null);
+    }
+
+    public void storeSecretData(
+        @NotNull String secretName,
+        Map<String, String> data,
+        @Nullable Map<String, String> labels
+    ) throws JsonProcessingException, ApiException {
         log.debug("store secret data for {}", secretName);
 
         V1Secret secret;
@@ -218,7 +226,7 @@ public class K8sSecretHelper {
             log.debug("create new secret {}", secretName);
 
             V1Secret body = new V1Secret()
-                .metadata(new V1ObjectMeta().name(secretName).namespace(namespace))
+                .metadata(new V1ObjectMeta().name(secretName).namespace(namespace).labels(labels))
                 .apiVersion("v1")
                 .kind("Secret")
                 .stringData(data);

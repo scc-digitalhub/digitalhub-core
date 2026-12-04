@@ -1499,7 +1499,11 @@ public abstract class K8sBaseFramework<
     @SuppressWarnings("null")
     protected void storeRunSecret(V1Secret secret) throws K8sFrameworkException {
         try {
-            k8sSecretHelper.storeSecretData(secret.getMetadata().getName(), secret.getStringData());
+            k8sSecretHelper.storeSecretData(
+                secret.getMetadata().getName(),
+                secret.getStringData(),
+                secret.getMetadata().getLabels()
+            );
         } catch (JsonProcessingException e) {
             throw new K8sFrameworkException(e.getMessage());
         } catch (ApiException e) {
