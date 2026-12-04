@@ -17,7 +17,6 @@
 package it.smartcommunitylabdhub.core.user;
 
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
-import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
@@ -25,38 +24,28 @@ import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
-import it.smartcommunitylabdhub.core.persistence.AbstractEntity_;
-import it.smartcommunitylabdhub.core.persistence.BaseEntity;
-import it.smartcommunitylabdhub.core.repositories.SearchableEntityRepository;
 import it.smartcommunitylabdhub.projects.Project;
-import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.stereotype.Service;
 
 @Service
-@Transactional
 @Slf4j
 public class MyUserManager {
-
-    @Autowired
-    private TokenService tokenService;
 
     @Autowired
     private EntityService<Project> projectService;
 
     private Map<String, EntityService<? extends BaseDTO>> entityServices = Collections.emptyMap();
 
-    private List<SearchableEntityRepository<? extends BaseEntity, ? extends BaseDTO>> entityRepositories =
-        Collections.emptyList();
+    private List<UserFinalizer> finalizers = Collections.emptyList();
 
     @Autowired(required = false)
     public void setEntityServices(List<EntityService<? extends BaseDTO>> entityServices) {
@@ -67,10 +56,9 @@ public class MyUserManager {
     }
 
     @Autowired(required = false)
-    public void setEntityRepositories(
-        List<SearchableEntityRepository<? extends BaseEntity, ? extends BaseDTO>> entityRepositories
-    ) {
-        this.entityRepositories = entityRepositories;
+    public void setFinalizers(List<UserFinalizer> finalizers) {
+        //sorted by @Order
+        this.finalizers = finalizers;
     }
 
     private UserAuthentication<?> curAuth() {
@@ -112,8 +100,7 @@ public class MyUserManager {
                 throw new InsufficientAuthenticationException("User not authorized to delete project");
             }
 
-            //delete with cascade
-            projectService.delete(user, true);
+            projectService.delete(slug);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -125,7 +112,7 @@ public class MyUserManager {
         log.debug("delete all projects for user {}", user);
 
         try {
-            projectService.deleteByUser(user, true);
+            projectService.deleteByUser(user);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -186,7 +173,7 @@ public class MyUserManager {
             .values()
             .forEach(s -> {
                 try {
-                    s.deleteByUser(user, true);
+                    s.deleteByUser(user);
                 } catch (StoreException e) {
                     log.error("store error: {}", e.getMessage());
                     throw new SystemException(e.getMessage());
@@ -206,7 +193,7 @@ public class MyUserManager {
                 .findFirst()
                 .orElseThrow(() -> new NoSuchEntityException("No such entity type: " + type))
                 .getValue()
-                .deleteByUser(user, true);
+                .deleteByUser(user);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -218,58 +205,22 @@ public class MyUserManager {
      */
 
     public void deleteMyUser() {
-        UserAuthentication<?> auth = curAuth();
-        String user = auth.getName();
+        String user = curUser();
+        log.debug("delete user {}", user);
 
-        try {
-            log.debug("delete user {}", user);
-
-            //delete all tokens and sessions
-            tokenService.getRefreshTokens(auth).forEach(t -> tokenService.revokeRefreshToken(auth, t.getId()));
-            tokenService
-                .getPersonalAccessTokens(auth)
-                .forEach(t -> tokenService.revokePersonalAccessToken(auth, t.getId()));
-
-            Set<String> projectIds = projectService
-                .listByUser(user)
-                .stream()
-                .map(Project::getId)
-                .collect(Collectors.toSet());
-
-            //(bulk?) delete all projects with cascade
-            //TODO send EntityOp.DELETE for async
-            projectIds.forEach(slug -> {
-                try {
-                    projectService.delete(slug, true);
-                } catch (StoreException e) {
-                    log.error("store error deleting project {}: {}", slug, e.getMessage());
-                    throw new SystemException(e.getMessage());
-                }
-            });
-
-            //delete all entities in non-owned projects, no cascade
-            //TODO send EntityOp.DELETE_ALL for async
-            entityRepositories
-                .stream()
-                .filter(r -> !Project.class.equals(r.getType()))
-                .forEach(repo -> {
-                    try {
-                        repo.deleteAll(projectNotIn(projectIds));
-                    } catch (StoreException e) {
-                        log.error("store error deleting entities for user {}: {}", user, e.getMessage());
-                        throw new SystemException(e.getMessage());
-                    }
-                });
-        } catch (StoreException e) {
-            log.error("store error: {}", e.getMessage());
-            throw new SystemException(e.getMessage());
+        //every finalizer runs, in order, even when a previous one fails: tokens are revoked last
+        List<String> errors = new ArrayList<>();
+        for (UserFinalizer finalizer : finalizers) {
+            try {
+                finalizer.finalize(user);
+            } catch (RuntimeException e) {
+                log.error("error finalizing user {} in {}: {}", user, finalizer.getClass().getSimpleName(), e.getMessage());
+                errors.add(e.getMessage());
+            }
         }
-    }
 
-    /*
-     * Helper methods
-     */
-    private static <T extends BaseEntity> Specification<T> projectNotIn(Set<String> ids) {
-        return (root, query, criteriaBuilder) -> criteriaBuilder.not(root.get(AbstractEntity_.PROJECT).in(ids));
+        if (!errors.isEmpty()) {
+            throw new SystemException("error deleting user " + user + ": " + String.join("; ", errors));
+        }
     }
 }

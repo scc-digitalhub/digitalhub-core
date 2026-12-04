@@ -45,6 +45,7 @@ public class RunnableRepository {
     private static final String UPDATE_SQL = "UPDATE runnables SET _data = ?, updated = ? WHERE id = ? AND _clazz = ?";
     private static final String SELECT_SQL = "SELECT * FROM runnables WHERE id = ? and _clazz = ?";
     private static final String SELECT_ALL_SQL = "SELECT * FROM runnables WHERE _clazz = ?";
+    private static final String SELECT_IDS_SQL = "SELECT id FROM runnables WHERE _clazz = ?";
     private static final String DELETE_SQL = "DELETE FROM runnables WHERE id = ? AND _clazz = ?";
 
     private final JdbcTemplate jdbcTemplate;
@@ -101,6 +102,17 @@ public class RunnableRepository {
         } catch (EmptyResultDataAccessException e) {
             return null;
         }
+    }
+
+    /**
+     * Ids of the stored runnables of the given class, without reading the data
+     */
+    public List<String> findIds(String clazz) {
+        if (clazz == null) {
+            throw new IllegalArgumentException("invalid data");
+        }
+
+        return jdbcTemplate.queryForList(SELECT_IDS_SQL, String.class, clazz);
     }
 
     public List<RunnableEntity> findAll(String clazz) {

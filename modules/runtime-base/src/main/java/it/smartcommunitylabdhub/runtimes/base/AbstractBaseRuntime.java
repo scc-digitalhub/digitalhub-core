@@ -70,26 +70,8 @@ public abstract class AbstractBaseRuntime<
 
     @Override
     public R resume(@NotNull Run run) {
-        //check run kind
-        if (!isSupported(run)) {
-            throw new IllegalArgumentException("Run kind {} unsupported".formatted(String.valueOf(run.getKind())));
-        }
-
-        //non-local are not manageable
-        RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
-        if (!specAccessor.isLocalExecution()) {
-            //build runnable same as run
-            R runnable = run(run);
-
-            if (runnable != null) {
-                runnable.setState(RunState.RESUME.name());
-                runnable.setMessage("resuming runnable " + runnable.getId());
-                return runnable;
-            }
-        }
-
-        log.warn("Error resuming run {}", run.getId());
-        throw new NoSuchEntityException("Error resuming run");
+        //not resumable by default: runtimes supporting resume override
+        throw new UnsupportedOperationException("resume is not supported");
     }
 
     @Override

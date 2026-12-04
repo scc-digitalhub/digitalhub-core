@@ -63,13 +63,16 @@ public interface EntityService<D extends BaseDTO> extends EntityAwareService<D> 
         return update(id, dto, forceUpdate);
     }
 
+    /**
+     * Delete the object, cleaning up what it owns (children, files...): no orphans
+     */
     @Nullable
-    D delete(@NotNull String id, @Nullable Boolean cascade) throws StoreException;
+    D delete(@NotNull String id) throws StoreException;
 
-    void deleteAll(@Nullable Boolean cascade) throws StoreException;
-    void deleteByUser(@NotNull String user, @Nullable Boolean cascade) throws StoreException;
-    void deleteByProject(@NotNull String project, @Nullable Boolean cascade) throws StoreException;
-    void deleteByKind(@NotNull String kind, @Nullable Boolean cascade) throws StoreException;
+    void deleteAll() throws StoreException;
+    void deleteByUser(@NotNull String user) throws StoreException;
+    void deleteByProject(@NotNull String project) throws StoreException;
+    void deleteByKind(@NotNull String kind) throws StoreException;
 
     D find(@NotNull String id) throws StoreException;
     D get(@NotNull String id) throws NoSuchEntityException, StoreException;

@@ -132,9 +132,8 @@ public interface TriggerManager {
         throws NoSuchEntityException, BindException, IllegalArgumentException, SystemException;
 
     /**
-     * Delete a specific trigger via unique ID, with optional cascade
+     * Delete a specific trigger via unique ID
      * @param id
-     * @param cascade
      */
-    void deleteTrigger(@NotNull String id, @Nullable Boolean cascade) throws SystemException;
+    void deleteTrigger(@NotNull String id) throws SystemException;
 }

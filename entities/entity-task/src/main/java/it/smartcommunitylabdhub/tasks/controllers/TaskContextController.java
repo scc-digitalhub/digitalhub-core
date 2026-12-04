@@ -57,7 +57,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /*
@@ -148,12 +147,11 @@ public class TaskContextController {
         return taskService.updateTask(id, taskDTO);
     }
 
-    @Operation(summary = "Delete a specific task, with optional cascade")
+    @Operation(summary = "Delete a specific task, with its runs")
     @DeleteMapping(path = "/{id}")
     public void deleteTaskById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(required = false) Boolean cascade
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException {
         Task task = taskService.getTask(id);
 
@@ -162,6 +160,6 @@ public class TaskContextController {
             throw new IllegalArgumentException("invalid project");
         }
 
-        taskService.deleteTask(id, cascade);
+        taskService.deleteTask(id);
     }
 }

@@ -38,7 +38,6 @@ import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.extensions.model.ExtensibleDTO;
 import it.smartcommunitylabdhub.extensions.model.Extension;
 import it.smartcommunitylabdhub.extensions.persistence.ExtensionBuilder;
-import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.HashMap;
@@ -234,7 +233,7 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
     }
 
     @Override
-    public D delete(@NotNull String id, @Nullable Boolean cascade) throws StoreException {
+    public D delete(@NotNull String id) throws StoreException {
         //cleanup extensions
         try {
             String parent = ExtensionBuilder.from(delegate.get(id)).getParent();
@@ -243,12 +242,12 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
             log.error("error cleaning up extensions for id {}: {}", id, e.getMessage());
         }
 
-        return delegate.delete(id, cascade);
+        return delegate.delete(id);
     }
 
     @Override
-    public void deleteAll(@Nullable Boolean cascade) throws StoreException {
-        delegate.deleteAll(cascade);
+    public void deleteAll() throws StoreException {
+        delegate.deleteAll();
         //cleanup extensions
         try {
             extManager.deleteExtensionByEntity(EntityUtils.getEntityName(getType()));
@@ -258,8 +257,8 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
     }
 
     @Override
-    public void deleteByUser(@NotNull String user, @Nullable Boolean cascade) throws StoreException {
-        delegate.deleteByUser(user, cascade);
+    public void deleteByUser(@NotNull String user) throws StoreException {
+        delegate.deleteByUser(user);
         //cleanup extensions
         try {
             extManager.deleteExtensionByEntityAndUser(EntityUtils.getEntityName(getType()), user);
@@ -269,8 +268,8 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
     }
 
     @Override
-    public void deleteByProject(@NotNull String project, @Nullable Boolean cascade) throws StoreException {
-        delegate.deleteByProject(project, cascade);
+    public void deleteByProject(@NotNull String project) throws StoreException {
+        delegate.deleteByProject(project);
         //cleanup extensions
         try {
             extManager.deleteExtensionByEntityAndProject(EntityUtils.getEntityName(getType()), project);
@@ -280,8 +279,8 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
     }
 
     @Override
-    public void deleteByKind(@NotNull String kind, @Nullable Boolean cascade) throws StoreException {
-        delegate.deleteByKind(kind, cascade);
+    public void deleteByKind(@NotNull String kind) throws StoreException {
+        delegate.deleteByKind(kind);
         //cleanup extensions
         try {
             extManager.deleteExtensionByEntityAndKind(EntityUtils.getEntityName(getType()), kind);

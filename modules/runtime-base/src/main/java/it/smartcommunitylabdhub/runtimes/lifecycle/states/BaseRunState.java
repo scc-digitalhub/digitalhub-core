@@ -25,6 +25,8 @@ package it.smartcommunitylabdhub.runtimes.lifecycle.states;
 
 import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableAction;
+import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.fsm.FsmState;
 import it.smartcommunitylabdhub.fsm.Transition;
@@ -63,14 +65,28 @@ public class BaseRunState<
         return new FsmState<>(state, txs);
     }
 
+    /**
+     * The command for the runnable built by the runtime: the operation is part of the transition output
+     */
+    protected Optional<RunnableOperation<R>> operation(RunnableAction action, R runnable) {
+        return runnable != null ? Optional.of(RunnableOperation.of(action, runnable)) : Optional.empty();
+    }
+
     //TODO evaluate splitting to factory classes
     protected Transition.Builder<String, String, Run> toError() {
-        //(ERROR)->ERROR
-        //NOTE: this is a callback, no event should lead to error
+        //(ERROR)->ERROR: observed (handle, with the runnable) or commanded (perform ERROR)
+        return errorTransition().event(RunEvent.ERROR.name());
+    }
+
+    protected Transition.Builder<String, String, Run> toErrorObserved() {
+        //->ERROR reachable only via handle: no command can interrupt (ex. a detached delete)
+        return errorTransition();
+    }
+
+    private Transition.Builder<String, String, Run> errorTransition() {
         return new Transition.Builder<String, String, Run>()
-            // .event(RunEvent.ERROR.name())
             .nextState(RunState.ERROR.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -81,29 +97,32 @@ public class BaseRunState<
                     run.setStatus(MapUtils.mergeMultipleMaps(run.getStatus(), status.toMap()))
                 );
 
-                //final state, cleanup
-                if (runnable != null) {
-                    return Optional.ofNullable(runtime.delete(run));
+                //final state, cleanup: observed, handled or commanded alike (nothing left behind), the
+                //runtime decides if there is anything to delete (404 is done). A failed delete is not
+                //cleaned up again
+                if (!RunState.DELETING.name().equals(currentState)) {
+                    return operation(RunnableAction.DELETE, runtime.delete(run));
                 }
 
-                //no-op, nothing happened yet
                 return Optional.empty();
             });
     }
 
     protected Transition.Builder<String, String, Run> toDeleting() {
-        //(DELETE)->DELETING
+        //(DELETE)->DELETING, detached: effects (finalizers) then the conclusion by the lifecycle manager
+        //the runtime delete is requested on every pass (idempotent, retry)
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.DELETE.name())
             .nextState(RunState.DELETING.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .detached()
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
                 }
 
                 //delete via runtime
-                return Optional.ofNullable(runtime.delete(run));
+                return operation(RunnableAction.DELETE, runtime.delete(run));
             });
     }
 
@@ -133,21 +152,21 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RUN.name())
             .nextState(RunState.READY.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, i) -> {
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, i) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
                 }
 
                 //run via runtime
-                Optional<R> runnable = Optional.ofNullable(runtime.run(run));
-                runnable.ifPresent(r -> {
+                R runnable = runtime.run(run);
+                if (runnable != null) {
                     //runtime callback
-                    Optional.ofNullable(runtime.onReady(run, r)).ifPresent(status ->
+                    Optional.ofNullable(runtime.onReady(run, runnable)).ifPresent(status ->
                         run.setStatus(MapUtils.mergeMultipleMaps(run.getStatus(), status.toMap()))
                     );
-                });
-                return runnable;
+                }
+                return operation(RunnableAction.RUN, runnable);
             });
     }
 
@@ -218,7 +237,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.COMPLETE.name())
             .nextState(RunState.COMPLETED.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -229,9 +248,9 @@ public class BaseRunState<
                     run.setStatus(MapUtils.mergeMultipleMaps(run.getStatus(), status.toMap()))
                 );
 
-                //final state, cleanup
-                if (runnable != null) {
-                    return Optional.ofNullable(runtime.delete(run));
+                //final state, cleanup (a failed delete is not cleaned up again)
+                if (runnable != null && !RunState.DELETING.name().equals(currentState)) {
+                    return operation(RunnableAction.DELETE, runtime.delete(run));
                 }
 
                 return Optional.empty();
@@ -243,14 +262,14 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.STOP.name())
             .nextState(RunState.STOP.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
                 }
 
                 //stop via runtime
-                return Optional.ofNullable(runtime.stop(run));
+                return operation(RunnableAction.STOP, runtime.stop(run));
             });
     }
 
@@ -280,14 +299,14 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RESUME.name())
             .nextState(RunState.RESUME.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
                 }
 
                 //resume via runtime
-                return Optional.ofNullable(runtime.resume(run));
+                return operation(RunnableAction.RESUME, runtime.resume(run));
             });
     }
 }

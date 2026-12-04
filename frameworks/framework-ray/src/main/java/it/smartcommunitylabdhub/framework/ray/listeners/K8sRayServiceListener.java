@@ -19,10 +19,4 @@ public class K8sRayServiceListener extends K8sRunnableListener<K8sRayServiceRunn
     ) {
         super(k8sFramework, runnableStore);
     }
-
-    public void listen(K8sRayServiceRunnable runnable) {
-        if (runnable != null) {
-            process(runnable);
-        }
-    }
 }

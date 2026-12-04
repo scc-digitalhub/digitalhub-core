@@ -57,6 +57,12 @@ public class K8sContainerBuilderMonitor extends K8sBaseMonitor<K8sContainerBuild
     }
 
     @Override
+    protected boolean exists(K8sContainerBuilderRunnable runnable) throws K8sFrameworkException {
+        //main resources of the runnable
+        return framework != null && found(() -> framework.get(framework.build(runnable)));
+    }
+
+    @Override
     public K8sContainerBuilderRunnable refresh(K8sContainerBuilderRunnable runnable) {
         if (framework == null) {
             log.warn("No builder framework available");
@@ -67,11 +73,18 @@ public class K8sContainerBuilderMonitor extends K8sBaseMonitor<K8sContainerBuild
             log.debug("load job for {}", runnable.getId());
             V1Job job = framework.get(framework.build(runnable));
 
-            if (job == null || job.getStatus() == null) {
-                // something is missing, no recovery
-                log.error("Missing or invalid job for {}", runnable.getId());
+            if (job == null) {
+                //defensive: the API throws on missing resources
+                log.error("Missing job for {}", runnable.getId());
                 runnable.setState(K8sRunnableState.ERROR.name());
-                runnable.setError("Job missing or invalid");
+                runnable.setError("Job missing");
+                return runnable;
+            }
+
+            if (job.getStatus() == null) {
+                //just created: status not known yet, check again next cycle
+                log.debug("job {} has no status yet", runnable.getId());
+                return runnable;
             }
 
             if (log.isTraceEnabled()) {

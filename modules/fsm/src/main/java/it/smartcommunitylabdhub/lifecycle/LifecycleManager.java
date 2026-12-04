@@ -44,4 +44,17 @@ public interface LifecycleManager<D extends BaseDTO & StatusDTO> {
     public D handle(@NotNull D dto, String nexState);
 
     public <I extends Serializable> D handle(@NotNull D dto, String nexState, @Nullable I input);
+
+    /**
+     * Handle a state change. With traverse (the default of the other variants) the shortest path is
+     * planned: internal use only, possibly many steps. Without traverse only a DIRECT transition is
+     * taken, one step, as for observed states (ex. runnable callbacks): no direct transition throws
+     * InvalidTransitionException and nothing is written.
+     */
+    public <I extends Serializable> D handle(
+        @NotNull D dto,
+        String nexState,
+        @Nullable I input,
+        boolean traverse
+    );
 }

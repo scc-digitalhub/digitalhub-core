@@ -36,7 +36,6 @@ import it.smartcommunitylabdhub.core.repositories.SearchableEntityRepository;
 import it.smartcommunitylabdhub.triggers.Trigger;
 import it.smartcommunitylabdhub.triggers.TriggerManager;
 import it.smartcommunitylabdhub.triggers.persistence.TriggerEntity;
-import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -49,7 +48,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.BindException;
 
 @Service
-@Transactional
 @Slf4j
 public class TriggerManagerImpl implements TriggerManager {
 
@@ -209,10 +207,10 @@ public class TriggerManagerImpl implements TriggerManager {
     }
 
     @Override
-    public void deleteTrigger(@NotNull String id, @Nullable Boolean cascade) {
+    public void deleteTrigger(@NotNull String id) {
         log.debug("delete trigger with id {}", String.valueOf(id));
         try {
-            entityService.delete(id, false);
+            entityService.delete(id);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());

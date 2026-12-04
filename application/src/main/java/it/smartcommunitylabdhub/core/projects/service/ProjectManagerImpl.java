@@ -53,7 +53,6 @@ import it.smartcommunitylabdhub.relationships.RelationshipDetail;
 import it.smartcommunitylabdhub.relationships.RelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.relationships.persistence.RelationshipEntity;
 import it.smartcommunitylabdhub.workflows.Workflow;
-import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +69,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.validation.BindException;
 
 @Service
-@Transactional
 @Slf4j
 public class ProjectManagerImpl implements ProjectManager, RelationshipsAwareEntityService<Project> {
 
@@ -302,11 +300,10 @@ public class ProjectManagerImpl implements ProjectManager, RelationshipsAwareEnt
         },
         allEntries = true
     )
-    public void deleteProject(@NotNull String id, @Nullable Boolean cascade) {
+    public void deleteProject(@NotNull String id) {
         log.debug("delete project with id {}", String.valueOf(id));
         try {
-            //delete the project with cascade
-            entityService.delete(id, cascade);
+            entityService.delete(id);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());

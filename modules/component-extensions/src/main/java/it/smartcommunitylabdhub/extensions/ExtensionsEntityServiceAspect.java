@@ -313,13 +313,13 @@ public class ExtensionsEntityServiceAspect {
         }
     }
 
-    // ── delete(id, cascade) ───────────────────────────────────────────────────
+    // ── delete(id) ────────────────────────────────────────────────────────────
     //
     // Extensions must be removed BEFORE the entity is deleted to avoid orphans in case
     // the entity deletion fails.  We fetch the DTO directly from the raw target (bypassing
     // the proxy) to compute the parent URI without triggering a recursive aspect call.
 
-    @Before("execution(* *.delete(String, Boolean)) && target(service) && args(id,..)")
+    @Before("execution(* *.delete(String)) && target(service) && args(id)")
     public void beforeDeleteById(EntityService<?> service, String id) {
         if (!isExtensible(service)) {
             return;
