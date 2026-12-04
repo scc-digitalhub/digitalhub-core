@@ -17,7 +17,6 @@ import it.smartcommunitylabdhub.runtime.tvm.TvmRuntime;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmFunctionSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmRunSpec;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.Map;
@@ -49,10 +48,13 @@ public final class TvmServeRunSpec extends TvmRunSpec {
     public static final String COMPILED_PATH_REGEX = "^store://[^/]+/model/tvm-so/[^/:]+:[^/]+$";
 
     @JsonProperty("so_model_path")
-    @NotBlank
     @Pattern(regexp = COMPILED_PATH_REGEX)
-    @Schema(title = "Compiled Model", description = "Required versioned tvm-so Model key: use status.outputs.compiled_so from the selected tvm+compile Run.")
+    @Schema(nullable = true, title = "Compiled Model", description = "Optional versioned tvm-so override. Omit to use the compiled model for the current IR and serving target.")
     private String soModelPath;
+
+    @JsonProperty("target_architecture")
+    @Schema(title = "Serving target", description = "Concrete preset from runtime-tvm.yaml, usually supplied by the platform profile. Used when so_model_path is omitted.")
+    private String targetArchitecture;
 
     // Restrict characters because the name is used in URLs and generated YAML.
     @JsonProperty("served_name")
@@ -61,11 +63,11 @@ public final class TvmServeRunSpec extends TvmRunSpec {
     private String servedName;
 
     @JsonProperty("image")
-    @Schema(title = "Serve Image", description = "Image that serves the model; empty uses the serve image configured on the platform (Go).")
+    @Schema(title = "Serve Image", description = "Optional override for the CPU or CUDA serving image selected from the compiled model target.")
     private String image;
 
     @JsonProperty("replicas")
-    @Min(0)
+    @Min(1)
     @Schema(title = "Replicas", description = "Number of pods that serve the model.")
     private Integer replicas;
 
@@ -90,6 +92,7 @@ public final class TvmServeRunSpec extends TvmRunSpec {
         this.functionSpec = spec.getFunctionSpec();
         this.taskServeSpec = spec.getTaskServeSpec();
         this.soModelPath = spec.getSoModelPath();
+        this.targetArchitecture = spec.getTargetArchitecture();
         this.servedName = spec.getServedName();
         this.image = spec.getImage();
         this.replicas = spec.getReplicas();

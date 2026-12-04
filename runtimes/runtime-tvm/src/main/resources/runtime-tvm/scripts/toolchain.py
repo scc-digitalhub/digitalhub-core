@@ -69,10 +69,9 @@ def local_execution_error(target: tvm.target.Target) -> str | None:
 def check_cuda_runtime() -> None:
     """Codegen alone can emit a non-runnable source fallback on CPU-only TVM."""
     if tvm.get_global_func("ffi.Module.create.cuda", allow_missing=True) is None:
-        raise ValueError("CUDA compilation requires a CUDA-enabled TVM toolkit with its CUDA runtime factory; "
-                         "target.build.cuda alone only provides source fallback codegen. For offline compilation "
-                         "without a GPU driver, explicitly set the task env "
-                         "LD_LIBRARY_PATH=/opt/tvm/cuda-driver-stubs:/opt/tvm/lib:/usr/local/cuda/lib64 before Python starts")
+        raise ValueError("CUDA compilation requires a CUDA-enabled toolkit and its CUDA runtime factory. "
+                         "For offline compilation set benchmark_runs=0 and tuning_mode=off or apply. "
+                         "For device measurements check the NVIDIA driver in the container.")
 
 
 def check_cuda_modules(module) -> None:
@@ -111,15 +110,18 @@ def check_cuda_tuning(target: tvm.target.Target, target_text: str, local: bool) 
 
 
 def check_toolchain(target: tvm.target.Target, compiler: str | None, options: list[str]) -> str:
+    host = host_target(target)
     if target.kind.name == "cuda":
         check_cuda_runtime()
-    target = host_target(target)
+        arch, abi = platform_key(str(host.attrs["mtriple"]))
+        if not compiler and (arch, abi) != platform_key(tvm.target.codegen.llvm_get_system_triple()):
+            compiler = shutil.which(f"{arch}-linux-{abi}-g++")
     compiler = compiler or cc.get_cc()
     if not compiler or not shutil.which(compiler):
         raise ValueError(f"C++ compiler not found: {compiler!r}; set cross_cc or use a suitable compile image")
     # Link an LLVM object before compiling the model, without executing foreign code.
     probe = tirx.PrimFunc([], tirx.Evaluate(0)).with_attr("global_symbol", "tvm_toolchain_probe")
-    module = tvm.tirx.build(tvm.IRModule({"tvm_toolchain_probe": probe}), target=target)
+    module = tvm.tirx.build(tvm.IRModule({"tvm_toolchain_probe": probe}), target=host)
     with tempfile.TemporaryDirectory(prefix="tvm-toolchain-") as folder:
         module.export_library(str(Path(folder) / "probe.so"), cc=compiler, options=options)
     return compiler

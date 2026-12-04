@@ -101,7 +101,7 @@
     "image" : {
       "type" : "string",
       "title" : "Serve Image",
-      "description" : "Image that serves the model; empty uses the serve image configured on the platform (Go)."
+      "description" : "Optional override for the CPU or CUDA serving image selected from the compiled model target."
     },
     "inputs" : {
       "$ref" : "#/$defs/Map_String.String_",
@@ -118,18 +118,11 @@
       "title" : "fields.localExecution.title",
       "description" : "fields.localExecution.description"
     },
-    "so_model_path" : {
-      "type" : "string",
-      "title" : "Compiled Model",
-      "description" : "Required versioned tvm-so Model key: use status.outputs.compiled_so from the selected tvm+compile Run.",
-      "minLength" : 1,
-      "pattern" : "^store://[^/]+/model/tvm-so/[^/:]+:[^/]+$"
-    },
     "replicas" : {
       "type" : "integer",
       "title" : "Replicas",
       "description" : "Number of pods that serve the model.",
-      "minimum" : 0
+      "minimum" : 1
     },
     "served_name" : {
       "type" : "string",
@@ -148,6 +141,47 @@
       "description" : "Kubernetes Service type: ClusterIP, NodePort or LoadBalancer.",
       "default" : "ClusterIP"
     },
+    "so_model_path" : {
+      "type" : [ "string", "null" ],
+      "title" : "Compiled Model",
+      "description" : "Optional versioned tvm-so override. Omit to use the compiled model for the current IR and serving target.",
+      "pattern" : "^store://[^/]+/model/tvm-so/[^/:]+:[^/]+$"
+    },
+    "target_architecture" : {
+      "type" : "string",
+      "oneOf" : [ {
+        "const" : "",
+        "title" : "Use the execution profile"
+      }, {
+        "const" : "amd64",
+        "title" : "Intel/AMD 64-bit - x86-64-v2"
+      }, {
+        "const" : "amd64_v3",
+        "title" : "Intel/AMD 64-bit - x86-64-v3 (AVX2)"
+      }, {
+        "const" : "arm64",
+        "title" : "ARM 64-bit - generic (AArch64)"
+      }, {
+        "const" : "arm64_pi5",
+        "title" : "Raspberry Pi 5 - ARM 64-bit (Cortex-A76)"
+      }, {
+        "const" : "arm32",
+        "title" : "ARM 32-bit - ARMv7 (hard-float, NEON)"
+      }, {
+        "const" : "jetson_orin_cuda",
+        "title" : "NVIDIA Jetson Orin - CUDA (sm_87), ARM64 host"
+      }, {
+        "const" : "x86",
+        "title" : "x86 (alias of amd64)"
+      }, {
+        "const" : "x86_v3",
+        "title" : "x86_v3 (alias of amd64_v3)"
+      }, {
+        "const" : "armv7l",
+        "title" : "armv7l (alias of arm32)"
+      } ],
+      "title" : "Serving target"
+    },
     "task" : {
       "type" : "string",
       "title" : "fields.task.title",
@@ -161,7 +195,7 @@
       "minimum" : 1
     }
   },
-  "required" : [ "so_model_path", "task" ],
+  "required" : [ "task" ],
   "title" : "specs.tvm+serve:run.title",
   "description" : "specs.tvm+serve:run.description",
   "allOf" : [ {
