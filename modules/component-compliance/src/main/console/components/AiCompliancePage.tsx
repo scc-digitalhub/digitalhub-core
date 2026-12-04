@@ -5,7 +5,6 @@
 import {
     LoadingIndicator,
     useDataProvider,
-    useAuthProvider,
     useTranslate,
 } from 'react-admin';
 import { useRootSelector } from '@dslab/ra-root-selector';
@@ -21,7 +20,6 @@ import { useEffect, useState } from 'react';
  
 export const AiCompliancePage = () => {
     const dataProvider = useDataProvider();
-    const authProvider = useAuthProvider();
     const { root: projectId } = useRootSelector();
     const [project, setProject] = useState<any>(null);
     const [extension, setExtension] = useState<any>(null);
@@ -45,7 +43,7 @@ export const AiCompliancePage = () => {
 
 
     return (
-        <ComplianceServicesProvider services={createServices(dataProvider, authProvider)}>
+        <ComplianceServicesProvider services={createServices(dataProvider)}>
             <PageTitle
                 text={translate('compliance.pages.compliance.title')}
                 secondaryText={translate(

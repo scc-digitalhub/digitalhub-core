@@ -11,8 +11,8 @@
  *
  * function App() {
  *   return (
- *     // Omit `services` to use the bundled in-browser mock; pass your own ComplianceService/
- *     // AgentService implementations to connect a real backend.
+ *     // Omit `services` to use the bundled in-browser mock; pass your own ComplianceService
+ *     // implementation to connect a real backend.
  *     <ComplianceServicesProvider>
  *       <ProjectComplianceWidget entityId="11111111-1111-1111-1111-111111111111" />
  *     </ComplianceServicesProvider>
@@ -32,14 +32,13 @@ export type { ComplianceWidgetProps } from "./components/widgets/ComplianceWidge
 export { default as ProjectComplianceEditor } from "./components/compliance/ProjectComplianceEditor";
 export { default as DatasetComplianceEditor } from "./components/compliance/DatasetComplianceEditor";
 export { default as ModelComplianceEditor } from "./components/compliance/ModelComplianceEditor";
-export { default as AgentAssistPanel } from "./components/compliance/AgentAssistPanel";
 export type { ProjectComplianceEditorProps } from "./components/compliance/ProjectComplianceEditor";
 export type { DatasetComplianceEditorProps } from "./components/compliance/DatasetComplianceEditor";
 export type { ModelComplianceEditorProps } from "./components/compliance/ModelComplianceEditor";
 
 // Services: types (implement these against your backend), context/provider, bundled mock.
 export type {
-  ComplianceService, AgentService, AgentResult, ComplianceWidgetServices,
+  ComplianceService, ComplianceWidgetServices,
 } from "./services/types";
 export { ComplianceServicesProvider, useComplianceServices } from "./services/context";
 

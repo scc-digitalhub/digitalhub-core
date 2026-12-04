@@ -1,8 +1,7 @@
 import type { JSONSchemaNode } from "./types";
 
 /**
- * Schemas for the underlying business entities (project / dataset / model definitions),
- * mirrored from src/compliance_agent/api/models.py (ProjectInput, DatasetInput, ModelInput).
+ * Schemas for the underlying business entities (project / dataset / model definitions).
  * These are the inputs the compliance agent reasons over to generate/extend a ComplianceSpec.
  */
 export const ENTITY_SCHEMAS: Record<string, JSONSchemaNode> = {

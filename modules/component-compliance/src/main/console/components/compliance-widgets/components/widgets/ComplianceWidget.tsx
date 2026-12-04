@@ -11,7 +11,6 @@ import { useComplianceServices } from "../../services/context";
 import { createDefaultForSchema } from "../../schema/resolver";
 import { validateSpec } from "../../schema/validateSpec";
 import { fieldLabel } from "../schemaForm/fieldHelpers";
-import AgentAssistPanel from "../compliance/AgentAssistPanel";
 import { SchemaReadOnlyProvider } from "../schemaForm/SchemaReadOnlyContext";
 import { ProjectComplianceProvider } from "../compliance/ProjectComplianceContext";
 
@@ -184,26 +183,22 @@ export function createComplianceWidget(kind: ComplianceEntityKind, Editor: Compo
       <Stack spacing={3}>
         {editing ? (
           <>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" gap={2}>
-              <AgentAssistPanel kind={kind} entity={entity} currentSpec={spec} onApply={setSpec} />
-              <Stack direction="row" spacing={1}>
-                <Button
-                  startIcon={<VisibilityIcon />}
-                  onClick={() => {
-                    setSpec(savedSpec);
-                    setValidationErrors([]);
-                    setEditing(false);
-                  }}
-                  disabled={saving}
-                >
-                  {t("compliance.common.cancel")}
-                </Button>
-                <Button variant="contained" startIcon={<SaveIcon />} onClick={save} disabled={saving}>
-                  {t("compliance.common.save")}
-                </Button>
-              </Stack>
+            <Stack direction="row" spacing={1} justifyContent="flex-end">
+              <Button
+                startIcon={<VisibilityIcon />}
+                onClick={() => {
+                  setSpec(savedSpec);
+                  setValidationErrors([]);
+                  setEditing(false);
+                }}
+                disabled={saving}
+              >
+                {t("compliance.common.cancel")}
+              </Button>
+              <Button variant="contained" startIcon={<SaveIcon />} onClick={save} disabled={saving}>
+                {t("compliance.common.save")}
+              </Button>
             </Stack>
-            <Divider />
             {validationErrors.length > 0 && (
               <Alert severity="error" onClose={() => setValidationErrors([])}>
                 {t("compliance.form.validationError")}
@@ -222,7 +217,6 @@ export function createComplianceWidget(kind: ComplianceEntityKind, Editor: Compo
             </Button>
           </Stack>
         )}
-        {/* {Object.keys(spec).length === 0 && <Alert severity="info">{t("compliance.agent.generateCta")}</Alert>} */}
         <Box sx={{ minWidth: 0, width: "100%" }}>
           <SchemaReadOnlyProvider readOnly={!editing}>
             {kind === "project" ? (
