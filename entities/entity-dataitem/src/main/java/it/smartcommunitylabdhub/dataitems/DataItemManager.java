@@ -34,6 +34,7 @@ import it.smartcommunitylabdhub.files.service.EntityFilesService;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.relationships.RelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.search.service.IndexableEntityService;
+import it.smartcommunitylabdhub.templates.TemplateService;
 import lombok.experimental.Delegate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -73,6 +74,9 @@ public class DataItemManager {
 
     @Delegate(excludes = { EntityAwareService.class })
     private SchemaService<DataItem> dataitemSchemaService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private TemplateService<DataItem> dataitemTemplateService;
 
     @Autowired
     public void setDataItemEntityService(EntityService<DataItem> dataitemEntityService) {
@@ -126,5 +130,10 @@ public class DataItemManager {
     @Autowired
     public void setDataItemSchemaService(SchemaService<DataItem> dataitemSchemaService) {
         this.dataitemSchemaService = dataitemSchemaService;
+    }
+
+    @Autowired
+    public void setDataItemTemplateService(TemplateService<DataItem> dataitemTemplateService) {
+        this.dataitemTemplateService = dataitemTemplateService;
     }
 }

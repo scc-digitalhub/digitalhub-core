@@ -35,6 +35,7 @@ import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.metrics.service.MetricsService;
 import it.smartcommunitylabdhub.relationships.RelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.search.service.IndexableEntityService;
+import it.smartcommunitylabdhub.templates.TemplateService;
 import lombok.experimental.Delegate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -77,6 +78,9 @@ public class ModelManager {
 
     @Delegate(excludes = { EntityAwareService.class })
     private SchemaService<Model> modelSchemaService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private TemplateService<Model> modelTemplateService;
 
     @Autowired
     public void setModelEntityService(EntityService<Model> modelEntityService) {
@@ -128,6 +132,11 @@ public class ModelManager {
     @Autowired
     public void setModelSchemaService(SchemaService<Model> modelSchemaService) {
         this.modelSchemaService = modelSchemaService;
+    }
+
+    @Autowired
+    public void setModelTemplateService(TemplateService<Model> modelTemplateService) {
+        this.modelTemplateService = modelTemplateService;
     }
 
     @Autowired
