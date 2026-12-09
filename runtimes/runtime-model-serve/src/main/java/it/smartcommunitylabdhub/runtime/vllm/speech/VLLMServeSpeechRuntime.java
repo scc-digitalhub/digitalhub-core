@@ -43,7 +43,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 @Slf4j
@@ -155,11 +154,7 @@ public class VLLMServeSpeechRuntime extends VLLMServeRuntime<VLLMServeSpeechFunc
 
         VLLMServeSpeechRunSpec runSpec = VLLMServeSpeechRunSpec.with(run.getSpec());
         VLLMServeSpeechFunctionSpec funSpec = runSpec.getFunctionSpec();
-        String image = StringUtils.hasText(funSpec.getImage())
-            ? funSpec.getImage()
-            : Boolean.TRUE.equals(funSpec.getUseCpuImage())
-                ? properties.getCpuImageAudio()
-                : properties.getImageAudio();
+        String image = resolveImage(run, funSpec);
 
         // Create string run accessor from task
         RunSpecAccessor runAccessor = RunSpecAccessor.with(run.getSpec());
@@ -185,11 +180,5 @@ public class VLLMServeSpeechRuntime extends VLLMServeRuntime<VLLMServeSpeechFunc
     @Override
     public boolean isSupported(@NotNull Run run) {
         return VLLMServeSpeechRunSpec.KIND.equals(run.getKind());
-    }
-
-    @Override
-    public void afterPropertiesSet() throws Exception {
-        Assert.hasText(properties.getImageAudio(), "image can not be null or empty");
-        // Assert.isTrue(image.startsWith(IMAGE), "image must be a version of " + IMAGE);
     }
 }

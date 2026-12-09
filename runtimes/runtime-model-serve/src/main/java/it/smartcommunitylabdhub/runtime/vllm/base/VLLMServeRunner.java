@@ -168,6 +168,22 @@ public class VLLMServeRunner {
         this.passwdFile = passwd;
     }
 
+    /**
+     * A run requests a GPU when resources.gpu is a number greater than 0
+     */
+    public static boolean isGpuRequested(CoreResource resources) {
+        if (resources == null || !StringUtils.hasText(resources.getGpu())) {
+            return false;
+        }
+
+        try {
+            return new BigDecimal(resources.getGpu().trim()).signum() > 0;
+        } catch (NumberFormatException e) {
+            log.warn("invalid gpu resource value {}, considered as no gpu", resources.getGpu());
+            return false;
+        }
+    }
+
     public K8sRunnable produce(Run run) {
         VLLMServeRunSpec runSpec = VLLMServeRunSpec.with(run.getSpec());
         TaskSpecAccessor taskAccessor = TaskSpecAccessor.with(run.getSpec());
@@ -197,7 +213,7 @@ public class VLLMServeRunner {
         CoreResource resources = taskSpec.getResources() != null ? taskSpec.getResources() : new CoreResource();
         String memSize = resources != null && resources.getMem() != null ? resources.getMem() : memSizeSpec;
 
-        if (Boolean.TRUE.equals(functionSpec.getUseCpuImage())) {
+        if (!isGpuRequested(resources)) {
             coreEnvList.add(new CoreEnv("VLLM_BACKEND", "cpu"));
 
             // define VLLM_CPU_KVCACHE_SPACE as 50% of mem size if not defined,

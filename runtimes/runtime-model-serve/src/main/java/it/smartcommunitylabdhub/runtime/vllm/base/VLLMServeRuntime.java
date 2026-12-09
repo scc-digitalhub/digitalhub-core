@@ -31,6 +31,7 @@ import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionBaseRuntime;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sServiceDetails;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sServiceInfo;
 import it.smartcommunitylabdhub.framework.k8s.objects.AppProtocol;
+import it.smartcommunitylabdhub.framework.k8s.objects.CoreResource;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
 import it.smartcommunitylabdhub.functions.FunctionManager;
 import it.smartcommunitylabdhub.models.ModelManager;
@@ -41,6 +42,7 @@ import it.smartcommunitylabdhub.runtime.modelserve.models.OpenAIService;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeFunctionSpec;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeRunSpec;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeRunStatus;
+import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeTaskSpec;
 import it.smartcommunitylabdhub.runtime.vllm.config.VLLMProperties;
 import it.smartcommunitylabdhub.runtime.vllm.text.specs.VLLMServeTextFunctionSpec;
 import jakarta.validation.constraints.NotNull;
@@ -62,6 +64,7 @@ public abstract class VLLMServeRuntime<F extends VLLMServeFunctionSpec, R extend
 {
 
     public static final String IMAGE = "vllm/vllm-openai";
+    public static final String CPU_SUFFIX = "-cpu";
 
     protected static final String VLLM_ENGINE = "VLLM";
 
@@ -136,6 +139,47 @@ public abstract class VLLMServeRuntime<F extends VLLMServeFunctionSpec, R extend
         status.setState(RunState.RUNNING.name());
         status.setMessage("Model %s ready".formatted(functionSpec.getModelName()));
         return status;
+    }
+
+    /**
+     * Image for the run: the function image when set (as-is, always), otherwise the configured image
+     * when the run requests a GPU, or its CPU variant (same repository with the cpu suffix, same tag)
+     */
+    protected String resolveImage(@NotNull Run run, VLLMServeFunctionSpec functionSpec) {
+        if (functionSpec != null && StringUtils.hasText(functionSpec.getImage())) {
+            return functionSpec.getImage();
+        }
+
+        CoreResource resources = VLLMServeTaskSpec.with(run.getSpec()).getResources();
+        return VLLMServeRunner.isGpuRequested(resources) ? properties.getImage() : cpuImage(properties.getImage());
+    }
+
+    /**
+     * Derive the CPU image from a GPU image: <repository>-cpu[:tag]
+     */
+    public static String cpuImage(String image) {
+        if (!StringUtils.hasText(image)) {
+            return image;
+        }
+
+        //tag or digest follow the last path segment
+        int start = image.lastIndexOf('/') + 1;
+        int end = image.length();
+        int tag = image.indexOf(':', start);
+        int digest = image.indexOf('@', start);
+        if (tag > 0) {
+            end = tag;
+        }
+        if (digest > 0 && digest < end) {
+            end = digest;
+        }
+
+        String repository = image.substring(0, end);
+        if (repository.endsWith(CPU_SUFFIX)) {
+            return image;
+        }
+
+        return repository + CPU_SUFFIX + image.substring(end);
     }
 
     @Override

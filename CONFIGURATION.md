@@ -313,9 +313,6 @@
 | runtime-model-serve| `RUNTIME_VLLM_GROUP_ID` | `${kubernetes.security.group` |
 | runtime-model-serve| `RUNTIME_VLLM_HOME_DIR` | `/shared` |
 | runtime-model-serve| `RUNTIME_VLLM_MEM_SIZE` | `16Gi` |
-| runtime-model-serve| `RUNTIME_VLLM_SERVE_CPU_IMAGE_AUDIO` | `${runtime.vllm.cpu-image` |
-| runtime-model-serve| `RUNTIME_VLLM_SERVE_CPU_IMAGE` | `public.ecr.aws/q9t5s3a7/vllm-cpu-release-repo:latest` |
-| runtime-model-serve| `RUNTIME_VLLM_SERVE_IMAGE_AUDIO` | `${runtime.vllm.image` |
 | runtime-model-serve| `RUNTIME_VLLM_SERVE_IMAGE` | `vllm/vllm-openai:latest` |
 | runtime-model-serve| `RUNTIME_VLLM_USER_ID` | `${kubernetes.security.user` |
 | runtime-model-serve| `RUNTIME_VLLM_VOLUME_SIZE` | `10Gi` |

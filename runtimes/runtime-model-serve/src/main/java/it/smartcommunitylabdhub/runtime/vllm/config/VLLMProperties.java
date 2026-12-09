@@ -32,10 +32,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class VLLMProperties {
 
     private String image;
-    private String cpuImage;
-
-    private String imageAudio;
-    private String cpuImageAudio;
 
     private Integer userId;
     private Integer groupId;

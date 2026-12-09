@@ -157,11 +157,7 @@ public class VLLMServePoolingRuntime extends VLLMServeRuntime<VLLMServePoolingFu
 
         VLLMServePoolingRunSpec runSpec = VLLMServePoolingRunSpec.with(run.getSpec());
         VLLMServePoolingFunctionSpec funSpec = runSpec.getFunctionSpec();
-        String image = StringUtils.hasText(funSpec.getImage())
-            ? funSpec.getImage()
-            : Boolean.TRUE.equals(funSpec.getUseCpuImage())
-                ? properties.getCpuImage()
-                : properties.getImage();
+        String image = resolveImage(run, funSpec);
 
         // Create string run accessor from task
         RunSpecAccessor runAccessor = RunSpecAccessor.with(run.getSpec());

@@ -152,11 +152,7 @@ public class VLLMServeTextRuntime extends VLLMServeRuntime<VLLMServeTextFunction
 
         VLLMServeTextRunSpec runSpec = VLLMServeTextRunSpec.with(run.getSpec());
         VLLMServeTextFunctionSpec funSpec = runSpec.getFunctionSpec();
-        String image = StringUtils.hasText(funSpec.getImage())
-            ? funSpec.getImage()
-            : Boolean.TRUE.equals(funSpec.getUseCpuImage())
-                ? properties.getCpuImage()
-                : properties.getImage();
+        String image = resolveImage(run, funSpec);
 
         // Create string run accessor from task
         RunSpecAccessor runAccessor = RunSpecAccessor.with(run.getSpec());

@@ -65,10 +65,6 @@ public class VLLMServeFunctionSpec extends FunctionBaseSpec {
     @Schema(title = "fields.container.image.title", description = "fields.container.image.description")
     private String image;
 
-    @Schema(title = "fields.vllm.useCpuImage.title", description = "fields.vllm.useCpuImage.description")
-    @JsonProperty("use_cpu_image")
-    private Boolean useCpuImage;
-
     @Override
     public void configure(Map<String, Serializable> data) {
         super.configure(data);
@@ -79,6 +75,5 @@ public class VLLMServeFunctionSpec extends FunctionBaseSpec {
         this.adapters = spec.getAdapters();
 
         this.image = spec.getImage();
-        this.useCpuImage = spec.getUseCpuImage();
     }
 }
