@@ -137,7 +137,7 @@ def upload_file(api: str, source: Path, name: str, filename: str) -> str:
     return info["path"]
 
 
-def find_or_create_model(collection: str, descriptor: dict) -> dict:
+def find_or_create_model(collection: str, descriptor: dict, has_artifacts: bool) -> dict:
     """Recover a lost POST response using the same ID."""
     api = collection + "/" + descriptor["id"]
     try:
@@ -145,6 +145,11 @@ def find_or_create_model(collection: str, descriptor: dict) -> dict:
     except requests.HTTPError as error:
         if error.response is None or error.response.status_code != 404:
             raise
+
+    if not has_artifacts:
+        raise ValueError("No model artifacts to publish")
+    if not descriptor["spec"].get("path"):
+        descriptor["spec"]["path"] = core_request("POST", api + "/files/upload", params={"name": descriptor["name"]})["path"]
 
     try:
         return core_request("POST", collection, json=descriptor)
@@ -158,14 +163,15 @@ def find_or_create_model(collection: str, descriptor: dict) -> dict:
             raise error from None
 
 
-def register_model(collection: str, descriptor: dict) -> dict:
+def register_model(collection: str, descriptor: dict, *, has_artifacts: bool = True) -> dict:
     """Confirm identity and storage, retrying transient failures with the same ID."""
     for attempt in range(3):
         try:
-            model = find_or_create_model(collection, descriptor)
+            model = find_or_create_model(collection, descriptor, has_artifacts)
             if any(model.get(field) != descriptor[field] for field in ("id", "kind", "name", "project")):
                 raise RuntimeError("CORE returned a different model identity")
-            if model.get("spec", {}).get("path") != descriptor["spec"]["path"]:
+            path = model.get("spec", {}).get("path")
+            if not path or path != descriptor["spec"].get("path", path):
                 raise RuntimeError("CORE did not confirm the model storage path")
             return model
         except requests.HTTPError as error:
@@ -188,24 +194,49 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
     if not run_id:
         raise RuntimeError("RUN_ID is missing: the run status cannot be updated")
     output = MODEL_OUTPUTS[kind]
-    files = sorted(path for path in folder.rglob("*") if path.is_file())
-    if not files:
-        raise ValueError(f"No model artifacts in {folder}")
-
     name = entity_name(name)
-    model_id = uuid.uuid4().hex
-    collection = quote(project, safe="") + "/models"
+    project_path = quote(project, safe="")
+    run_path = f"{project_path}/runs/{quote(run_id, safe='')}"
+    run = core_request("GET", run_path)
+    previous = ((run.get("status") or {}).get("outputs") or {}).get(output)
+    collection = project_path + "/models"
+    if previous is not None:
+        # Keep the version already recorded by an older publisher.
+        if not isinstance(previous, str) or not previous.startswith(f"store://{project}/model/{kind}/"):
+            raise RuntimeError(f"Invalid existing Run output {output}")
+        model_id = previous.rpartition(":")[2]
+        model = core_request("GET", f"{collection}/{quote(model_id, safe='')}")
+        if (previous != model.get("key") or model.get("name") != name
+                or (model.get("status") or {}).get("state") != "READY"):
+            raise RuntimeError(f"Existing Run output {output} does not identify the expected READY Model")
+        return previous
+
+    model_id = uuid.uuid5(uuid.NAMESPACE_URL, f"store://{run_path}/outputs/{output}").hex
     api = collection + "/" + model_id
-    base_path = core_request("POST", api + "/files/upload", params={"name": name})["path"]
     descriptor = {
-        "id": model_id, "project": project, "name": name, "kind": kind,
-        "spec": {**spec, "path": base_path},
+        "id": model_id, "project": project, "name": name, "kind": kind, "spec": dict(spec),
         "metadata": {"relationships": [{"type": "CONSUMES", "dest": consumes}]} if consumes else {},
     }
-    model = register_model(collection, descriptor)
+    files = sorted(path for path in folder.rglob("*") if path.is_file())
+    model = register_model(collection, descriptor, has_artifacts=bool(files))
     key = model["key"]
-    print(f"      Model created: {key}")
-    model = update_model_status(api, model, "UPLOADING")
+    if (model.get("status") or {}).get("state") != "READY":
+        if not files:
+            raise ValueError(f"No model artifacts in {folder}")
+        upload_model(api, model, name, project_path, folder, files)
+    try:
+        set_run_output(project, run_id, output, key)
+    except requests.RequestException as error:
+        raise RuntimeError(f"Model {key} is ready, but run {run_id} output {output} could not be recorded") from error
+    print(f"      run.status.outputs.{output} = {key}")
+    return key
+
+
+def upload_model(api: str, model: dict, name: str, project_path: str, folder: Path, files: list[Path]) -> None:
+    base_path = model["spec"]["path"]
+    key = model["key"]
+    if (model.get("status") or {}).get("state") != "UPLOADING":
+        model = update_model_status(api, model, "UPLOADING")
     try:
         file_info = []
         for source in files:
@@ -213,7 +244,7 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
             path = upload_file(api, source, name, filename)
             if path != base_path.rstrip("/") + "/" + filename:
                 raise RuntimeError("CORE returned an unexpected upload path")
-            info = core_request("GET", quote(project, safe="") + "/files/info", params={"path": path})["content"]
+            info = core_request("GET", project_path + "/files/info", params={"path": path})["content"]
             if len(info) != 1:
                 raise RuntimeError(f"CORE did not confirm uploaded file {filename}")
             file_info.append({**info[0], "path": filename})
@@ -224,7 +255,9 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
             file_info = []
     except Exception:  # noqa: BLE001
         try:
-            update_model_status(api, model, "ERROR", message="Upload failed; see the run logs.")
+            current = core_request("GET", api)
+            if (current.get("status") or {}).get("state") == "UPLOADING":
+                update_model_status(api, current, "ERROR", message="Upload failed; see the run logs.")
         except Exception as status_error:  # noqa: BLE001
             print(f"      Could not mark Model {key} as ERROR: {type(status_error).__name__}")
         raise
@@ -232,40 +265,31 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
     model = update_model_status(api, model, "READY", files=file_info, message=None)
     if model.get("status", {}).get("state") != "READY" or "files" not in model.get("status", {}):
         raise RuntimeError(f"CORE did not confirm Model {key} readiness and file information")
-    try:
-        set_run_output(project, run_id, output, key)
-    except Exception as error:  # noqa: BLE001
-        raise RuntimeError(f"Model {key} was created, but run {run_id} output {output} could not be recorded") from error
-    print(f"      run.status.outputs.{output} = {key}")
-    return key
 
 
 def set_run_output(project: str, run_id: str, output: str, value: str) -> None:
-    """Merge and verify outputs; CORE's GET/PUT is not an atomic compare-and-swap."""
+    """Merge one output without sending a stale run state back to CORE."""
     path = f"{quote(project, safe='')}/runs/{quote(run_id, safe='')}"
 
     for attempt in range(3):
         try:
-            body = core_request("GET", path, timeout=15)
-            status = body.get("status") or {}
-            if (status.get("outputs") or {}).get(output) == value:
+            run = core_request("GET", path, timeout=15)
+            previous = ((run.get("status") or {}).get("outputs") or {}).get(output)
+            if previous == value:
                 return
-            status["outputs"] = {**(status.get("outputs") or {}), output: value}
-            body["status"] = status
-            core_request("PUT", path, json=body, timeout=15)
-            confirmed = core_request("GET", path, timeout=15)
-            if ((confirmed.get("status") or {}).get("outputs") or {}).get(output) == value:
+            if previous is not None:
+                raise RuntimeError(f"Run {run_id} already has a different {output}")
+            patch = {
+                "kind": run["kind"], "name": run["name"], "project": project,
+                "status": {"outputs": {output: value}},
+            }
+            updated = core_request("PATCH", path, json=patch, timeout=15)
+            if ((updated.get("status") or {}).get("outputs") or {}).get(output) == value:
                 return
             if attempt == 2:
                 raise RuntimeError(f"CORE did not confirm run {run_id} output {output} = {value}")
         except requests.HTTPError as error:
-            response = error.response
-            # The monitor can advance the run between GET and PUT.
-            stale_state = (
-                response is not None and response.status_code == 400
-                and core_error_message(response) == "Invalid transition from state RUNNING to state PENDING."
-            )
-            if response is None or (response.status_code not in RETRYABLE and not stale_state) or attempt == 2:
+            if error.response is None or error.response.status_code not in RETRYABLE or attempt == 2:
                 raise
         except (requests.ConnectionError, requests.Timeout):
             if attempt == 2:

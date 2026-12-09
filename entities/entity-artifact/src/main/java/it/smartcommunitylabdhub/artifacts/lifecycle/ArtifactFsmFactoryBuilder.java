@@ -60,7 +60,9 @@ public class ArtifactFsmFactoryBuilder {
             ).tx(toDeleting()),
             new BaseEntityStateBuilder<Artifact>(
                 ArtifactState.READY.name(),
+                //upload again: add or replace files of a READY object
                 Set.of(
+                    Pair.of(ArtifactEvents.UPLOAD.name(), ArtifactState.UPLOADING.name()),
                     Pair.of(ArtifactEvents.READY.name(), ArtifactState.READY.name()),
                     Pair.of(ArtifactEvents.ERROR.name(), ArtifactState.ERROR.name())
                 )

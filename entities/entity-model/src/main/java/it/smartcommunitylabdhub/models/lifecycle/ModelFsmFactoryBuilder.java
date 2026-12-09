@@ -60,7 +60,9 @@ public class ModelFsmFactoryBuilder {
             ).tx(toDeleting()),
             new BaseEntityStateBuilder<Model>(
                 ModelState.READY.name(),
+                //upload again: add or replace files of a READY object
                 Set.of(
+                    Pair.of(ModelEvents.UPLOAD.name(), ModelState.UPLOADING.name()),
                     Pair.of(ModelEvents.READY.name(), ModelState.READY.name()),
                     Pair.of(ModelEvents.ERROR.name(), ModelState.ERROR.name())
                 )

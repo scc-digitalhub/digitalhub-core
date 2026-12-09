@@ -8,9 +8,6 @@ package it.smartcommunitylabdhub.runtime.tvm;
 
 import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
 import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
-import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
-import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
-import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
 import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.services.SecretService;
@@ -47,16 +44,12 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
-import org.springframework.validation.BindException;
 
 @Slf4j
 @RuntimeComponent(runtime = TvmRuntime.RUNTIME)
@@ -75,16 +68,13 @@ public class TvmRuntime
     private TvmBuildRunner buildRunner;
     private TvmCompileRunner compileRunner;
     private TvmServeRunner serveRunner;
-    private TvmProperties properties;
-
-    // Serialize TVM callbacks in this JVM; external edits are not covered.
-    private final ReentrantLock functionUpdateLock = new ReentrantLock();
-    private static final int MODEL_UPDATE_ATTEMPTS = 3;
+    private final TvmProperties properties;
 
     @Autowired
     private SecretService secretService;
 
-
+    @Autowired
+    private TvmModelReferences modelReferences;
 
     @Autowired
     private FunctionManager functionService;
@@ -145,10 +135,6 @@ public class TvmRuntime
         }
 
         runSpec.configure(map);
-        if (runSpec instanceof TvmServeRunSpec serveSpec) {
-            // Pin the model in this run, not in the reusable task.
-            TvmServeRunner.resolveModelKey(serveSpec.getSoModelPath());
-        }
         return runSpec;
     }
 
@@ -193,14 +179,15 @@ public class TvmRuntime
 
         RunSpecAccessor runAccessor = RunSpecAccessor.with(run.getSpec());
 
-        K8sRunnable runnable = switch (runAccessor.getTask()) {
+        return switch (runAccessor.getTask()) {
             case TvmBuildTaskSpec.KIND -> buildRunner.produce(run, secrets);
             case TvmCompileTaskSpec.KIND -> compileRunner.produce(run, secrets);
-            case TvmServeTaskSpec.KIND -> serveRunner.produce(run, secrets);
+            case TvmServeTaskSpec.KIND -> {
+                modelReferences.pinServeModel(run);
+                yield serveRunner.produce(run, secrets);
+            }
             default -> throw new IllegalArgumentException("Unknown task kind in run spec: " + runAccessor.getTask());
         };
-
-        return runnable;
     }
 
     @Override
@@ -230,129 +217,12 @@ public class TvmRuntime
 
     @Override
     public TvmRunStatus onComplete(@NotNull Run run, RunRunnable runnable) {
-        // Missing outputs and failed IR reference updates must fail the Run.
         switch (run.getKind()) {
-            case TvmBuildRunSpec.KIND -> updateFunctionIr(run);
-            case TvmCompileRunSpec.KIND -> validateCompiledOutput(run);
+            case TvmBuildRunSpec.KIND -> modelReferences.recordBuild(run);
+            case TvmCompileRunSpec.KIND -> modelReferences.recordCompile(run);
             default -> {}
         }
         return null;
-    }
-
-    private void validateCompiledOutput(Run run) {
-        String modelKey = readOutput(run, "compiled_so");
-        if (!StringUtils.hasText(modelKey)) {
-            throw new CoreRuntimeException(
-                    "TVM run %s has no status.outputs.compiled_so".formatted(run.getId()));
-        }
-    }
-
-    private void updateFunctionIr(Run run) {
-        String outputKey = "ir_module";
-        String specField = "ir_model";
-        String functionId = RunSpecAccessor.with(run.getSpec()).getFunctionId();
-        String modelKey = readOutput(run, outputKey);
-        if (!StringUtils.hasText(modelKey)) {
-            throw new CoreRuntimeException(
-                "TVM run %s has no status.outputs.%s; function.spec.%s was not updated".formatted(
-                    run.getId(),
-                    outputKey,
-                    specField
-                )
-            );
-        }
-        String failureMessage = "TVM run %s produced model %s but could not update function %s spec.%s".formatted(
-            run.getId(),
-            modelKey,
-            functionId,
-            specField
-        );
-        if (functionService == null || !StringUtils.hasText(functionId)) {
-            throw new CoreRuntimeException(failureMessage + ": function service or exact version is missing");
-        }
-
-        try {
-            if (!functionUpdateLock.tryLock(30, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("timed out waiting for another TVM update");
-            }
-            try {
-                for (int attempt = 1; attempt <= MODEL_UPDATE_ATTEMPTS; attempt++) {
-                    try {
-                        saveModelReference(run, functionId, specField, modelKey);
-                        break;
-                    } catch (RuntimeException e) {
-                        if (
-                            e instanceof NoSuchEntityException ||
-                            e instanceof IllegalArgumentException ||
-                            attempt == MODEL_UPDATE_ATTEMPTS
-                        ) {
-                            throw e;
-                        }
-                        log.warn(
-                            "retry TVM function update for run {} (attempt {} failed): {}",
-                            run.getId(),
-                            attempt,
-                            e.getMessage()
-                        );
-                        Thread.sleep(200L * attempt);
-                    }
-                }
-            } finally {
-                functionUpdateLock.unlock();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new CoreRuntimeException(failureMessage + ": interrupted", e);
-        } catch (RuntimeException e) {
-            throw new CoreRuntimeException(failureMessage + ": " + e.getMessage(), e);
-        }
-    }
-
-    private void saveModelReference(Run run, String functionId, String field, String modelKey) {
-        try {
-            // Re-read the exact version on every attempt, never the run's old snapshot.
-            Function current = functionService.get(functionId);
-            if (
-                current == null ||
-                !functionId.equals(current.getId()) ||
-                !RUNTIME.equals(current.getKind()) ||
-                !Objects.equals(run.getProject(), current.getProject()) ||
-                !Objects.equals(RunSpecAccessor.with(run.getSpec()).getFunction(), current.getName())
-            ) {
-                throw new IllegalArgumentException("the function does not match the run reference");
-            }
-            if (modelKey.equals(current.getSpec().get(field))) return;
-
-            Function saved = functionService.update(functionId, withModelReference(current, field, modelKey), true);
-            if (saved == null || saved.getSpec() == null || !modelKey.equals(saved.getSpec().get(field))) {
-                throw new IllegalStateException("the saved function did not confirm the model reference");
-            }
-            log.info("function {} spec updated: {}={}", current.getKey(), field, modelKey);
-        } catch (StoreException | IllegalArgumentException | NoSuchEntityException | BindException e) {
-            throw new CoreRuntimeException("failed to save model reference", e);
-        }
-    }
-
-    private static Function withModelReference(Function function, String field, String modelKey) {
-        // Copy only what changes; do not mutate a possibly cached service DTO.
-        Map<String, Serializable> spec = new LinkedHashMap<>(function.getSpec());
-        spec.put(field, modelKey);
-        return Function.builder()
-            .id(function.getId())
-            .kind(function.getKind())
-            .name(function.getName())
-            .project(function.getProject())
-            .key(function.getKey())
-            .user(function.getUser())
-            .metadata(function.getMetadata())
-            .status(function.getStatus())
-            .spec(spec)
-            .build();
-    }
-
-    private static String readOutput(Run run, String key) {
-        if (run.getStatus() == null || !(run.getStatus().get("outputs") instanceof Map<?, ?> outputs)) return null;
-        return outputs.get(key) instanceof String value ? value : null;
     }
 
     @Override

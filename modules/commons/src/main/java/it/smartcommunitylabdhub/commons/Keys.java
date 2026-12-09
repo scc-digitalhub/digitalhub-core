@@ -32,7 +32,8 @@ public class Keys {
     public static final String KIND_PATTERN = "^[a-zA-Z0-9._+-:]+$";
     // public static final String NAME_PATTERN = "^[a-zA-Z0-9._+-]+$";
     // public static final String NAME_PATTERN = "^(?!\\.\\.?$)[\\p{L}\\p{N}._~!$'()+,;=@\\-\\s\\p{Zs}]+$";
-    public static final String NAME_PATTERN = "^(?!\\.\\.?$)(?!.*__)[\\p{L}\\p{N}._~!$'()+,;=@\\-\\s\\p{Zs}]+$";
+    //any dash (p{Pd}) is accepted: names are often derived from file names (ex. en dash)
+    public static final String NAME_PATTERN = "^(?!\\.\\.?$)(?!.*__)[\\p{L}\\p{N}._~!$'()+,;=@\\-\\p{Pd}\\s\\p{Zs}]+$";
     public static final String FUNCTION_PATTERN = "([^:/]+)://([^/]+)/([^:]+)(?::(.+))?";
     public static final String WORKFLOW_PATTERN = "([^:/]+)://([^/]+)/([^:]+)(?::(.+))?";
     public static final String TASK_PATTERN = "([^:/]+)://([^/]+)/([^:]+)";

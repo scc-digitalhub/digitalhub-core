@@ -34,11 +34,14 @@ import it.smartcommunitylabdhub.commons.services.SpecRegistry;
 import it.smartcommunitylabdhub.core.events.EntityOperationsListener;
 import it.smartcommunitylabdhub.core.services.EntityFinalizer;
 import it.smartcommunitylabdhub.core.services.VersionableEntityService;
+import it.smartcommunitylabdhub.files.service.EntityFilesService;
+import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.relationships.RelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.search.service.IndexableEntityService;
 import it.smartcommunitylabdhub.tasks.Task;
 import it.smartcommunitylabdhub.tasks.TaskService;
 import it.smartcommunitylabdhub.tasks.filters.TaskEntityFilter;
+import it.smartcommunitylabdhub.templates.TemplateService;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.experimental.Delegate;
@@ -76,6 +79,15 @@ public class FunctionManager {
 
     @Delegate(excludes = { EntityAwareService.class })
     private SchemaService<Function> functionSchemaService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private EntityFilesService<Function> functionFilesService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private LifecycleManager<Function> functionLifecycleManager;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private TemplateService<Function> functionTemplateService;
 
     private TaskService taskService;
 
@@ -126,6 +138,21 @@ public class FunctionManager {
     @Autowired
     public void setFunctionSchemaService(SchemaService<Function> functionSchemaService) {
         this.functionSchemaService = functionSchemaService;
+    }
+
+    @Autowired
+    public void setFunctionFilesService(EntityFilesService<Function> functionFilesService) {
+        this.functionFilesService = functionFilesService;
+    }
+
+    @Autowired
+    public void setFunctionLifecycleManager(LifecycleManager<Function> functionLifecycleManager) {
+        this.functionLifecycleManager = functionLifecycleManager;
+    }
+
+    @Autowired
+    public void setFunctionTemplateService(TemplateService<Function> functionTemplateService) {
+        this.functionTemplateService = functionTemplateService;
     }
 
     /*

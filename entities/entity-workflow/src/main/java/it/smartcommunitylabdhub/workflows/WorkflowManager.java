@@ -34,11 +34,14 @@ import it.smartcommunitylabdhub.commons.services.SpecRegistry;
 import it.smartcommunitylabdhub.core.events.EntityOperationsListener;
 import it.smartcommunitylabdhub.core.services.EntityFinalizer;
 import it.smartcommunitylabdhub.core.services.VersionableEntityService;
+import it.smartcommunitylabdhub.files.service.EntityFilesService;
+import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.relationships.RelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.search.service.IndexableEntityService;
 import it.smartcommunitylabdhub.tasks.Task;
 import it.smartcommunitylabdhub.tasks.TaskService;
 import it.smartcommunitylabdhub.tasks.filters.TaskEntityFilter;
+import it.smartcommunitylabdhub.templates.TemplateService;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.experimental.Delegate;
@@ -76,6 +79,15 @@ public class WorkflowManager {
 
     @Delegate(excludes = { EntityAwareService.class })
     private SchemaService<Workflow> workflowSchemaService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private EntityFilesService<Workflow> workflowFilesService;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private LifecycleManager<Workflow> workflowLifecycleManager;
+
+    @Delegate(excludes = { EntityAwareService.class })
+    private TemplateService<Workflow> workflowTemplateService;
 
     private TaskService taskService;
 
@@ -126,6 +138,21 @@ public class WorkflowManager {
     @Autowired
     public void setWorkflowSchemaService(SchemaService<Workflow> workflowSchemaService) {
         this.workflowSchemaService = workflowSchemaService;
+    }
+
+    @Autowired
+    public void setWorkflowFilesService(EntityFilesService<Workflow> workflowFilesService) {
+        this.workflowFilesService = workflowFilesService;
+    }
+
+    @Autowired
+    public void setWorkflowLifecycleManager(LifecycleManager<Workflow> workflowLifecycleManager) {
+        this.workflowLifecycleManager = workflowLifecycleManager;
+    }
+
+    @Autowired
+    public void setWorkflowTemplateService(TemplateService<Workflow> workflowTemplateService) {
+        this.workflowTemplateService = workflowTemplateService;
     }
 
     /*

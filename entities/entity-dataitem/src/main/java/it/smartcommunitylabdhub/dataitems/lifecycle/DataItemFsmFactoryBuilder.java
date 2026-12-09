@@ -60,7 +60,9 @@ public class DataItemFsmFactoryBuilder {
             ).tx(toDeleting()),
             new BaseEntityStateBuilder<DataItem>(
                 DataItemState.READY.name(),
+                //upload again: add or replace files of a READY object
                 Set.of(
+                    Pair.of(DataItemEvents.UPLOAD.name(), DataItemState.UPLOADING.name()),
                     Pair.of(DataItemEvents.READY.name(), DataItemState.READY.name()),
                     Pair.of(DataItemEvents.ERROR.name(), DataItemState.ERROR.name())
                 )
