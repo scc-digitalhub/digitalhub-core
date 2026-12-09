@@ -28,11 +28,13 @@ import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.infrastructure.Processor;
 import it.smartcommunitylabdhub.commons.models.base.BareSpec;
 import it.smartcommunitylabdhub.commons.models.specs.Spec;
+import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.framework.k8s.jackson.KubernetesModule;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sTemplate;
 import it.smartcommunitylabdhub.framework.k8s.model.ProfileAccessor;
 import it.smartcommunitylabdhub.runs.Run;
 import java.io.Serializable;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -99,7 +101,13 @@ public class K8sTemplateProcessor implements Processor<Run, Spec>, InitializingB
                 log.trace("Template spec for profile {} and kind {}: {}", profile, kind, spec);
             }
 
-            return new BareSpec(spec);
+            //deep merge template over run spec, return only the keys set by the template:
+            //nested maps (ex. resources) keep the user values not set by the template
+            Map<String, Serializable> merged = MapUtils.mergeMultipleMapsRecursively(run.getSpec(), spec);
+            Map<String, Serializable> result = new HashMap<>();
+            spec.keySet().forEach(k -> result.put(k, merged.get(k)));
+
+            return new BareSpec(result);
         } catch (Exception e) {
             log.error("Error processing template for profile {} and kind {}", profile, kind, e);
             return null;
