@@ -39,6 +39,16 @@ public final class TvmTargetValidator {
         }
     }
 
+    /** Compare concrete compilation targets, allowing the thread count used during compilation to differ. */
+    public static JsonNode servingTarget(String text) {
+        if (text == null || !text.stripLeading().startsWith("{")) return null;
+        ObjectNode target = (ObjectNode) parse(text);
+        ObjectNode host = "cuda".equals(target.path("kind").asText()) ? (ObjectNode) target.get("host") : target;
+        if (host.path("mtriple").asText().isBlank() || "native".equals(host.path("mcpu").asText())) return null;
+        host.remove("num-cores");
+        return target;
+    }
+
     public static void validate(JsonNode target) {
         if (target == null || !target.isObject() || target.isEmpty()) {
             throw new IllegalArgumentException("TVM target must be a non-empty JSON object");
