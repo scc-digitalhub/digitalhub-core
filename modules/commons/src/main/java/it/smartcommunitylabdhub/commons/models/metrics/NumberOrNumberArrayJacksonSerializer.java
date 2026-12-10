@@ -38,14 +38,36 @@ public class NumberOrNumberArrayJacksonSerializer extends StdSerializer<NumberOr
     public void serialize(NumberOrNumberArray obj, JsonGenerator gen, SerializerProvider provider) throws IOException {
         if (obj.getValue() != null) {
             gen.writeNumber(obj.getValue().doubleValue());
+        } else if (obj.getValues() != null) {
+            gen.writeStartArray();
+            for (Double v : obj.getValues()) {
+                gen.writeNumber(v.doubleValue());
+            }
+            gen.writeEndArray();
+        } else if (obj.getPoint() != null) {
+            writePoint(obj.getPoint(), gen);
+        } else if (obj.getPoints() != null) {
+            gen.writeStartArray();
+            for (MetricPoint p : obj.getPoints()) {
+                writePoint(p, gen);
+            }
+            gen.writeEndArray();
+        } else {
+            gen.writeNull();
         }
-        if ((obj.getValues() != null) && (obj.getValues().size() > 0)) {
-            double[] array = obj
-                .getValues()
-                .stream()
-                .mapToDouble(n -> n.doubleValue())
-                .toArray();
-            gen.writeArray(array, 0, array.length);
+    }
+
+    private void writePoint(MetricPoint p, JsonGenerator gen) throws IOException {
+        gen.writeStartObject();
+        if (p.getTime() != null) {
+            gen.writeNumberField(MetricPoint.TIME, p.getTime().longValue());
         }
+        if (p.getStep() != null) {
+            gen.writeNumberField(MetricPoint.STEP, p.getStep().longValue());
+        }
+        if (p.getValue() != null) {
+            gen.writeNumberField(MetricPoint.VALUE, p.getValue().doubleValue());
+        }
+        gen.writeEndObject();
     }
 }
