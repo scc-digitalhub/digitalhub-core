@@ -46,7 +46,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -58,9 +57,6 @@ import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.util.Pair;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
-import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.util.StringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -242,7 +238,7 @@ public class S3AssumeRoleProvider
     }
 
     @Override
-    public S3StaticCredentials get(@NotNull UserAuthentication<?> auth) {
+    public S3StaticCredentials get(@NotNull UserAuthentication auth) {
         if (properties.isAssumeRoleProviderEnabled() && cache != null) {
             //we expect a policy credentials in context
             S3PolicyMapping policy = Optional.ofNullable(auth.getCredentials())
@@ -307,7 +303,7 @@ public class S3AssumeRoleProvider
         return null;
     }
 
-    private String resolvePolicyTemplate(String policyTemplate, UserAuthentication<?> auth) {
+    private String resolvePolicyTemplate(String policyTemplate, UserAuthentication auth) {
         if (projectAuthHelper == null) {
             return null;
         }
@@ -346,43 +342,26 @@ public class S3AssumeRoleProvider
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> Credentials process(@NotNull T token) {
+    public Credentials process(@NotNull UserAuthentication auth) {
         if (properties.isAssumeRoleProviderEnabled()) {
-            //extract a policy from jwt tokens
-            if (token instanceof JwtAuthenticationToken) {
-                //check if role or policy is set
-                String roleArnParam = ((JwtAuthenticationToken) token).getToken().getClaimAsString(
-                    properties.getClaim() + "/roleArn"
-                );
-                String policyParam = ((JwtAuthenticationToken) token).getToken().getClaimAsString(
-                    properties.getClaim() + "/policy"
-                );
-
-                String roleArn = StringUtils.hasText(roleArnParam) ? roleArnParam : properties.getRoleArn();
-                String policy = StringUtils.hasText(policyParam) ? policyParam : properties.getPolicy();
+            //extract a policy from the upstream claims, when role or policy is set
+            Object roleArnParam = auth.getAttribute(
+                UserAuthentication.UPSTREAM_NAMESPACE,
+                properties.getClaim() + "/roleArn"
+            );
+            Object policyParam = auth.getAttribute(UserAuthentication.UPSTREAM_NAMESPACE, properties.getClaim() + "/policy");
+            if (
+                (roleArnParam instanceof String ra && StringUtils.hasText(ra)) ||
+                (policyParam instanceof String pp && StringUtils.hasText(pp))
+            ) {
+                String roleArn = roleArnParam instanceof String ra && StringUtils.hasText(ra)
+                    ? ra
+                    : properties.getRoleArn();
+                String policy = policyParam instanceof String pp && StringUtils.hasText(pp)
+                    ? pp
+                    : properties.getPolicy();
 
                 return S3PolicyMapping.builder().claim(properties.getClaim()).roleArn(roleArn).policy(policy).build();
-            }
-
-            //extract stored policy from bearer
-            if (
-                token instanceof BearerTokenAuthentication &&
-                ((BearerTokenAuthentication) token).getTokenAttributes() != null
-            ) {
-                @SuppressWarnings("unchecked")
-                List<Credentials> credentials = (List<Credentials>) (
-                    (BearerTokenAuthentication) token
-                ).getTokenAttributes().get("credentials");
-                if (credentials != null) {
-                    Optional<S3PolicyMapping> p = credentials
-                        .stream()
-                        .filter(c -> c instanceof S3PolicyMapping)
-                        .findFirst()
-                        .map(c -> (S3PolicyMapping) c);
-                    if (p.isPresent()) {
-                        return p.get();
-                    }
-                }
             }
 
             //fallback to default

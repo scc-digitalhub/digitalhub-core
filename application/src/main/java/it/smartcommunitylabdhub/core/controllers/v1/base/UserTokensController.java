@@ -82,7 +82,7 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        List<RefreshToken> tokens = tokenService.getRefreshTokens((UserAuthentication<?>) auth);
+        List<RefreshToken> tokens = tokenService.getRefreshTokens((UserAuthentication) auth);
         return new PageImpl<>(tokens, pageable, tokens.size());
     }
 
@@ -96,7 +96,7 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        RefreshToken token = tokenService.getRefreshToken((UserAuthentication<?>) auth, id);
+        RefreshToken token = tokenService.getRefreshToken((UserAuthentication) auth, id);
         if (token == null) {
             throw new NoSuchEntityException("Refresh token not found");
         }
@@ -114,7 +114,7 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        tokenService.revokeRefreshToken((UserAuthentication<?>) auth, id);
+        tokenService.revokeRefreshToken((UserAuthentication) auth, id);
     }
 
     /*
@@ -137,7 +137,7 @@ public class UserTokensController {
             ? List.copyOf(dto.getScopes())
             : List.of("openid", "profile", "credentials");
 
-        return tokenService.generatePersonalAccessToken((UserAuthentication<?>) auth, name, scopes);
+        return tokenService.generatePersonalAccessToken((UserAuthentication) auth, name, scopes);
     }
 
     @Operation(summary = "List personal access tokens")
@@ -147,7 +147,7 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        List<PersonalAccessToken> tokens = tokenService.getPersonalAccessTokens((UserAuthentication<?>) auth);
+        List<PersonalAccessToken> tokens = tokenService.getPersonalAccessTokens((UserAuthentication) auth);
         return new PageImpl<>(tokens, pageable, tokens.size());
     }
 
@@ -161,7 +161,7 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        PersonalAccessToken token = tokenService.getPersonalAccessToken((UserAuthentication<?>) auth, id);
+        PersonalAccessToken token = tokenService.getPersonalAccessToken((UserAuthentication) auth, id);
         if (token == null) {
             throw new NoSuchEntityException("PersonalAccess token not found");
         }
@@ -179,6 +179,6 @@ public class UserTokensController {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        tokenService.revokePersonalAccessToken((UserAuthentication<?>) auth, id);
+        tokenService.revokePersonalAccessToken((UserAuthentication) auth, id);
     }
 }

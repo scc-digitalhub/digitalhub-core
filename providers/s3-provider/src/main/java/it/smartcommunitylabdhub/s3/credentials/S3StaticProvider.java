@@ -28,7 +28,6 @@ import it.smartcommunitylabdhub.s3.base.S3BaseProvider;
 import it.smartcommunitylabdhub.s3.config.S3Properties;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 
 @Slf4j
 public class S3StaticProvider extends S3BaseProvider implements S3CredentialsProvider<S3StaticCredentials> {
@@ -38,7 +37,7 @@ public class S3StaticProvider extends S3BaseProvider implements S3CredentialsPro
     }
 
     @Override
-    public S3StaticCredentials get(@NotNull UserAuthentication<?> auth) {
+    public S3StaticCredentials get(@NotNull UserAuthentication auth) {
         if (config == null) {
             return null;
         }
@@ -57,7 +56,7 @@ public class S3StaticProvider extends S3BaseProvider implements S3CredentialsPro
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> Credentials process(@NotNull T token) {
+    public Credentials process(@NotNull UserAuthentication auth) {
         //nothing to do, this provider is static
         return null;
     }

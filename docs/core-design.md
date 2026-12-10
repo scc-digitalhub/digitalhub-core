@@ -254,7 +254,8 @@ A user's content is the user's: deleting the user removes all of it, and only it
 1. owned projects, deleted as a whole (their content goes with them, whoever created it);
 2. objects owned by the user in projects of others, one by one through their services, skipping the ones already `DELETING`;
 3. shares to the user and made by the user;
-4. tokens, always last.
+4. the user record (roles and attributes, see "Authentication and core identity");
+5. tokens, always last.
 
 Each finalizer attempts every item and throws at the end when some failed; every finalizer runs, also after a failure. The caller gets the errors and retries by deleting again. Tracking the operation is left to the audit trail. The user name stays in `createdBy`/`updatedBy` of other objects, logs and metrics.
 
@@ -331,6 +332,29 @@ How it works:
 - Creation runs as the creator, who becomes the owner.
 - Asynchronous paths (operations, events, runtime callbacks) restore the owner. Runnables are always stamped with the run's owner, so all later callbacks act as the owner.
 - Work handed to executor threads receives the current security context explicitly.
+
+## Authentication and core identity
+
+How a user authenticates TO core is kept apart from the identity core works with, and from how credentials are gathered for that identity. Upstream credentials (an IdP token, a personal access token, a password) are seen only at the boundary; past it there is only the core identity, rebuilt the same way on every path. This is what makes asynchronous and detached work act with the owner's full identity instead of a bare user name.
+
+The three layers:
+
+1. **Authentication to core (the boundary)**: `UserAuthenticationManager` verifies the credential, then resolves the identity. A **login** is any authentication with a long-lived credential: OIDC login, token exchange of an upstream token, the `password` grant, the `refresh_token` grant, a personal access token or basic credentials on the API (on every request). At an OIDC (or upstream JWT) login, the upstream claims are copied as they are under the `oidc` namespace of the user attributes. A core access token is not a login: it only builds the identity.
+2. **Core identity**: `UserAuthentication`, never wrapping the upstream credential. One builder for every path (API, tokens, owner context for async work, client credentials) composes it from the user record:
+   - roles: the roles assigned to the user plus the roles mapped from the upstream claims (`oidc` attributes, explicit mapping: `ROLE_ADMIN` and scoped roles as they are, anything else a project `USER` role);
+   - authorities: `ROLE_USER`, the roles, project authorities always recomputed (ownership, shares, public shares);
+   - attributes, nested by namespace;
+   - credentials, from the providers' `process`.
+3. **Credentials gathering**: `CredentialsProvider` works only on the core identity, in two phases. `process` runs on every identity build: it derives credentials (claims of core tokens, inputs for `get`) from the attributes and may change the entries of the provider's own namespace; it must stay cheap and local. Attribute changes are stored only at login. `get` only reads the identity and gives credentials back: changes made there are not supported and never stored.
+
+The user record is minimal: one `users` row per user (`UserRepository`), created at the first login, with
+
+- `roles`: a string array in the model, a comma separated string in the table (role names can not contain commas). Written only by admins or similar (the startup configuration assigns admin roles to the basic user and to the client); a login never writes it. There is no deny list: a role coming from the IdP is removed in the IdP.
+- `attributes`: one JSON map nested by namespace (`{"oidc": {...}, "<provider>": {...}}`), values as plain JSON types. An OIDC login replaces the `oidc` namespace; writes merge per namespace and key under a row lock, so concurrent writers never lose each other's keys. No secrets: credentials are produced by `get` when needed.
+
+Tokens issued by core carry only the user: personal access tokens and refresh tokens store user and scopes, and the identity is rebuilt from the user record when they are used. A user who never logged in has a base identity (`ROLE_USER` and project authorities): after an upgrade users log in once to restore their attributes. Deleting a user removes the record (`UserRecordFinalizer`, right before tokens).
+
+Upstream tokens are never passed through to other services: a provider needing a token uses one issued by core.
 
 ## Caching
 

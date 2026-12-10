@@ -173,7 +173,7 @@ public abstract class BaseFilesService<
             }
 
             //try to resolve credentials
-            UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+            UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
             List<Credentials> credentials =
                 auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -216,7 +216,7 @@ public abstract class BaseFilesService<
                 .orElse(path);
 
             //try to resolve credentials
-            UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+            UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
             List<Credentials> credentials =
                 auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -245,7 +245,7 @@ public abstract class BaseFilesService<
             List<FileInfo> files = fileInfoAccessor.getFiles();
 
             //try to resolve credentials
-            UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+            UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
             List<Credentials> credentials =
                 auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -360,7 +360,7 @@ public abstract class BaseFilesService<
 
     private List<Credentials> credentials() {
         //credentials of the current user (the owner)
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         return auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
     }
 

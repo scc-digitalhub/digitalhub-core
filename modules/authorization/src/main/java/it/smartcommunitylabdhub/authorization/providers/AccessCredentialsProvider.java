@@ -37,7 +37,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
@@ -94,7 +93,7 @@ public class AccessCredentialsProvider implements ConfigurationProvider, Credent
     }
 
     @Override
-    public AccessCredentials get(@NotNull UserAuthentication<?> auth) {
+    public AccessCredentials get(@NotNull UserAuthentication auth) {
         if (jwtTokenService == null) {
             return null;
         }
@@ -118,7 +117,7 @@ public class AccessCredentialsProvider implements ConfigurationProvider, Credent
         return response.build();
     }
 
-    public AccessCredentials get(@NotNull UserAuthentication<?> auth, int duration) {
+    public AccessCredentials get(@NotNull UserAuthentication auth, int duration) {
         if (jwtTokenService == null) {
             return null;
         }
@@ -148,7 +147,7 @@ public class AccessCredentialsProvider implements ConfigurationProvider, Credent
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> Credentials process(@NotNull T token) {
+    public Credentials process(@NotNull UserAuthentication auth) {
         //nothing to do
         return null;
     }

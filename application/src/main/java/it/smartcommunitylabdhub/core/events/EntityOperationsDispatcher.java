@@ -126,18 +126,14 @@ public class EntityOperationsDispatcher {
         log.debug("dispatch entity operation {} for {}:{}", op.getAction(), clazz.getSimpleName(), op.getDto().getId());
         String user = op.getDto().getUser();
         if (user != null) {
-            // TODO restore user roles/context?
-            UsernamePasswordAuthenticationToken userAuth = new UsernamePasswordAuthenticationToken(
-                user,
-                null,
-                Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-            );
-            // restore user roles/context
-            Authentication auth = userAuth;
-            if (authenticationManager != null) {
-                //process to get full credentials
-                auth = authenticationManager.process(userAuth);
-            }
+            //restore the full user identity
+            Authentication auth = authenticationManager != null
+                ? authenticationManager.build(user)
+                : new UsernamePasswordAuthenticationToken(
+                      user,
+                      null,
+                      Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
+                  );
 
             SecurityContext ctx = new TransientSecurityContext(auth);
             SecurityContextHolder.setContext(ctx);

@@ -92,7 +92,7 @@ public class FilesStoreController {
         @ParameterObject TokenPageRequest pageable
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -113,7 +113,7 @@ public class FilesStoreController {
         @RequestParam @Valid @NotNull String path
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -132,7 +132,7 @@ public class FilesStoreController {
         @RequestParam(required = false) Integer duration
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -150,7 +150,7 @@ public class FilesStoreController {
         @RequestParam @Valid @NotNull String path
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -169,7 +169,7 @@ public class FilesStoreController {
         @RequestParam @NotNull String filename
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -193,7 +193,7 @@ public class FilesStoreController {
         @RequestParam @NotNull String filename
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -219,7 +219,7 @@ public class FilesStoreController {
         @RequestParam @NotNull Integer partNumber
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 
@@ -245,7 +245,7 @@ public class FilesStoreController {
         @RequestParam @NotNull List<String> partList
     ) throws NoSuchEntityException, StoreException {
         //try to resolve credentials
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         List<Credentials> credentials =
             auth != null && credentialsService != null ? credentialsService.getCredentials(auth) : null;
 

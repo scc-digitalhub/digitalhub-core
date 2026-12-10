@@ -61,8 +61,8 @@ public class MyUserManager {
         this.finalizers = finalizers;
     }
 
-    private UserAuthentication<?> curAuth() {
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+    private UserAuthentication curAuth() {
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             log.warn("No (valid) user authentication found");
             throw new InsufficientAuthenticationException("Invalid or missing authentication");

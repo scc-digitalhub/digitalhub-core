@@ -94,7 +94,7 @@ public class S3WebIdentityProvider
     }
 
     @Override
-    public S3WebIdentityCredentials get(@NotNull UserAuthentication<?> auth) {
+    public S3WebIdentityCredentials get(@NotNull UserAuthentication auth) {
         if (jwtTokenService == null || !properties.isWebIdentityProviderEnabled()) {
             return null;
         }

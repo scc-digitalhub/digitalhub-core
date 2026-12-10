@@ -50,13 +50,13 @@ public class OwnerContextManagerImpl extends BaseOwnerContextManager {
 
     @Override
     protected Authentication authenticate(@NotNull String owner) {
-        UsernamePasswordAuthenticationToken userAuth = new UsernamePasswordAuthenticationToken(
-            owner,
-            null,
-            Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-        );
-
-        //process to get full credentials
-        return authenticationManager != null ? authenticationManager.process(userAuth) : userAuth;
+        //restore the full user identity
+        return authenticationManager != null
+            ? authenticationManager.build(owner)
+            : new UsernamePasswordAuthenticationToken(
+                  owner,
+                  null,
+                  Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
+              );
     }
 }

@@ -114,7 +114,7 @@ public class S3STSEndpoint implements InitializingBean {
         }
 
         Authentication auth = new BearerTokenAuthenticationToken(webIdentityToken);
-        UserAuthentication<?> userAuthentication = authManager.authenticate(auth);
+        UserAuthentication userAuthentication = authManager.authenticate(auth);
 
         if (userAuthentication == null || !userAuthentication.isAuthenticated()) {
             throw new InsufficientAuthenticationException("Authentication failed");

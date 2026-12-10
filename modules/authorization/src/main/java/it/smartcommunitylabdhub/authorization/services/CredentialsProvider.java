@@ -26,22 +26,31 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 
+/**
+ * Credentials for a core identity: providers never see upstream credentials.
+ *
+ * Two distinct phases:
+ * <ul>
+ * <li>{@link #process(UserAuthentication)} runs on every identity build: it derives the credentials (ex. claims of
+ * core tokens, inputs for {@link #get(UserAuthentication)}) from the identity attributes and may change the entries of
+ * the provider's own namespace. Changes are stored only at login. It must stay cheap and local: no remote calls.</li>
+ * <li>{@link #get(UserAuthentication)} reads the identity and gives back credentials: changes to the identity made
+ * there are not supported and never stored.</li>
+ * </ul>
+ */
 public interface CredentialsProvider<C extends Credentials> {
     /*
-     * Process the given authentication token to extract credentials
-     * that will be added to UserAuth by manager
+     * Process the identity to derive credentials, added to the identity by the manager
      */
-
     @Nullable
-    default <T extends AbstractAuthenticationToken> Credentials process(@NotNull T token) {
+    default Credentials process(@NotNull UserAuthentication auth) {
         return null;
     }
 
     /*
-     * Generate or get a set of credentials for the given authenticated user
+     * Generate or get a set of credentials for the given identity: read only
      */
     @Nullable
-    C get(@NotNull UserAuthentication<?> auth);
+    C get(@NotNull UserAuthentication auth);
 }

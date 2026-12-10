@@ -207,7 +207,7 @@ public class AuthorizationCodeGranter implements TokenGranter {
         boolean withRefresh = scopes != null && scopes.contains("offline_access");
 
         //valid request, consume
-        UserAuthentication<?> user = requestStore.consume(tokenRequest);
+        UserAuthentication user = requestStore.consume(tokenRequest);
         if (user == null) {
             //concurrently consumed?
             throw new IllegalArgumentException("invalid request");

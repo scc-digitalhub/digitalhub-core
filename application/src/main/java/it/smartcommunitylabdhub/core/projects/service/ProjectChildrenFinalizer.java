@@ -249,7 +249,7 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
         log.debug("cascade delete files in {} for project {}", normalized, project);
         try {
             //credentials of the current user (the owner)
-            UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+            UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
             List<Credentials> credentials = auth != null && credentialsService != null
                 ? credentialsService.getCredentials(auth)
                 : null;

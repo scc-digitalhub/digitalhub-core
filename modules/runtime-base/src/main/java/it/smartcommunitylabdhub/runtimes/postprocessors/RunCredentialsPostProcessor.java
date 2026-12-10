@@ -72,7 +72,7 @@ public class RunCredentialsPostProcessor implements PostProcessor<Run> {
             return null;
         }
 
-        UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+        UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
         if (auth == null) {
             log.debug("no user authentication available for run {}, skip credentials", run.getId());
             return null;

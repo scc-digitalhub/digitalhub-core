@@ -31,7 +31,6 @@ import java.util.HashSet;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -46,14 +45,14 @@ public class CoreCredentialsProvider implements CredentialsProvider<CoreCredenti
     }
 
     @Override
-    public CoreCredentials get(@NotNull UserAuthentication<?> auth) {
+    public CoreCredentials get(@NotNull UserAuthentication auth) {
         return process(auth);
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> CoreCredentials process(@NotNull T token) {
+    public CoreCredentials process(@NotNull UserAuthentication auth) {
         //inflate token by adding project authorizations
-        String username = token.getName();
+        String username = auth.getName();
 
         if (projectAuthHelper == null) {
             return null;

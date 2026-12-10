@@ -22,11 +22,13 @@
 
 package it.smartcommunitylabdhub.authorization.grants;
 
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import jakarta.validation.constraints.NotNull;
-import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +38,6 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.stereotype.Component;
@@ -51,6 +52,13 @@ public class ClientCredentialsGranter implements TokenGranter {
     private String clientSecret;
 
     private final TokenService tokenService;
+
+    private UserAuthenticationManager authenticationManager;
+
+    @Autowired
+    public void setAuthenticationManagerBuilder(UserAuthenticationManagerBuilder authenticationManagerBuilder) {
+        this.authenticationManager = authenticationManagerBuilder.build(new NoOpAuthenticationProvider());
+    }
 
     public ClientCredentialsGranter(TokenService jwtTokenService) {
         Assert.notNull(jwtTokenService, "token service is required");
@@ -115,12 +123,8 @@ public class ClientCredentialsGranter implements TokenGranter {
 
         log.debug("client token request for {}", authentication.getName());
 
-        //generate as admin user == client
-        UserAuthentication<UsernamePasswordAuthenticationToken> user = new UserAuthentication<>(
-            new UsernamePasswordAuthenticationToken(clientId, null, authentication.getAuthorities()),
-            clientId,
-            Collections.singleton(new SimpleGrantedAuthority("ROLE_ADMIN"))
-        );
+        //generate as client user: roles (admin) assigned to the client by the startup configuration
+        UserAuthentication user = authenticationManager.login(clientId, null);
 
         //full credentials without refresh
         return tokenService.generateAccessToken(user, withCredentials, false, false);

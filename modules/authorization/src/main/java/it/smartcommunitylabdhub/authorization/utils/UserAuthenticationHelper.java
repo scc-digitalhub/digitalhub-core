@@ -30,7 +30,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 public class UserAuthenticationHelper {
 
-    public static UserAuthentication<?> getUserAuthentication() {
+    public static UserAuthentication getUserAuthentication() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
 
         if (auth == null) {
@@ -38,18 +38,13 @@ public class UserAuthenticationHelper {
         }
 
         if (auth instanceof UserAuthentication) {
-            return (UserAuthentication<?>) auth;
+            return (UserAuthentication) auth;
         }
 
-        //workaround: inflate basic auth tokens
-        //TODO use authManager to produce proper authentication
-        //NOTE: this flow does not propagate ROLE_ADMIN authority
+        //fallback for contexts set without the identity builder (ex. tests): no roles, no attributes
+        //NOTE: the identity builder is the only full source, this flow does not restore roles
         if (auth instanceof UsernamePasswordAuthenticationToken) {
-            UserAuthentication<UsernamePasswordAuthenticationToken> user = new UserAuthentication<>(
-                (UsernamePasswordAuthenticationToken) auth,
-                auth.getName(),
-                auth.getAuthorities()
-            );
+            UserAuthentication user = new UserAuthentication(auth.getName(), auth.getAuthorities());
 
             //update context
             SecurityContextHolder.getContext().setAuthentication(user);

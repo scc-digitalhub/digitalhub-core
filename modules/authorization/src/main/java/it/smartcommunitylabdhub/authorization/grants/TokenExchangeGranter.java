@@ -26,6 +26,7 @@ import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
@@ -43,6 +44,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -50,7 +52,6 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
-import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -76,6 +77,8 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
 
     private String clientId;
     private SecurityProperties securityProperties;
+    //verifies the subject token (boundary), then the identity is resolved by the user manager
+    private ProviderManager verifier;
     private UserAuthenticationManager authenticationManager;
     private UserAuthenticationManagerBuilder authenticationManagerBuilder;
 
@@ -169,9 +172,11 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             providers.add(provider);
         }
 
-        //build manager
-        this.authenticationManager =
-            providers != null && !providers.isEmpty() ? authenticationManagerBuilder.build(providers) : null;
+        //build verifier and identity resolver
+        if (!providers.isEmpty()) {
+            this.verifier = new ProviderManager(providers);
+            this.authenticationManager = authenticationManagerBuilder.build(new NoOpAuthenticationProvider());
+        }
     }
 
     private static JwtDecoder jwtDecoder(String issuer, String audience) {
@@ -191,7 +196,7 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
 
     @Override
     public TokenResponse grant(@NotNull Map<String, String> parameters, Authentication authentication) {
-        if (authenticationManager == null) {
+        if (verifier == null || authenticationManager == null) {
             throw new UnsupportedOperationException();
         }
 
@@ -261,16 +266,20 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
         try {
             BearerTokenAuthenticationToken request = new BearerTokenAuthenticationToken(token);
 
-            Authentication auth = authenticationManager.authenticate(request);
-            if (!auth.isAuthenticated()) {
+            //verify the subject token: checks are on the verified token, never on the identity
+            Authentication auth = verifier.authenticate(request);
+            if (auth == null || !auth.isAuthenticated()) {
                 throw new IllegalArgumentException("invalid or missing subject_token");
             }
 
             log.debug("exchange token request resolved for {} via provider", auth.getName());
 
-            //token is valid, use as context for generation
-            //we expect a UserAuth
-            UserAuthentication<?> user = (UserAuthentication<?>) auth;
+            //internal access token, if any
+            Jwt coreJwt = auth instanceof JwtAuthenticationToken jwtAuth &&
+                jwtTokenService != null &&
+                jwtTokenService.getIssuer().equals(String.valueOf(jwtAuth.getToken().getClaim(JwtClaimNames.ISS)))
+                ? jwtAuth.getToken()
+                : null;
 
             if (ACCESS_TOKEN_TYPE.equals(tokenType)) {
                 //check subject token in detail
@@ -279,40 +288,13 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
                     withRefresh = false;
                 }
 
-                //check token submitted
-                if (
-                    user.getToken() instanceof BearerTokenAuthenticationToken &&
-                    ((BearerTokenAuthenticationToken) user.getToken()) instanceof OAuth2AuthenticatedPrincipal
-                ) {
-                    if (!PAT_TYPE.equals(subjectTokenType)) {
-                        //authenticated with PAT as access token, invalid
-                        throw new IllegalArgumentException("invalid subject token");
-                    }
-
-                    //no refresh token for PAT
-                    withRefresh = false;
-
-                    OAuth2AuthenticatedPrincipal principal =
-                        ((OAuth2AuthenticatedPrincipal) (BearerTokenAuthenticationToken) user.getToken());
-
-                    //grant credentials only if originally authorized
-                    withCredentials =
-                        withCredentials &&
-                        principal.getAttribute(OAuth2ParameterNames.SCOPE) != null &&
-                        StringUtils.commaDelimitedListToSet(
-                            principal.getAttribute(OAuth2ParameterNames.SCOPE)
-                        ).contains("credentials");
-                }
-
-                if (
-                    user.getToken() instanceof JwtAuthenticationToken &&
-                    jwtTokenService
-                        .getIssuer()
-                        .equals(((JwtAuthenticationToken) user.getToken()).getToken().getClaim(JwtClaimNames.ISS))
-                ) {
+                if (coreJwt != null) {
                     //no exchange for internal token
                     throw new IllegalArgumentException("invalid subject token");
                 }
+
+                //token is valid, resolve the identity (login) as context for generation
+                UserAuthentication user = authenticationManager.authenticate(auth);
 
                 //full credentials + refresh
                 TokenResponse response = tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
@@ -322,17 +304,13 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             }
             if (PAT_TYPE.equals(tokenType)) {
                 //authorize only internal token with explicit audience
-                if (
-                    user.getToken() instanceof JwtAuthenticationToken &&
-                    jwtTokenService
-                        .getIssuer()
-                        .equals(((JwtAuthenticationToken) user.getToken()).getToken().getClaim(JwtClaimNames.ISS))
-                ) {
-                    Jwt jwt = ((JwtAuthenticationToken) user.getToken()).getToken();
-
-                    if (!jwt.getAudience().contains(jwtTokenService.getExchangeAudience())) {
+                if (coreJwt != null) {
+                    if (!coreJwt.getAudience().contains(jwtTokenService.getExchangeAudience())) {
                         throw new IllegalArgumentException("invalid subject token");
                     }
+
+                    //token is valid, resolve the identity as context for generation
+                    UserAuthentication user = authenticationManager.authenticate(auth);
 
                     //PAT only
                     TokenResponse response = tokenService.generatePersonalAccessToken(user, List.copyOf(scopes));

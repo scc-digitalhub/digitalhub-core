@@ -101,7 +101,7 @@ public abstract class BaseFilesFinalizer<D extends BaseDTO & SpecDTO & StatusDTO
                 log.debug("cascade delete files in {} for {} with id {}", folder, dto.getClass().getSimpleName(), id);
 
                 //credentials of the current user (the owner)
-                UserAuthentication<?> auth = UserAuthenticationHelper.getUserAuthentication();
+                UserAuthentication auth = UserAuthenticationHelper.getUserAuthentication();
                 List<Credentials> credentials = auth != null && credentialsService != null
                     ? credentialsService.getCredentials(auth)
                     : null;

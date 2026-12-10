@@ -33,8 +33,6 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.lang.Nullable;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponents;
@@ -103,14 +101,14 @@ public class TrinoDbProvider
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> TrinoDbCredentials process(@NotNull T token) {
+    public TrinoDbCredentials process(@NotNull UserAuthentication auth) {
         //if username+password is set, provide as static credentials
         if (StringUtils.hasText(properties.getUser()) && StringUtils.hasText(properties.getPassword())) {
             return new TrinoDbCredentials(properties.getUser(), properties.getPassword(), null);
         }
 
         //if core token is set, provider as user+token credentials
-        if (Boolean.TRUE.equals(properties.getUseCoreCredentials()) && token instanceof UserAuthentication<?> auth) {
+        if (Boolean.TRUE.equals(properties.getUseCoreCredentials())) {
             AccessCredentials credentials = Optional.ofNullable(auth.getCredentials())
                 .stream()
                 .filter(c -> c instanceof AccessCredentials)
@@ -123,19 +121,11 @@ public class TrinoDbProvider
             }
         }
 
-        //if auth is a jwt token, provide as user+token credentials
-        if (Boolean.TRUE.equals(properties.getUseJwtToken()) && token instanceof JwtAuthenticationToken jwtToken) {
-            String tokenValue = jwtToken.getToken().getTokenValue();
-            if (StringUtils.hasText(tokenValue)) {
-                return new TrinoDbCredentials(null, null, tokenValue);
-            }
-        }
-
         return null;
     }
 
     @Override
-    public TrinoDbCredentials get(@NotNull UserAuthentication<?> auth) {
+    public TrinoDbCredentials get(@NotNull UserAuthentication auth) {
         //nothing to do
         return null;
     }
