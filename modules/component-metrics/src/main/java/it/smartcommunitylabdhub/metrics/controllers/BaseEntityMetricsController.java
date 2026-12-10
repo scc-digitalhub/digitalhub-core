@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,7 +54,8 @@ import org.springframework.web.bind.annotation.RequestParam;
  * Entity metrics, by name. Values are a number, number[], point ({@code {_time, step, value}}) or point[].
  *
  * GET without query parameters returns all the metrics (stored and embedded in the status); with any filter it
- * returns the stored metrics matching it. PUT replaces series, POST appends to them.
+ * returns the stored metrics matching it. PUT replaces series, POST appends to them. Single metrics are addressed by
+ * the rest of the path, so names may contain slashes: {@code /metrics/loss/train} is the metric {@code loss/train}.
  */
 @Slf4j
 public class BaseEntityMetricsController<D extends BaseDTO> {
@@ -135,7 +137,7 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
      */
 
     @Operation(summary = "Get metrics info for a given entity and metric, if available")
-    @GetMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
+    @GetMapping(path = "/{id}/metrics/{*name}", produces = "application/json; charset=UTF-8")
     public NumberOrNumberArray getMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
@@ -151,11 +153,12 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
         check(project, id);
 
         MetricsQuery query = query(null, from, to, stepFrom, stepTo, limit);
-        return query != null ? metricsService.getMetrics(id, name, query) : metricsService.getMetrics(id, name);
+        String metric = name(name);
+        return query != null ? metricsService.getMetrics(id, metric, query) : metricsService.getMetrics(id, metric);
     }
 
     @Operation(summary = "Store metrics info for a given entity and metric, replacing it")
-    @PutMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
+    @PutMapping(path = "/{id}/metrics/{*name}", produces = "application/json; charset=UTF-8")
     public void storeMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
@@ -164,11 +167,11 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
     ) throws StoreException, SystemException {
         check(project, id);
 
-        metricsService.saveMetrics(id, name, data);
+        metricsService.saveMetrics(id, name(name), data);
     }
 
     @Operation(summary = "Append metrics info for a given entity and metric")
-    @PostMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
+    @PostMapping(path = "/{id}/metrics/{*name}", produces = "application/json; charset=UTF-8")
     public void appendMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
@@ -177,11 +180,11 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
     ) throws StoreException, SystemException {
         check(project, id);
 
-        metricsService.appendMetrics(id, name, data);
+        metricsService.appendMetrics(id, name(name), data);
     }
 
     @Operation(summary = "Delete metrics info for a given entity and metric")
-    @DeleteMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
+    @DeleteMapping(path = "/{id}/metrics/{*name}", produces = "application/json; charset=UTF-8")
     public void deleteMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
@@ -189,7 +192,18 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
     ) throws StoreException, SystemException {
         check(project, id);
 
-        metricsService.deleteMetrics(id, name);
+        metricsService.deleteMetrics(id, name(name));
+    }
+
+    /**
+     * Metric name from the rest of the path: names may contain slashes (ex. loss/train).
+     */
+    private static String name(String path) {
+        String name = path.startsWith("/") ? path.substring(1) : path;
+        if (!StringUtils.hasText(name)) {
+            throw new IllegalArgumentException("invalid metric name");
+        }
+        return name;
     }
 
     private void check(String project, String id) throws StoreException {

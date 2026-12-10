@@ -54,8 +54,9 @@ Per entity, under `/api/v1/-/{project}/{runs|models}/{id}`:
 | `POST`   | `/metrics/{name}` | value                           | append to the series                         |
 | `DELETE` | `/metrics/{name}` |                                 | delete the series                            |
 
-Series are created on the first write. Names with a `/` can not be used in `{name}` paths (encoded slashes are
-rejected by the server): use the `/metrics` endpoints with a body or the `name` filter.
+Series are created on the first write. `{name}` is the rest of the path, so names may contain slashes:
+`/metrics/loss/train` is the metric `loss/train` (send plain slashes: encoded ones, `%2F`, are rejected by the
+server).
 
 `GET` without query parameters returns the stored series **merged with the metrics embedded in the entity status**
 (`status.metrics`, the status wins). With any of these filters it returns only the stored series matching them:
