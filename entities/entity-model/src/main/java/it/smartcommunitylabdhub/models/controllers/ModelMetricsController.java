@@ -16,5 +16,5 @@ import org.springframework.web.bind.annotation.RestController;
 )
 @Validated
 @Slf4j
-@Tag(name = "Model extensible context API", description = "Endpoints related to models management in project")
+@Tag(name = "Model metrics context API", description = "Endpoints related to models metrics in project")
 public class ModelMetricsController extends BaseEntityMetricsController<Model> {}

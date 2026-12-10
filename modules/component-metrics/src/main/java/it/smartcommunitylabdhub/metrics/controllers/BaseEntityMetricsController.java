@@ -24,16 +24,20 @@
 package it.smartcommunitylabdhub.metrics.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.metrics.NumberOrNumberArray;
 import it.smartcommunitylabdhub.commons.services.EntityService;
+import it.smartcommunitylabdhub.metrics.MetricsQuery;
 import it.smartcommunitylabdhub.metrics.service.MetricsService;
+import jakarta.annotation.Nullable;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +47,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
+/**
+ * Entity metrics, by name. Values are a number, number[], point ({@code {_time, step, value}}) or point[].
+ *
+ * GET without query parameters returns all the metrics (stored and embedded in the status); with any filter it
+ * returns the stored metrics matching it. PUT replaces series, POST appends to them.
+ */
 @Slf4j
 public class BaseEntityMetricsController<D extends BaseDTO> {
 
@@ -64,47 +75,57 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
     @GetMapping(path = "/{id}/metrics", produces = "application/json; charset=UTF-8")
     public Map<String, NumberOrNumberArray> getMetrics(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
+        @Parameter(description = "Metric names, a trailing * matches by prefix") @RequestParam(
+            required = false
+        ) @Nullable List<String> name,
+        @Parameter(description = "From time (epoch millis), inclusive") @RequestParam(
+            required = false
+        ) @Nullable Long from,
+        @Parameter(description = "To time (epoch millis), inclusive") @RequestParam(required = false) @Nullable Long to,
+        @Parameter(description = "From step, inclusive") @RequestParam(required = false) @Nullable Long stepFrom,
+        @Parameter(description = "To step, inclusive") @RequestParam(required = false) @Nullable Long stepTo,
+        @Parameter(description = "Maximum number of points per metric") @RequestParam(
+            required = false
+        ) @Nullable Integer limit
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
+        check(project, id);
 
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
-
-        return metricsService.getMetrics(id);
+        MetricsQuery query = query(name, from, to, stepFrom, stepTo, limit);
+        return query != null ? metricsService.getMetrics(id, query) : metricsService.getMetrics(id);
     }
 
-    @Operation(summary = "Store metrics info for a given entity")
+    @Operation(summary = "Store metrics info for a given entity, replacing the given metrics")
     @PutMapping(path = "/{id}/metrics", produces = "application/json; charset=UTF-8")
     public void storeMetrics(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
         @RequestBody Map<String, NumberOrNumberArray> data
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
-
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
+        check(project, id);
 
         metricsService.saveMetrics(id, data);
     }
 
+    @Operation(summary = "Append metrics info for a given entity, to the given metrics")
+    @PostMapping(path = "/{id}/metrics", produces = "application/json; charset=UTF-8")
+    public void appendMetrics(
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
+        @RequestBody Map<String, NumberOrNumberArray> data
+    ) throws StoreException, SystemException {
+        check(project, id);
+
+        metricsService.appendMetrics(id, data);
+    }
+
     @Operation(summary = "Delete metrics info for a given entity")
     @DeleteMapping(path = "/{id}/metrics", produces = "application/json; charset=UTF-8")
-    public void deleteMetricsByName(
+    public void deleteMetrics(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
-
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
+        check(project, id);
 
         metricsService.deleteMetrics(id);
     }
@@ -118,19 +139,22 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
     public NumberOrNumberArray getMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @PathVariable @Valid @NotNull String name
+        @PathVariable @Valid @NotNull String name,
+        @Parameter(description = "From time (epoch millis), inclusive") @RequestParam(
+            required = false
+        ) @Nullable Long from,
+        @Parameter(description = "To time (epoch millis), inclusive") @RequestParam(required = false) @Nullable Long to,
+        @Parameter(description = "From step, inclusive") @RequestParam(required = false) @Nullable Long stepFrom,
+        @Parameter(description = "To step, inclusive") @RequestParam(required = false) @Nullable Long stepTo,
+        @Parameter(description = "Maximum number of points") @RequestParam(required = false) @Nullable Integer limit
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
+        check(project, id);
 
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
-
-        return metricsService.getMetrics(id, name);
+        MetricsQuery query = query(null, from, to, stepFrom, stepTo, limit);
+        return query != null ? metricsService.getMetrics(id, name, query) : metricsService.getMetrics(id, name);
     }
 
-    @Operation(summary = "Store metrics info for a given entity")
+    @Operation(summary = "Store metrics info for a given entity and metric, replacing it")
     @PutMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
     public void storeMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
@@ -138,17 +162,12 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
         @PathVariable @Valid @NotNull String name,
         @RequestBody NumberOrNumberArray data
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
-
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
+        check(project, id);
 
         metricsService.saveMetrics(id, name, data);
     }
 
-    @Operation(summary = "Append metrics info for a given entity")
+    @Operation(summary = "Append metrics info for a given entity and metric")
     @PostMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
     public void appendMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
@@ -156,30 +175,46 @@ public class BaseEntityMetricsController<D extends BaseDTO> {
         @PathVariable @Valid @NotNull String name,
         @RequestBody NumberOrNumberArray data
     ) throws StoreException, SystemException {
-        D dto = entityService.get(id);
-
-        //check for project and name match
-        if (!dto.getProject().equals(project)) {
-            throw new IllegalArgumentException("invalid project");
-        }
+        check(project, id);
 
         metricsService.appendMetrics(id, name, data);
     }
 
-    @Operation(summary = "Delete metrics info for a given entity")
+    @Operation(summary = "Delete metrics info for a given entity and metric")
     @DeleteMapping(path = "/{id}/metrics/{name}", produces = "application/json; charset=UTF-8")
     public void deleteMetricsByName(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
         @PathVariable @Valid @NotNull String name
     ) throws StoreException, SystemException {
+        check(project, id);
+
+        metricsService.deleteMetrics(id, name);
+    }
+
+    private void check(String project, String id) throws StoreException {
         D dto = entityService.get(id);
 
         //check for project and name match
         if (!dto.getProject().equals(project)) {
             throw new IllegalArgumentException("invalid project");
         }
+    }
 
-        metricsService.deleteMetrics(id, name);
+    private static @Nullable MetricsQuery query(
+        @Nullable List<String> names,
+        @Nullable Long from,
+        @Nullable Long to,
+        @Nullable Long stepFrom,
+        @Nullable Long stepTo,
+        @Nullable Integer limit
+    ) {
+        boolean filtered = (names != null && !names.isEmpty()) ||
+        from != null ||
+        to != null ||
+        stepFrom != null ||
+        stepTo != null ||
+        limit != null;
+        return filtered ? new MetricsQuery(names, from, to, stepFrom, stepTo, limit) : null;
     }
 }

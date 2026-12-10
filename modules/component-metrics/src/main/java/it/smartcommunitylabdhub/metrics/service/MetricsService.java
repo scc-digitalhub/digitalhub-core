@@ -26,31 +26,73 @@ package it.smartcommunitylabdhub.metrics.service;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
-import it.smartcommunitylabdhub.commons.models.metrics.Metrics;
 import it.smartcommunitylabdhub.commons.models.metrics.NumberOrNumberArray;
 import it.smartcommunitylabdhub.commons.services.EntityAwareService;
+import it.smartcommunitylabdhub.metrics.MetricsQuery;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
-import java.util.List;
 import java.util.Map;
 
+/**
+ * Metrics of an entity, by name. Values are exchanged as {@link NumberOrNumberArray}: bare values (number, number[])
+ * or points (point, point[]).
+ */
 public interface MetricsService<T extends BaseDTO> extends EntityAwareService<T> {
-    //whole metrics as object for an entity
-    public Map<String, NumberOrNumberArray> getMetrics(@NotNull String entityId) throws StoreException, SystemException;
+    /**
+     * All the metrics of an entity: stored series merged with the metrics embedded in the status (status wins).
+     */
+    Map<String, NumberOrNumberArray> getMetrics(@NotNull String entityId) throws StoreException, SystemException;
 
-    public List<Metrics> saveMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
+    /**
+     * Stored metrics of an entity matching the query (status metrics are not included).
+     */
+    Map<String, NumberOrNumberArray> getMetrics(@NotNull String entityId, @NotNull MetricsQuery query)
         throws StoreException, SystemException;
 
-    public void deleteMetrics(@NotNull String entityId) throws StoreException, SystemException;
+    /**
+     * Replace the given series, creating them when missing.
+     */
+    void saveMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
+        throws StoreException, SystemException;
+
+    /**
+     * Append to the given series, creating them when missing.
+     */
+    void appendMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
+        throws StoreException, SystemException;
+
+    /**
+     * Delete all the stored metrics of an entity.
+     */
+    void deleteMetrics(@NotNull String entityId) throws StoreException, SystemException;
 
     //name is the identifier for the specific metric within the entity
-    public NumberOrNumberArray getMetrics(@NotNull String entityId, @NotNull String name)
+
+    /**
+     * A metric: the stored series merged with the status (status wins), null when missing.
+     */
+    @Nullable
+    NumberOrNumberArray getMetrics(@NotNull String entityId, @NotNull String name)
         throws StoreException, SystemException;
 
-    public Metrics saveMetrics(@NotNull String entityId, @NotNull String name, NumberOrNumberArray data)
+    /**
+     * A stored metric matching the query (status metrics are not included), null when missing.
+     */
+    @Nullable
+    NumberOrNumberArray getMetrics(@NotNull String entityId, @NotNull String name, @NotNull MetricsQuery query)
         throws StoreException, SystemException;
 
-    public Metrics appendMetrics(@NotNull String entityId, @NotNull String name, NumberOrNumberArray data)
+    /**
+     * Replace a series, creating it when missing.
+     */
+    void saveMetrics(@NotNull String entityId, @NotNull String name, @NotNull NumberOrNumberArray data)
         throws StoreException, SystemException;
 
-    public void deleteMetrics(@NotNull String entityId, @NotNull String name) throws StoreException, SystemException;
+    /**
+     * Append to a series, creating it when missing. Bare values continue the steps from the number of stored points.
+     */
+    void appendMetrics(@NotNull String entityId, @NotNull String name, @NotNull NumberOrNumberArray data)
+        throws StoreException, SystemException;
+
+    void deleteMetrics(@NotNull String entityId, @NotNull String name) throws StoreException, SystemException;
 }
