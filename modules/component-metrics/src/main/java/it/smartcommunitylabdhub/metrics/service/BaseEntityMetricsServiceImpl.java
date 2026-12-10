@@ -27,29 +27,40 @@ import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
-import it.smartcommunitylabdhub.commons.models.metrics.Metrics;
+import it.smartcommunitylabdhub.commons.models.metrics.MetricPoint;
 import it.smartcommunitylabdhub.commons.models.metrics.NumberOrNumberArray;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
-import it.smartcommunitylabdhub.metrics.MetricsManager;
-import jakarta.transaction.Transactional;
+import it.smartcommunitylabdhub.metrics.MetricsQuery;
+import it.smartcommunitylabdhub.metrics.MetricsStore;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
-import java.util.LinkedList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.util.StringUtils;
 
-@Transactional
+/**
+ * Entity metrics on a {@link MetricsStore}: series are stored as points, values are exchanged as
+ * {@link NumberOrNumberArray} (bare values are expanded on write and compacted on read).
+ */
 @Slf4j
 public class BaseEntityMetricsServiceImpl<D extends BaseDTO> implements MetricsService<D> {
 
+    public static final int MAX_NAME_LENGTH = 255;
+
     private EntityService<D> entityService;
-    private MetricsManager metricsManager;
+    private MetricsStore metricsStore;
+
+    private int maxPoints = 100000;
 
     protected final Class<D> type;
 
@@ -59,8 +70,15 @@ public class BaseEntityMetricsServiceImpl<D extends BaseDTO> implements MetricsS
     }
 
     @Autowired
-    public void setMetricsManager(MetricsManager metricsManager) {
-        this.metricsManager = metricsManager;
+    public void setMetricsStore(MetricsStore metricsStore) {
+        this.metricsStore = metricsStore;
+    }
+
+    @Autowired
+    public void setMaxPoints(@Value("${metrics.max-points}") Integer maxPoints) {
+        if (maxPoints != null && maxPoints > 0) {
+            this.maxPoints = maxPoints;
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -79,24 +97,25 @@ public class BaseEntityMetricsServiceImpl<D extends BaseDTO> implements MetricsS
         return type;
     }
 
+    protected String getEntityName() {
+        return EntityUtils.getEntityName(type).toLowerCase();
+    }
+
+    /*
+     * Read
+     */
+
     @Override
     public Map<String, NumberOrNumberArray> getMetrics(@NotNull String entityId)
         throws StoreException, SystemException {
         log.debug("fetch all metrics for {}", entityId);
         D entity = entityService.get(entityId);
 
-        Map<String, NumberOrNumberArray> embedded = null;
-        if (entity instanceof StatusDTO statusEntity) {
-            //embedded metrics
-            StatusFieldAccessor statusFieldAccessor = StatusFieldAccessor.with(statusEntity.getStatus());
-            embedded = statusFieldAccessor.getMetrics();
-        }
-
-        //stored metrics
-        Map<String, NumberOrNumberArray> stored = metricsManager.getMetrics(EntityUtils.getEntityName(type), entityId);
-
-        //merge stored and embedded
-        Map<String, NumberOrNumberArray> metrics = MapUtils.mergeMultipleMaps(stored, embedded);
+        //stored metrics merged with embedded, status wins
+        Map<String, NumberOrNumberArray> metrics = MapUtils.mergeMultipleMaps(
+            compact(metricsStore.find(getEntityName(), entityId, null)),
+            embedded(entity)
+        );
 
         if (log.isTraceEnabled()) {
             log.trace("metrics: {}", metrics);
@@ -106,121 +125,147 @@ public class BaseEntityMetricsServiceImpl<D extends BaseDTO> implements MetricsS
     }
 
     @Override
-    public List<Metrics> saveMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
+    public Map<String, NumberOrNumberArray> getMetrics(@NotNull String entityId, @NotNull MetricsQuery query)
+        throws StoreException, SystemException {
+        log.debug("query metrics for {}: {}", entityId, query);
+        //check the entity exists
+        entityService.get(entityId);
+
+        return compact(metricsStore.find(getEntityName(), entityId, query));
+    }
+
+    @Override
+    public @Nullable NumberOrNumberArray getMetrics(@NotNull String entityId, @NotNull String name)
+        throws StoreException, SystemException {
+        log.debug("fetch metric {} for {}", name, entityId);
+        D entity = entityService.get(entityId);
+
+        //embedded wins
+        Map<String, NumberOrNumberArray> embedded = embedded(entity);
+        if (embedded != null && embedded.containsKey(name)) {
+            return embedded.get(name);
+        }
+
+        List<MetricPoint> stored = metricsStore.find(getEntityName(), entityId, name, null);
+        return stored != null ? NumberOrNumberArray.fromPoints(stored) : null;
+    }
+
+    @Override
+    public @Nullable NumberOrNumberArray getMetrics(
+        @NotNull String entityId,
+        @NotNull String name,
+        @NotNull MetricsQuery query
+    ) throws StoreException, SystemException {
+        log.debug("query metric {} for {}: {}", name, entityId, query);
+        //check the entity exists
+        entityService.get(entityId);
+
+        List<MetricPoint> stored = metricsStore.find(getEntityName(), entityId, name, query);
+        return stored != null ? NumberOrNumberArray.fromPoints(stored) : null;
+    }
+
+    private Map<String, NumberOrNumberArray> compact(Map<String, List<MetricPoint>> stored) {
+        Map<String, NumberOrNumberArray> result = new LinkedHashMap<>();
+        stored.forEach((k, v) -> result.put(k, NumberOrNumberArray.fromPoints(v)));
+        return result;
+    }
+
+    private @Nullable Map<String, NumberOrNumberArray> embedded(D entity) {
+        if (entity instanceof StatusDTO statusEntity) {
+            return StatusFieldAccessor.with(statusEntity.getStatus()).getMetrics();
+        }
+
+        return null;
+    }
+
+    /*
+     * Write
+     */
+
+    @Override
+    public void saveMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
         throws StoreException, SystemException {
         log.debug("save metrics for {}", entityId);
+        write(entityId, data, false);
+    }
+
+    @Override
+    public void appendMetrics(@NotNull String entityId, @NotNull Map<String, NumberOrNumberArray> data)
+        throws StoreException, SystemException {
+        log.debug("append metrics for {}", entityId);
+        write(entityId, data, true);
+    }
+
+    @Override
+    public void saveMetrics(@NotNull String entityId, @NotNull String name, @NotNull NumberOrNumberArray data)
+        throws StoreException, SystemException {
+        log.debug("save metric {} for {}", name, entityId);
+        write(entityId, Map.of(name, data), false);
+    }
+
+    @Override
+    public void appendMetrics(@NotNull String entityId, @NotNull String name, @NotNull NumberOrNumberArray data)
+        throws StoreException, SystemException {
+        log.debug("append metric {} for {}", name, entityId);
+        write(entityId, Map.of(name, data), true);
+    }
+
+    private void write(String entityId, Map<String, NumberOrNumberArray> data, boolean append)
+        throws StoreException, SystemException {
         if (log.isTraceEnabled()) {
             log.trace("data: {}", data);
         }
-
         if (data == null || data.isEmpty()) {
-            return List.of();
+            return;
         }
-        return data
-            .entrySet()
-            .stream()
-            .map(entry -> {
-                try {
-                    return saveMetrics(entityId, entry.getKey(), entry.getValue());
-                } catch (SystemException | StoreException e) {
-                    log.error("Error saving metrics {}: {}", entry.getKey(), e);
-                    return null;
-                }
-            })
-            .filter(e -> e != null)
-            .toList();
+
+        //validate everything before writing
+        Map<String, List<MetricPoint>> series = new HashMap<>();
+        long now = System.currentTimeMillis();
+        int count = 0;
+        for (Map.Entry<String, NumberOrNumberArray> entry : data.entrySet()) {
+            String name = entry.getKey();
+            if (!StringUtils.hasText(name) || name.length() > MAX_NAME_LENGTH) {
+                throw new IllegalArgumentException("invalid metric name");
+            }
+            if (entry.getValue() == null) {
+                throw new IllegalArgumentException("invalid metric " + name + ": missing value");
+            }
+
+            //bare values get steps on write, appended ones continue the stored steps
+            long offset = append && entry.getValue().isBare()
+                ? metricsStore.count(getEntityName(), entityId, name)
+                : 0;
+            List<MetricPoint> points = entry.getValue().toPoints(now, offset);
+            count += points.size();
+            if (count > maxPoints) {
+                throw new IllegalArgumentException("metrics exceed the maximum number of points " + maxPoints);
+            }
+
+            series.put(name, points);
+        }
+
+        String project = entityService.get(entityId).getProject();
+        for (Map.Entry<String, List<MetricPoint>> entry : series.entrySet()) {
+            if (append) {
+                metricsStore.append(project, getEntityName(), entityId, entry.getKey(), entry.getValue());
+            } else {
+                metricsStore.replace(project, getEntityName(), entityId, entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     @Override
     public void deleteMetrics(@NotNull String entityId) throws StoreException, SystemException {
         log.debug("delete metrics for {}", entityId);
-
         //stored metrics only
-        metricsManager
-            .getMetrics(EntityUtils.getEntityName(type), entityId)
-            .keySet()
-            .forEach(name -> {
-                try {
-                    deleteMetrics(entityId, name);
-                } catch (SystemException | StoreException e) {
-                    log.error("Error deleting metric {}: {}", name, e);
-                }
-            });
-    }
-
-    @Override
-    public NumberOrNumberArray getMetrics(@NotNull String entityId, @NotNull String name)
-        throws StoreException, SystemException {
-        log.debug("fetch metric {} for {}", name, entityId);
-        D entity = entityService.get(entityId);
-
-        Map<String, NumberOrNumberArray> embedded = null;
-        if (entity instanceof StatusDTO statusEntity) {
-            //embedded metrics
-            StatusFieldAccessor statusFieldAccessor = StatusFieldAccessor.with(statusEntity.getStatus());
-            embedded = statusFieldAccessor.getMetrics();
-        }
-
-        //stored metrics
-        NumberOrNumberArray stored = metricsManager.getMetrics(EntityUtils.getEntityName(type), entityId, name);
-
-        //merge stored and embedded
-        Map<String, NumberOrNumberArray> metrics = MapUtils.mergeMultipleMaps(Map.of(name, stored), embedded);
-
-        if (log.isTraceEnabled()) {
-            log.trace("metrics: {}", metrics);
-        }
-
-        return metrics.get(name);
-    }
-
-    @Override
-    public Metrics saveMetrics(@NotNull String entityId, @NotNull String name, NumberOrNumberArray data)
-        throws StoreException, SystemException {
-        log.debug("save metric {} for {}", name, entityId);
-        if (log.isTraceEnabled()) {
-            log.trace("data: {}", data);
-        }
-
-        return metricsManager.saveMetrics(EntityUtils.getEntityName(type), entityId, name, data);
-    }
-
-    @Override
-    public Metrics appendMetrics(@NotNull String entityId, @NotNull String name, NumberOrNumberArray data)
-        throws StoreException, SystemException {
-        log.debug("append metric {} for {}", name, entityId);
-        if (log.isTraceEnabled()) {
-            log.trace("data: {}", data);
-        }
-
-        //fetch stored metrics
-        NumberOrNumberArray stored = metricsManager.getMetrics(EntityUtils.getEntityName(type), entityId, name);
-
-        //append will always produce an array
-        List<Double> values = new LinkedList<>();
-        if (stored != null) {
-            if (stored.getValues() != null && !stored.getValues().isEmpty()) {
-                values.addAll(stored.getValues());
-            } else if (stored.getValue() != null) {
-                values.add(stored.getValue());
-            }
-        }
-        if (data != null) {
-            if (data.getValues() != null && !data.getValues().isEmpty()) {
-                values.addAll(data.getValues());
-            } else if (data.getValue() != null) {
-                values.add(data.getValue());
-            }
-        }
-
-        NumberOrNumberArray updated = new NumberOrNumberArray(values);
-        return metricsManager.saveMetrics(EntityUtils.getEntityName(type), entityId, name, updated);
+        metricsStore.delete(getEntityName(), entityId);
     }
 
     @Override
     public void deleteMetrics(@NotNull String entityId, @NotNull String name) throws StoreException, SystemException {
         log.debug("delete metric {} for {}", name, entityId);
         //delete ONLY stored metrics
-        metricsManager.deleteMetrics(EntityUtils.getEntityName(type), entityId, name);
+        metricsStore.delete(getEntityName(), entityId, name);
     }
 }

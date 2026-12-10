@@ -18,11 +18,9 @@ package it.smartcommunitylabdhub.runs.service;
 
 import it.smartcommunitylabdhub.metrics.service.BaseEntityMetricsServiceImpl;
 import it.smartcommunitylabdhub.runs.Run;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
-@Transactional
 @Slf4j
 public class RunMetricsServiceImpl extends BaseEntityMetricsServiceImpl<Run> {}
