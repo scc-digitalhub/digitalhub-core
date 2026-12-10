@@ -28,10 +28,13 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.Assert;
@@ -106,6 +109,20 @@ public class Fsm<S, E, C> {
     }
 
     /**
+     * All the events declared by the transitions of the graph
+     */
+    public Set<E> getEvents() {
+        return states
+            .values()
+            .stream()
+            .filter(s -> s.getTransitions() != null)
+            .flatMap(s -> s.getTransitions().stream())
+            .map(Transition::getEvent)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
      * Transition the state machine from *current state* to destination, if adjacent
      * Performs transitions between states while walking the path
      *
@@ -132,6 +149,9 @@ public class Fsm<S, E, C> {
                         // No valid path exists; transition to the error state
                         throw new InvalidTransitionException(currentState.toString(), targetState.toString());
                     }
+
+                    //input must match the declared type, checked before executing
+                    checkInput(transition.get(), input);
 
                     // Execute the transition to next state and collect result.
                     return execute(transition.get(), input);
@@ -161,6 +181,9 @@ public class Fsm<S, E, C> {
                         // No valid path exists; transition to the error state
                         throw new InvalidTransitionException(currentState.toString(), null);
                     }
+
+                    //input must match the declared type, checked before executing
+                    checkInput(transition.get(), input);
 
                     // Execute the transition to next state and collect result.
                     return execute(transition.get(), input);
@@ -225,7 +248,66 @@ public class Fsm<S, E, C> {
         return Optional.empty();
     }
 
-    private List<S> nextStates(S state) {
+    /**
+     * Check if the input is accepted by every transition along the given path, starting from the
+     * current state. To be used on a planned path BEFORE starting: a step rejecting the input would
+     * leave the previous ones done.
+     *
+     * @param path  the ordered list of states to traverse (as from {@link #pathTo})
+     * @param input the input given to every step
+     * @return true when every transition accepts the input (and the path is valid)
+     */
+    public boolean accepts(@NotNull List<S> path, @Nullable Object input) {
+        Assert.notNull(path, "path must not be null");
+
+        S from = currentState;
+        for (S next : path) {
+            FsmState<S, E, C> definition = states.get(from);
+            if (definition == null) {
+                return false;
+            }
+
+            Optional<Transition<S, E, C>> transition = definition.getTransitionForNext(next);
+            if (transition.isEmpty() || !transition.get().accepts(input)) {
+                return false;
+            }
+
+            from = next;
+        }
+
+        return true;
+    }
+
+    /**
+     * Check if the input is accepted by the direct transition from the current state to the target
+     *
+     * @return true when the direct transition exists and accepts the input
+     */
+    public boolean accepts(@NotNull S targetState, @Nullable Object input) {
+        return accepts(List.of(targetState), input);
+    }
+
+    private void checkInput(Transition<S, E, C> transition, @Nullable Object input) {
+        if (!transition.accepts(input)) {
+            String from = String.valueOf(currentState);
+            String to = String.valueOf(transition.getNextState());
+            String expected = transition.getInputType() != null ? transition.getInputType().getSimpleName() : "any";
+            throw new InvalidTransitionException(
+                from,
+                to,
+                "Invalid input for transition from state " +
+                from +
+                " to state " +
+                to +
+                ": expected " +
+                expected +
+                ", got " +
+                input.getClass().getSimpleName()
+            );
+        }
+    }
+
+        private List<S> nextStates(S state) {
         FsmState<S, E, C> definition = states.get(state);
         if (definition == null || definition.getTransitions() == null) {
             return List.of();

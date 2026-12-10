@@ -31,13 +31,18 @@ import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
+import jakarta.annotation.Nullable;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.io.Serializable;
+import java.util.HashMap;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 
 @Slf4j
 public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDTO> {
@@ -60,12 +65,17 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
     /*
      * Actions
      */
-    @Operation(summary = "Perform action on a specific dto")
+    @Operation(
+        summary = "Perform action on a specific dto",
+        description = "Perform an action with an optional payload as input. Actions on the dto itself return the dto, " +
+        "other actions return what they produce (ex. a run): the caller must know the result type of the action."
+    )
     @PostMapping(path = "/{id}/{action}")
-    public D perform(
+    public BaseDTO perform(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String action
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String action,
+        @RequestBody(required = false) @Nullable Map<String, Serializable> payload
     ) throws NoSuchEntityException, StoreException {
         D dto = entityService.get(id);
 
@@ -74,7 +84,10 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
             throw new IllegalArgumentException("invalid project");
         }
 
+        //an empty payload is no input
+        HashMap<String, Serializable> input = payload != null && !payload.isEmpty() ? new HashMap<>(payload) : null;
+
         // via manager
-        return lifecycleManager.perform(dto, action.toUpperCase());
+        return lifecycleManager.perform(dto, action.toUpperCase(), input);
     }
 }

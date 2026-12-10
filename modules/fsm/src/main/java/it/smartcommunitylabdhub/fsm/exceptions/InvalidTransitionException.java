@@ -60,6 +60,15 @@ public class InvalidTransitionException extends RuntimeException {
         this.toState = to;
     }
 
+    /**
+     * Invalid transition with a specific message (ex. input not accepted)
+     */
+    public InvalidTransitionException(String from, String to, String message) {
+        super(message);
+        this.fromState = from;
+        this.toState = to;
+    }
+
     private static String build(String from, String to) {
         return MessageFormat.format(DEFAULT_MESSAGE, from, to);
     }

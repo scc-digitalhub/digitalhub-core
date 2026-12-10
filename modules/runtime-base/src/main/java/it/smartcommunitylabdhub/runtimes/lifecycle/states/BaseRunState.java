@@ -39,6 +39,7 @@ import it.smartcommunitylabdhub.runtimes.Runtime;
 import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
 
 @Slf4j
@@ -51,6 +52,9 @@ public class BaseRunState<
     protected final String state;
     protected final Runtime<X, Z, R> runtime;
 
+    //runnable type accepted as input by the transitions: R as bound by the runtime class
+    protected final Class<R> runnableType;
+
     protected List<Transition<String, String, Run>> txs;
 
     public BaseRunState(String state, Runtime<X, Z, R> runtime) {
@@ -59,6 +63,19 @@ public class BaseRunState<
 
         this.state = state;
         this.runtime = runtime;
+        this.runnableType = resolveRunnableType(runtime);
+    }
+
+    /**
+     * Resolve R from the generics of the runtime class (subclass trick), falling back to the bound
+     */
+    @SuppressWarnings("unchecked")
+    protected static <R extends RunRunnable> Class<R> resolveRunnableType(Runtime<?, ?, R> runtime) {
+        Class<?> type = ResolvableType.forClass(runtime.getClass())
+            .as(Runtime.class)
+            .getGeneric(2)
+            .resolve(RunRunnable.class);
+        return (Class<R>) type;
     }
 
     public FsmState<String, String, Run> build() {
@@ -86,7 +103,7 @@ public class BaseRunState<
     private Transition.Builder<String, String, Run> errorTransition() {
         return new Transition.Builder<String, String, Run>()
             .nextState(RunState.ERROR.name())
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -115,7 +132,7 @@ public class BaseRunState<
             .event(RunEvent.DELETE.name())
             .nextState(RunState.DELETING.name())
             .detached()
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -132,7 +149,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.DELETE.name())
             .nextState(RunState.DELETED.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -152,7 +169,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RUN.name())
             .nextState(RunState.READY.name())
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, i) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, i) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -176,7 +193,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.SCHEDULE.name())
             .nextState(RunState.PENDING.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -195,7 +212,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.EXECUTE.name())
             .nextState(RunState.RUNNING.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -216,7 +233,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.LOOP.name())
             .nextState(RunState.RUNNING.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -237,7 +254,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.COMPLETE.name())
             .nextState(RunState.COMPLETED.name())
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -262,7 +279,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.STOP.name())
             .nextState(RunState.STOP.name())
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -279,7 +296,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.STOP.name())
             .nextState(RunState.STOPPED.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();
@@ -299,7 +316,7 @@ public class BaseRunState<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RESUME.name())
             .nextState(RunState.RESUME.name())
-            .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, RunnableOperation<R>>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();

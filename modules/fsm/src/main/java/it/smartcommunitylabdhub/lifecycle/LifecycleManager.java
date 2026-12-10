@@ -27,10 +27,28 @@ public interface LifecycleManager<D extends BaseDTO & StatusDTO> {
     /*
      * Perform lifecycle operation from events
      */
-    public D perform(@NotNull D dto, @NotNull String event);
 
-    public <I extends Serializable> D perform(@NotNull D dto, @NotNull String event, @Nullable I input);
+    /**
+     * Perform an action on the object. GENUINE actions are FSM events (one step on the object, the
+     * result is the object itself); LOGICAL actions (registered via {@code @ActionType}) do not
+     * modify the object and produce something else (ex. RUN on a function produces a run).
+     *
+     * The caller asks for a specific action and must know its result type.
+     */
+    public <O extends BaseDTO> O perform(@NotNull D dto, @NotNull String event);
 
+    /**
+     * Perform an action on the object with an input, see {@link #perform(BaseDTO, String)}
+     */
+    public <I extends Serializable, O extends BaseDTO> O perform(
+        @NotNull D dto,
+        @NotNull String event,
+        @Nullable I input
+    );
+
+    /**
+     * Perform an FSM event (GENUINE actions only) with a caller effect, run once per written step
+     */
     public <I extends Serializable, R extends Serializable> D perform(
         @NotNull D dto,
         @NotNull String event,

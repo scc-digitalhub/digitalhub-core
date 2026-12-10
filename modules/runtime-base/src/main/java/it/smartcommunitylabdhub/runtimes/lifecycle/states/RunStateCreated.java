@@ -74,7 +74,7 @@ public class RunStateCreated<
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.BUILD.name())
             .nextState(RunState.BUILT.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, i) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, i) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();

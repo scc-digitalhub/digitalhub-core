@@ -48,6 +48,8 @@ public class TriggerStateRunning<
             new Transition.Builder<String, String, Trigger>()
                 .event(TriggerEvent.FIRE.name())
                 .nextState(TriggerState.RUNNING.name())
+                //typed logic: declare the input (the logic casts it on entry)
+                .input(TriggerRun.class)
                 .<TriggerRun<? extends TriggerJob>, Z>withInternalLogic(
                     (currentState, nextState, event, trigger, run) -> {
                         //runtime callback

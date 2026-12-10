@@ -65,7 +65,7 @@ public class RunStatePending<
         return new Transition.Builder<String, String, Run>()
             // .event(RunEvent.LOOP.name())
             .nextState(RunState.PENDING.name())
-            .<R, R>withInternalLogic((currentState, nextState, event, run, runnable) -> {
+            .<R, R>withInternalLogic(runnableType, (currentState, nextState, event, run, runnable) -> {
                 RunSpecAccessor specAccessor = RunSpecAccessor.with(run.getSpec());
                 if (specAccessor.isLocalExecution()) {
                     return Optional.empty();

@@ -42,6 +42,8 @@ public class TestFsm {
     private final Map<String, Logic> logic = new ConcurrentHashMap<>();
     //DELETING self loop, decided when building the factory
     private boolean deletingLoop = true;
+    //declared input type by target state, decided when building the factory
+    private final Map<String, Class<?>> inputs = new ConcurrentHashMap<>();
 
     public List<String> calls() {
         return calls;
@@ -49,6 +51,13 @@ public class TestFsm {
 
     public void on(String nextState, Logic l) {
         logic.put(nextState, l);
+    }
+
+    /**
+     * Declare the input type accepted by the transitions towards the given state
+     */
+    public void input(String nextState, Class<?> type) {
+        inputs.put(nextState, type);
     }
 
     public void noDeletingLoop() {
@@ -97,6 +106,10 @@ public class TestFsm {
 
         if ("DELETING".equals(next)) {
             builder.detached();
+        }
+
+        if (inputs.containsKey(next)) {
+            builder.input(inputs.get(next));
         }
 
         return builder.build();
