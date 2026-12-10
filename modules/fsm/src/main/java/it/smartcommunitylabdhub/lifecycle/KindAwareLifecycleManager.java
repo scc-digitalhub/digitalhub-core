@@ -61,12 +61,12 @@ public class KindAwareLifecycleManager<D extends BaseDTO & SpecDTO & StatusDTO> 
     }
 
     @Override
-    public D perform(@NotNull D dto, @NotNull String event) {
+    public <O extends BaseDTO> O perform(@NotNull D dto, @NotNull String event) {
         return getManager(resolve(dto)).perform(dto, event);
     }
 
     @Override
-    public <I extends Serializable> D perform(@NotNull D dto, @NotNull String event, I input) {
+    public <I extends Serializable, O extends BaseDTO> O perform(@NotNull D dto, @NotNull String event, I input) {
         return getManager(resolve(dto)).perform(dto, event, input);
     }
 

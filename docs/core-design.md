@@ -78,10 +78,42 @@ A transition works on a copy of the object; from its result only `metadata`, `sp
 
 - **Invalid transition, or no path**: thrown back to the caller. Nothing is written, the object does not move to ERROR.
 - **FSM executor full**: the transition never started, so it is thrown back to the caller, nothing written.
-- **Failure during a step**: the step's logic may already have acted on the outside world, and that can not be undone. The object moves to ERROR, with no automatic recovery (the FSM decides what is allowed from ERROR, at least deleting again), keeping the partially changed DTO: it records what was done. When the transition logic timed out its changes are discarded and the pre-step DTO is used. The ERROR step receives the operation input (runtimes use it to clean up).
+- **Failure during a step**: the step's logic may already have acted on the outside world, and that can not be undone. The object moves to ERROR, with no automatic recovery (the FSM decides what is allowed from ERROR, at least deleting again), keeping the partially changed DTO: it records what was done. When the transition logic timed out its changes are discarded and the pre-step DTO is used. The ERROR step receives the operation input (runtimes use it to clean up) only when the ERROR transition accepts it, otherwise `null` (see below).
 - If ERROR itself can not be reached, the failure is propagated.
 
 All lifecycle writes go through `AbstractLifecycleManager.exec` (write-back under the turn) and all reads through `AbstractLifecycleManager.read`.
+
+### Transition inputs
+
+An operation may carry an input: a runnable observed by a framework, the `TriggerRun` of a fired trigger, or the JSON payload of an API call. The transition logic is a lambda typed on its input, and Java erases that type: the lambda casts the input when it is called, even if it never reads it. Without a guard, a payload of the wrong type fails the step with a `ClassCastException` and moves the object to ERROR, and the ERROR step fails the same way.
+
+So transitions **declare** the type of their input, on the transition itself (the FSM is the contract):
+
+- `withInternalLogic(Class<I>, logic)` declares it along with the typed logic (the compiler binds the two), `.input(Class)` declares it for parameterized types (ex. trigger `FIRE` with `TriggerRun`);
+- the FSM checks the input before executing: `null` is always accepted, an undeclared type accepts anything, a mismatch is an `InvalidTransitionException` and nothing is written;
+- `handle` checks the input against every step of the planned path before the first one: a step rejecting it halfway would leave the previous ones done;
+- the ERROR step receives the operation input only when the ERROR transition accepts it, otherwise `null`. ERROR is the only transition that receives inputs of different types by construction (the input of whatever failed), and a failure must never cause another one.
+
+A lambda carries no generic signature, so the type can not be derived from it. Run states take it from the runtime class (`Runtime<S, Z, R>`, R resolved via `ResolvableType`), because for runs that is where R is bound: the runtime is only a convenience, the declaration is still on each transition.
+
+## Actions: genuine and logical
+
+Users act on objects with `POST /{id}/{action}`, optionally with a JSON body as the input. Two kinds of actions hide behind that call, and clients do not need to know which one they are using:
+
+- **Genuine** actions change the object itself: STOP on a run, UPLOAD on an artifact. They are FSM events: one step, the result is the object.
+- **Logical** actions leave the object untouched and produce something else: RUN on a function produces a run, CLONE on a run produces a new run, DEPLOY on a model finds or creates a serving function and runs it.
+
+Modelling a logical action as an FSM self loop (ex. `READY -(RUN)-> READY` plus a caller effect creating the run) would write and publish the function on every run, queue concurrent runs on its turn, create the run on behalf of the function OWNER (the caller effect runs in the owner scope), return the function instead of the run, and lose any failure of the run creation (effects run after the turn, they can only log). A logical action has nothing to record on the object, so it lives outside the FSM.
+
+Logical actions are beans implementing `Action<D, I, O>` and annotated with `@ActionType(actions, type, kinds, states)`, collected per type in an `ActionRegistry`, the same way effects are. They are served by the lifecycle manager itself, so every caller holding a `LifecycleManager<Function>` (or a `FunctionManager`) can `perform(function, "RUN", input)`:
+
+- `perform` looks for a logical action first (a kind-specific one wins over one for any kind), then falls back to the FSM event;
+- `perform` returns `<O extends BaseDTO> O`: the caller asks for a specific action and must know its result type, as it does for the input type. Existing callers of genuine events infer `O = D` and are unchanged. The variant with a caller effect stays FSM-only and returns `D`: managers that wrap `perform` override only that variant;
+- the action reads the stored object, checks the declared `states` and the input against `I` (resolved from the class generics), then runs on behalf of the caller, who owns whatever is created. No turn, no owner scope, no step, no event on the object;
+- it is refused while the current thread holds the object turn: it works on other objects, and waiting on their turns while holding one breaks the ordering rules;
+- two actions with the same name and kind fail the startup; an action named after an FSM event of the same type is a programming error and fails the call.
+
+Actions use the services and lifecycle managers of what they produce (`runManager.create`, then `perform(RUN)`), never repositories. They compose: DEPLOY can create a function and then perform RUN on it. An extension module adds an action by providing a bean, for example DEPLOY for its own model kind.
 
 ## The step pipeline
 

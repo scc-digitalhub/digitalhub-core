@@ -40,6 +40,10 @@ import lombok.Getter;
  *
  * A transition can be declared DETACHED: the step is written as usual, then the effects of the
  * reached stage run detached from the caller (in order, without time bounds).
+ *
+ * A transition can declare the type of its INPUT: the FSM checks the input before executing (a null
+ * input is always accepted), a mismatch is an invalid transition (nothing is executed). Typed logic
+ * casts the input on entry (erasure): declare the type whenever the logic is typed on its input.
  */
 public class Transition<S, E, C> {
 
@@ -60,6 +64,11 @@ public class Transition<S, E, C> {
     @Getter
     private final boolean detached;
 
+    // declared input type, null accepts any input
+    @Getter
+    @Nullable
+    private final Class<?> inputType;
+
     public Transition(@Nullable E event, @NotNull S nextState, @Nullable TransitionLogic<S, E, C, ?, ?> internalLogic) {
         this(event, nextState, internalLogic, false);
     }
@@ -70,10 +79,29 @@ public class Transition<S, E, C> {
         @Nullable TransitionLogic<S, E, C, ?, ?> internalLogic,
         boolean detached
     ) {
+        this(event, nextState, internalLogic, detached, null);
+    }
+
+    public Transition(
+        @Nullable E event,
+        @NotNull S nextState,
+        @Nullable TransitionLogic<S, E, C, ?, ?> internalLogic,
+        boolean detached,
+        @Nullable Class<?> inputType
+    ) {
         this.event = event;
         this.nextState = nextState;
         this.internalLogic = internalLogic;
         this.detached = detached;
+        this.inputType = inputType;
+    }
+
+    /**
+     * Check if the given input is accepted by the transition: null is always accepted, otherwise it
+     * must match the declared type (when declared)
+     */
+    public boolean accepts(@Nullable Object input) {
+        return input == null || inputType == null || inputType.isInstance(input);
     }
 
     @SuppressWarnings("unchecked")
@@ -114,6 +142,7 @@ public class Transition<S, E, C> {
         private S nextState;
         private TransitionLogic<S, E, C, ?, ?> internalLogic = null;
         private boolean detached = false;
+        private Class<?> inputType = null;
 
         // public Builder() {}
 
@@ -133,6 +162,26 @@ public class Transition<S, E, C> {
         }
 
         /**
+         * Typed logic: the input type is declared along with the logic, the compiler binds them
+         */
+        public <I, R> Builder<S, E, C> withInternalLogic(
+            @NotNull Class<I> inputType,
+            @Nullable TransitionLogic<S, E, C, I, R> internalLogic
+        ) {
+            this.inputType = inputType;
+            this.internalLogic = internalLogic;
+            return this;
+        }
+
+        /**
+         * Declare the type of the input accepted by the transition
+         */
+        public Builder<S, E, C> input(@Nullable Class<?> inputType) {
+            this.inputType = inputType;
+            return this;
+        }
+
+        /**
          * Declare the transition as detached: the effects of the reached stage run detached
          */
         public Builder<S, E, C> detached() {
@@ -141,7 +190,7 @@ public class Transition<S, E, C> {
         }
 
         public Transition<S, E, C> build() {
-            return new Transition<>(event, nextState, internalLogic, detached);
+            return new Transition<>(event, nextState, internalLogic, detached, inputType);
         }
     }
 }

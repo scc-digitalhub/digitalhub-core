@@ -252,6 +252,70 @@ class BaseLifecycleManagerTest {
         assertThat(inputs).containsExactly("error-logic:runnable-2", "onError:runnable-2");
     }
 
+    /*
+     * Declared input types
+     */
+
+    @Test
+    void performRejectsAnInputNotAcceptedByTheTransition() throws Exception {
+        fsm.input("BUILT", Integer.class);
+        manager.setFsmFactory(fsm.factory());
+        TestDTO dto = create("e1", "CREATED");
+
+        assertThatThrownBy(() -> manager.perform(dto, "BUILD", "not-a-number")).isInstanceOf(
+            InvalidTransitionException.class
+        );
+
+        //nothing executed, nothing written, nothing published
+        assertThat(fsm.calls()).isEmpty();
+        assertThat(storedState("e1")).isEqualTo("CREATED");
+        assertThat(lifecycleStates()).isEmpty();
+
+        //a matching input (or none) is accepted
+        manager.perform(dto, "BUILD", 1);
+        assertThat(storedState("e1")).isEqualTo("BUILT");
+    }
+
+    @Test
+    void handleChecksTheInputOnTheWholePathBeforeStarting() throws Exception {
+        //the second step rejects the input: the first one must not run either
+        fsm.input("READY", Integer.class);
+        manager.setFsmFactory(fsm.factory());
+        TestDTO dto = create("e1", "CREATED");
+
+        assertThatThrownBy(() -> manager.handle(dto, "RUNNING", "not-a-number")).isInstanceOf(
+            InvalidTransitionException.class
+        );
+
+        assertThat(fsm.calls()).isEmpty();
+        assertThat(storedState("e1")).isEqualTo("CREATED");
+        assertThat(lifecycleStates()).isEmpty();
+    }
+
+    @Test
+    void errorStepGetsTheInputOnlyWhenAccepted() throws Exception {
+        fsm.input("ERROR", Integer.class);
+        manager.setFsmFactory(fsm.factory());
+        List<Object> inputs = new CopyOnWriteArrayList<>();
+        fsm.on("BUILT", (cur, next, ev, ctx, in) -> {
+            throw new CoreRuntimeException("fail");
+        });
+        fsm.on("ERROR", (cur, next, ev, ctx, in) -> {
+            inputs.add(String.valueOf(in));
+            return Optional.empty();
+        });
+
+        //the failed operation input is not accepted by ERROR: the step gets null, no second failure
+        manager.perform(create("e1", "CREATED"), "BUILD", "not-a-number");
+        assertThat(storedState("e1")).isEqualTo("ERROR");
+
+        //accepted: the step gets it
+        manager.perform(create("e2", "CREATED"), "BUILD", 2);
+        assertThat(storedState("e2")).isEqualTo("ERROR");
+
+        assertThat(inputs).containsExactly("null", "2");
+    }
+
     @Test
     void eventIsPublishedOnceAfterCallerEffects() throws Exception {
         List<String> order = new CopyOnWriteArrayList<>();

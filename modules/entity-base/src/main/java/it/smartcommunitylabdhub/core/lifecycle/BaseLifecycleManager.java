@@ -25,6 +25,9 @@ package it.smartcommunitylabdhub.core.lifecycle;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.infrastructure.Action;
+import it.smartcommunitylabdhub.commons.infrastructure.ActionRegistry;
+import it.smartcommunitylabdhub.commons.infrastructure.ActionRegistry.ActionDefinition;
 import it.smartcommunitylabdhub.commons.infrastructure.Effect;
 import it.smartcommunitylabdhub.commons.infrastructure.EffectRegistry;
 import it.smartcommunitylabdhub.commons.infrastructure.PostProcessor;
@@ -114,6 +117,11 @@ import org.springframework.util.StringUtils;
  * order, then a single LifecycleEvent is published for the whole operation (events publish
  * outcomes, they are never used to perform work).
  *
+ * LOGICAL actions ({@code @ActionType}, via perform without a caller effect) do not modify the object
+ * and produce something else: no turn, no owner scope, no step and no event on the object. The
+ * stored object is checked against the declared states and the input against the declared type,
+ * then the action runs on behalf of the caller. Never from within the turn of the object.
+ *
  * Processors run in batches (metadata, spec, status): every processor gets its own copy of the dto,
  * and each batch sees the results merged by the previous ones.
  *
@@ -153,6 +161,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
     protected PostProcessorRegistry<D> postProcessorRegistry;
     protected EffectRegistry<D> effectRegistry;
+    protected ActionRegistry<D> actionRegistry;
 
     protected Fsm.Factory<String, String, D> fsmFactory;
     protected EntityOperationsPublisher operationsPublisher;
@@ -212,6 +221,11 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     @Autowired(required = false)
     public void setEffectRegistry(EffectRegistry<D> effectRegistry) {
         this.effectRegistry = effectRegistry;
+    }
+
+    @Autowired(required = false)
+    public void setActionRegistry(ActionRegistry<D> actionRegistry) {
+        this.actionRegistry = actionRegistry;
     }
 
     /**
@@ -287,14 +301,83 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     /*
-     * Perform: execute the transition matching the event (single step)
+     * Perform: a LOGICAL action when registered, otherwise the transition matching the event
+     * (single step). The caller asks for a specific action and must know its result type.
      */
-    public D perform(@NotNull D dto, @NotNull String event) {
-        return perform(dto, event, null, null);
+    @Override
+    public <O extends BaseDTO> O perform(@NotNull D dto, @NotNull String event) {
+        return perform(dto, event, (Serializable) null);
     }
 
-    public <I extends Serializable> D perform(@NotNull D dto, @NotNull String event, @Nullable I input) {
-        return perform(dto, event, input, null);
+    @Override
+    @SuppressWarnings("unchecked")
+    public <I extends Serializable, O extends BaseDTO> O perform(
+        @NotNull D dto,
+        @NotNull String event,
+        @Nullable I input
+    ) {
+        Assert.notNull(dto, "dto can not be null");
+        Assert.hasText(event, "event can not be null or empty");
+
+        ActionDefinition<D> action = actionRegistry != null ? actionRegistry.getAction(event, dto.getKind()) : null;
+        if (action != null) {
+            return (O) act(dto, action, input);
+        }
+
+        //genuine: an fsm event on the object itself
+        return (O) perform(dto, event, input, null);
+    }
+
+    /**
+     * Perform a LOGICAL action: the object is only read, the action produces something else on
+     * behalf of the caller
+     */
+    @SuppressWarnings("unchecked")
+    protected <I extends Serializable> BaseDTO act(
+        @NotNull D dto,
+        @NotNull ActionDefinition<D> definition,
+        @Nullable I input
+    ) {
+        String id = dto.getId();
+        String name = definition.name();
+        Assert.hasText(id, "id can not be null or empty");
+        log.debug("act {} for {} with id {}", name, typeClass.getSimpleName().toLowerCase(), id);
+
+        //actions work on other objects: never while holding the turn of this one
+        if (lockManager.isHeldByCurrentThread(typeClass, id)) {
+            throw new IllegalStateException("action " + name + " can not be performed within the turn of " + id);
+        }
+
+        //always from the STORED object
+        D stored = read(id);
+        String state = state(stored);
+
+        //an action never shadows an fsm event: programming error
+        if (fsmFactory != null && state != null && fsm(stored).getEvents().contains(name)) {
+            throw new IllegalStateException(
+                "action " + name + " collides with an event of the " + typeClass.getSimpleName() + " lifecycle"
+            );
+        }
+
+        if (!definition.states().isEmpty() && !definition.states().contains(state)) {
+            throw new InvalidTransitionException(state, null, "Action " + name + " not allowed in state " + state);
+        }
+
+        if (input != null && !definition.inputType().isInstance(input)) {
+            throw new InvalidTransitionException(
+                state,
+                null,
+                "Invalid input for action " +
+                name +
+                ": expected " +
+                definition.inputType().getSimpleName() +
+                ", got " +
+                input.getClass().getSimpleName()
+            );
+        }
+
+        //on behalf of the caller: whatever is created is owned by the caller
+        return ((Action<D, I, ?>) definition.action()).perform(name, stored, input);
     }
 
     public <I extends Serializable, R extends Serializable> D perform(
@@ -357,13 +440,23 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         return operate(dto, effect, current -> {
             //plan BEFORE starting: no path means nothing is done
             String from = state(current);
-            List<String> path = fsm(current)
+            Fsm<String, String, D> planner = fsm(current);
+            List<String> path = planner
                 .pathTo(nextState)
                 .orElseThrow(() -> new InvalidTransitionException(from, nextState));
 
             //no traversal: only a direct transition (the shortest path is 1 step when one exists)
             if (!traverse && path.size() > 1) {
                 throw new InvalidTransitionException(from, nextState);
+            }
+
+            //every step must accept the input: a step rejecting it would leave the previous ones done
+            if (!planner.accepts(path, input)) {
+                throw new InvalidTransitionException(
+                    from,
+                    nextState,
+                    "Invalid input for path from state " + from + " to state " + nextState
+                );
             }
 
             log.debug("planned path {} -> {} for {}: {}", from, nextState, current.getId(), path);
@@ -527,7 +620,9 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     /**
-     * Move to ERROR from the given dto (partial or pre-step), with the operation input
+     * Move to ERROR from the given dto (partial or pre-step), with the operation input.
+     * The ERROR transition receives the input only when it accepts it (the input of the failed
+     * operation may be of any type), otherwise null: a failure never causes another one.
      */
     private <R extends Serializable> StepResult<D, R> error(
         D failed,
@@ -541,7 +636,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
         try {
             StepResult<D, R> res = step(failed, event, input, fsm ->
-                fsm.<Serializable, R>goToState(STATE_ERROR, input)
+                fsm.<Serializable, R>goToState(STATE_ERROR, fsm.accepts(STATE_ERROR, input) ? input : null)
             );
             return new StepResult<>(res.dto(), res.output(), true, res.transition());
         } catch (StepFailure e) {
