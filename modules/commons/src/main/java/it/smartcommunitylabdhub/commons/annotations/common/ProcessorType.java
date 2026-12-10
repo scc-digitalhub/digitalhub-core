@@ -41,4 +41,9 @@ public @interface ProcessorType {
     Class<? extends BaseDTO> type();
 
     Class<? extends Spec> spec() default Status.class;
+
+    /**
+     * Entity kinds served (exact match), empty for any kind
+     */
+    String[] kinds() default {};
 }

@@ -14,7 +14,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-@ProcessorType(stages = { "onCreated", "onReady" }, type = Model.class, spec = Status.class)
+@ProcessorType(
+    stages = { "onCreated", "onReady" },
+    type = Model.class,
+    spec = Status.class,
+    kinds = OllamaModelSpec.KIND
+)
 @Component
 @Slf4j
 public class OllamaModelProcessor implements Processor<Model, Status> {
@@ -24,7 +29,7 @@ public class OllamaModelProcessor implements Processor<Model, Status> {
 
     @Override
     public <I extends Serializable> Status process(String stage, Model dto, I input) throws CoreRuntimeException {
-        if (dto == null || !OllamaModelSpec.KIND.equals(dto.getKind())) {
+        if (dto == null) {
             return null;
         }
 

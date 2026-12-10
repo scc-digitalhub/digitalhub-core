@@ -368,11 +368,11 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
                 state,
                 null,
                 "Invalid input for action " +
-                name +
-                ": expected " +
-                definition.inputType().getSimpleName() +
-                ", got " +
-                input.getClass().getSimpleName()
+                    name +
+                    ": expected " +
+                    definition.inputType().getSimpleName() +
+                    ", got " +
+                    input.getClass().getSimpleName()
             );
         }
 
@@ -729,7 +729,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         @NotNull ProcessorRegistry<D, ? extends Spec> processorRegistry
     ) {
         String stage = stage(state);
-        List<? extends Processor<D, ? extends Spec>> processors = processorRegistry.getProcessors(stage);
+        List<? extends Processor<D, ? extends Spec>> processors = processorRegistry.getProcessors(stage, dto.getKind());
         if (processors == null || processors.isEmpty()) {
             return new HashMap<>();
         }
@@ -774,7 +774,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         }
 
         String stage = stage(state);
-        List<PostProcessor<D>> postProcessors = postProcessorRegistry.getPostProcessors(stage);
+        List<PostProcessor<D>> postProcessors = postProcessorRegistry.getPostProcessors(stage, dto.getKind());
         if (postProcessors == null || postProcessors.isEmpty()) {
             return output;
         }
@@ -863,7 +863,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         }
 
         String stage = stage(state);
-        List<Effect<D>> effects = effectRegistry.getEffects(stage);
+        List<Effect<D>> effects = effectRegistry.getEffects(stage, saved.getKind());
         if (effects == null || effects.isEmpty()) {
             return;
         }
@@ -1023,7 +1023,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         }
 
         String stage = stage(state);
-        List<Effect<D>> effects = effectRegistry.getEffects(stage);
+        List<Effect<D>> effects = effectRegistry.getEffects(stage, saved.getKind());
         if (effects == null || effects.isEmpty()) {
             return;
         }

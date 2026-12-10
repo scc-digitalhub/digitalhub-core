@@ -62,7 +62,7 @@ public abstract class BaseEntityFinalizer<D extends BaseDTO & SpecDTO & StatusDT
             return;
         }
 
-        List<Effect<D>> effects = effectRegistry.getEffects(STAGE);
+        List<Effect<D>> effects = effectRegistry.getEffects(STAGE, dto.getKind());
         if (effects == null || effects.isEmpty()) {
             return;
         }

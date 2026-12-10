@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.commons.infrastructure.EffectRegistry;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -37,6 +38,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
@@ -55,7 +57,7 @@ public class EffectRegistryImpl<
 
     // stage -> ordered list of processors — sealed after onApplicationEvent, read by getEffects
     // immutable map (Map.copyOf) assigned once on ApplicationReadyEvent before any request thread can read it
-    private Map<String, List<Effect<D>>> processors = Map.of();
+    private Map<String, List<EffectEntry<D>>> processors = Map.of();
 
     private final ApplicationContext applicationContext;
 
@@ -100,29 +102,45 @@ public class EffectRegistryImpl<
                     for (String stage : annotation.stages()) {
                         List<EffectEntry<D>> list = staging.computeIfAbsent(stage, k -> new ArrayList<>());
                         if (list.stream().noneMatch(p -> name.equals(p.name()))) {
-                            list.add(new EffectEntry<>(name, order, (Effect<D>) bean));
+                            list.add(new EffectEntry<>(name, order, Set.of(annotation.kinds()), (Effect<D>) bean));
                         }
                     }
                 }
             });
 
         // sort by record.order then materialize into the read-only processors map
-        Map<String, List<Effect<D>>> built = new HashMap<>();
+        Map<String, List<EffectEntry<D>>> built = new HashMap<>();
         staging.forEach((stage, list) -> {
             list.sort(Comparator.comparingInt(EffectEntry::order));
-            List<Effect<D>> sorted = new ArrayList<>(list.size());
-            for (EffectEntry<D> e : list) {
-                sorted.add(e.processor());
-            }
-            built.put(stage, List.copyOf(sorted));
+            built.put(stage, List.copyOf(list));
         });
         processors = Map.copyOf(built);
     }
 
     @Override
     public List<Effect<D>> getEffects(String stage) {
-        return processors.getOrDefault(stage, List.of());
+        return processors.getOrDefault(stage, List.of()).stream().map(EffectEntry::processor).toList();
     }
 
-    private record EffectEntry<D extends BaseDTO & SpecDTO & StatusDTO>(String name, int order, Effect<D> processor) {}
+    @Override
+    public List<Effect<D>> getEffects(String stage, @Nullable String kind) {
+        return processors
+            .getOrDefault(stage, List.of())
+            .stream()
+            .filter(e -> e.serves(kind))
+            .map(EffectEntry::processor)
+            .toList();
+    }
+
+    private record EffectEntry<D extends BaseDTO & SpecDTO & StatusDTO>(
+        String name,
+        int order,
+        Set<String> kinds,
+        Effect<D> processor
+    ) {
+        //empty kinds serve any kind, otherwise exact match
+        boolean serves(@Nullable String kind) {
+            return kinds.isEmpty() || (kind != null && kinds.contains(kind));
+        }
+    }
 }

@@ -76,12 +76,12 @@ class FsmInputTest {
     @Test
     void matchingSubtypeOrNullInputIsAccepted() {
         Fsm<String, String, Object> fsm = fsm("A");
-        fsm.perform("GO", 42);
+        fsm.perform("GO", 1);
         assertThat(fsm.getCurrentState()).isEqualTo("B");
 
         Fsm<String, String, Object> other = fsm("A");
-        other.perform("GO", 4L);
-        assertThat(calls).containsExactly(42, 4);
+        other.perform("GO", 2L);
+        assertThat(calls).containsExactly(1, 2);
 
         //undeclared type: anything goes, null always accepted
         fsm.goToState("C", "anything");

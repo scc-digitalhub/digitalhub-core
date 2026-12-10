@@ -37,4 +37,9 @@ public @interface EffectType {
     String[] stages();
 
     Class<? extends BaseDTO> type();
+
+    /**
+     * Entity kinds served (exact match), empty for any kind
+     */
+    String[] kinds() default {};
 }
