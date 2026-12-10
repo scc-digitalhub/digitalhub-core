@@ -87,7 +87,7 @@ After the outermost turn is released: the caller effect runs once per written (a
   - Children are deleted one by one by the parent finalizer (inline, skipping children already `DELETING`); shared content (ex. project secrets, labels, shares) only once no child is left. Project shares are revoked with failure → ERROR: leftovers would grant access to a later project with the same name.
   - Failed removal of owned content throws `CoreRuntimeException` (→ ERROR, delete again to retry); a missing item (404) is not a failure.
 - Without a lifecycle (not fully managed): `BaseEntityFinalizer` (every entity extends it) runs the type's `onDeleting` effects FIRST, outside the turn (they act on other objects), best effort (all run, failures logged), then the repository delete. Extensions always finalize; tasks always delete their runs, then the task.
-- User delete: `UserFinalizer`s (application `core.user`, `@Order`, idempotent, by user name) driven by `MyUserManager`: owned projects (as a whole), owned objects in projects of others (one by one via services, skipping `DELETING`), shares to and by the user, tokens LAST. Each finalizer attempts every item and throws at the end; every finalizer runs, also after a failure; the caller gets the errors and retries by deleting again. No user object, no state.
+- User delete: `UserFinalizer`s (application `core.user`, `@Order`, idempotent, by user name) driven by `MyUserManager`: owned projects (as a whole), owned objects in projects of others (one by one via services, skipping `DELETING`), shares to and by the user, the user record, tokens LAST. Each finalizer attempts every item and throws at the end; every finalizer runs, also after a failure; the caller gets the errors and retries by deleting again. No user object, no state.
 - Triggers have no `DELETING`: `actuator.stop()` in the `→ DELETED` logic is quick and idempotent.
 
 ### Runs and runnables
@@ -122,6 +122,17 @@ After the outermost turn is released: the caller effect runs once per written (a
 - Creation runs as the creator, who becomes the owner.
 - Async paths restore the owner; dispatched runnables are always stamped with `run.getUser()`.
 - Work submitted to other threads must receive the current security context explicitly.
+
+### Authentication and core identity
+
+- Authentication TO core is separate from the core identity and from credentials gathering. Upstream credentials (IdP tokens, PATs, passwords) are seen ONLY at the boundary (`UserAuthenticationManager`, grants, endpoints); `UserAuthentication` never wraps them and nothing past the boundary inspects token types.
+- ONE identity builder for every path (API, tokens, owner context, async, client credentials): `UserAuthenticationManager.login` / `build`. Never build a `UserAuthentication` by hand nor a synthetic token from a user name.
+- Login = any authentication with a long-lived credential (OIDC login, upstream token exchange, `password` and `refresh_token` grants, PAT and basic on the API on every request): upstream claims copied AS IS under the `oidc` namespace, attribute changes stored, user record created at the first login. A core access token or the owner context only BUILD the identity: nothing stored.
+- Identity = roles assigned to the user + roles mapped from `oidc` claims (explicit mapping), `ROLE_USER`, project authorities ALWAYS recomputed, attributes, credentials from `process`.
+- User record (`users`, `UserRepository`): one row per user, minimal. `roles` is a string array in the model and a comma separated string in the table (no db arrays, no JSON); written ONLY by admins or startup configuration, never by a login; no deny lists. `attributes` is one JSON map nested by namespace, merged per key under a row lock; plain JSON values, NO secrets.
+- `CredentialsProvider` has two phases: `process(UserAuthentication)` runs on every identity build, derives credentials from attributes, may change ONLY its own namespace, must be cheap and local (no remote calls); changes are stored only at login. `get(UserAuthentication)` is read only: changes there are unsupported and never stored.
+- Tokens issued by core store only user and scopes: the identity is rebuilt from the user record. Upstream tokens are never passed through to other services.
+- The user record is removed by `UserRecordFinalizer`, right before tokens.
 
 ### Caching
 

@@ -60,9 +60,6 @@ import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.lang.Nullable;
-import org.springframework.security.authentication.AbstractAuthenticationToken;
-import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.util.Assert;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -250,7 +247,7 @@ public class DbCredentialsProvider
     }
 
     @Override
-    public DbCredentials get(@NotNull UserAuthentication<?> auth) {
+    public DbCredentials get(@NotNull UserAuthentication auth) {
         if (properties.isEnabled() && cache != null) {
             //we expect a role credentials in context
             DbRole role = Optional.ofNullable(auth.getCredentials())
@@ -297,34 +294,13 @@ public class DbCredentialsProvider
     }
 
     @Override
-    public <T extends AbstractAuthenticationToken> Credentials process(@NotNull T token) {
+    public Credentials process(@NotNull UserAuthentication auth) {
         if (properties.isEnabled()) {
-            //extract a role from jwt tokens
-            if (token instanceof JwtAuthenticationToken && StringUtils.hasText(properties.getClaim())) {
-                String role = ((JwtAuthenticationToken) token).getToken().getClaimAsString(properties.getClaim());
-                if (StringUtils.hasText(role)) {
-                    return DbRole.builder().claim(properties.getClaim()).role(role).build();
-                }
-            }
-
-            //extract stored policy from bearer
-            if (
-                token instanceof BearerTokenAuthentication &&
-                ((BearerTokenAuthentication) token).getTokenAttributes() != null
-            ) {
-                @SuppressWarnings("unchecked")
-                List<Credentials> credentials = (List<Credentials>) (
-                    (BearerTokenAuthentication) token
-                ).getTokenAttributes().get("credentials");
-                if (credentials != null) {
-                    Optional<DbRole> p = credentials
-                        .stream()
-                        .filter(c -> c instanceof DbRole)
-                        .findFirst()
-                        .map(c -> (DbRole) c);
-                    if (p.isPresent()) {
-                        return p.get();
-                    }
+            //extract a role from the upstream claims
+            if (StringUtils.hasText(properties.getClaim())) {
+                Object role = auth.getAttribute(UserAuthentication.UPSTREAM_NAMESPACE, properties.getClaim());
+                if (role instanceof String r && StringUtils.hasText(r)) {
+                    return DbRole.builder().claim(properties.getClaim()).role(r).build();
                 }
             }
 

@@ -35,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.support.SqlLobValue;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -45,7 +44,7 @@ import org.springframework.util.StringUtils;
 public class PersonalAccessTokenRepository {
 
     private static final String INSERT_SQL =
-        "INSERT INTO personal_access_tokens (id, name, _user, issued_at, expires_at, token, scope, ip_addr, _auth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        "INSERT INTO personal_access_tokens (id, name, _user, issued_at, expires_at, token, scope, ip_addr) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SELECT_SQL = "SELECT * FROM personal_access_tokens WHERE id = ?";
     private static final String SELECT_TOKEN_SQL = "SELECT * FROM personal_access_tokens WHERE token = ?";
     private static final String SELECT_USER_SQL = "SELECT * FROM personal_access_tokens WHERE _user = ?";
@@ -68,7 +67,6 @@ public class PersonalAccessTokenRepository {
             token.setToken(rs.getString("token"));
             token.setScopes(StringUtils.commaDelimitedListToSet(rs.getString("scope")));
             token.setIpAddress(rs.getString("ip_addr"));
-            token.setAuth(rs.getBytes("_auth"));
             return token;
         };
     }
@@ -81,13 +79,11 @@ public class PersonalAccessTokenRepository {
 
         log.debug("store personal access token {}", id);
 
-        byte[] data = token.getAuth();
         Timestamp createdAt =
             token.getIssuedAt() != null
                 ? new Timestamp(token.getIssuedAt().getTime())
                 : new Timestamp(Date.from(Instant.now()).getTime());
         Timestamp expiresAt = token.getExpiresAt() != null ? new Timestamp(token.getExpiresAt().getTime()) : null;
-        SqlLobValue lob = new SqlLobValue(data);
 
         jdbcTemplate.update(
             INSERT_SQL,
@@ -100,7 +96,6 @@ public class PersonalAccessTokenRepository {
                 token.getToken(),
                 StringUtils.collectionToCommaDelimitedString(token.getScopes()),
                 token.getIpAddress(),
-                lob,
             },
             new int[] {
                 Types.VARCHAR,
@@ -111,7 +106,6 @@ public class PersonalAccessTokenRepository {
                 Types.VARCHAR,
                 Types.VARCHAR,
                 Types.VARCHAR,
-                Types.BLOB,
             }
         );
     }

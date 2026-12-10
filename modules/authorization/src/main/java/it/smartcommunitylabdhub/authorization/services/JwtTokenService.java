@@ -53,7 +53,6 @@ import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import jakarta.annotation.Nullable;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
-import java.io.IOException;
 import java.sql.SQLTimeoutException;
 import java.time.Instant;
 import java.util.Date;
@@ -68,7 +67,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.serializer.support.SerializationDelegate;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
@@ -140,9 +138,6 @@ public class JwtTokenService implements InitializingBean {
 
     //keygen
     private StringKeyGenerator keyGenerator;
-
-    //custom serialization
-    SerializationDelegate serializer = new SerializationDelegate(this.getClass().getClassLoader());
 
     public JwtTokenService() {
         log.debug("create jwks service");
@@ -266,13 +261,11 @@ public class JwtTokenService implements InitializingBean {
                         throw new JwtTokenServiceException("Personal access token is expired");
                     }
 
-                    //deserialize authentication
-                    byte[] bytes = pat.getAuth();
-                    if (bytes == null || bytes.length == 0) {
-                        throw new JwtTokenServiceException("Missing authentication for token");
+                    //the token carries only the user: the identity is rebuilt from the user record
+                    String user = pat.getUser();
+                    if (!StringUtils.hasText(user)) {
+                        throw new JwtTokenServiceException("Missing user for token");
                     }
-
-                    UserAuthentication<?> user = (UserAuthentication<?>) serializer.deserializeFromByteArray(bytes);
 
                     log.debug("Personal access token successfully restored");
 
@@ -280,8 +273,8 @@ public class JwtTokenService implements InitializingBean {
                     Instant now = Instant.now();
 
                     Map<String, Object> attributes = new HashMap<>();
-                    attributes.put("sub", user.getName());
-                    attributes.put("preferred_username", user.getUsername());
+                    attributes.put("sub", user);
+                    attributes.put("preferred_username", user);
                     attributes.put("client_id", clientId);
                     attributes.put("aud", audience);
                     attributes.put("iss", issuer);
@@ -289,19 +282,15 @@ public class JwtTokenService implements InitializingBean {
                     attributes.put("exp", now.plusSeconds(accessTokenDuration));
                     attributes.put("scope", StringUtils.collectionToCommaDelimitedString(pat.getScopes()));
 
-                    //inject extended attributes
-                    attributes.put("credentials", user.getCredentials());
-                    attributes.put("subject_token", user.getToken());
-
-                    //TODO evaluate restoring original token
+                    //authorities are resolved by the identity builder
                     DefaultOAuth2AuthenticatedPrincipal principal = new DefaultOAuth2AuthenticatedPrincipal(
-                        user.getName(),
+                        user,
                         attributes,
-                        user.getAuthorities()
+                        List.of(new SimpleGrantedAuthority("ROLE_USER"))
                     );
 
                     return principal;
-                } catch (IOException | StoreException | JwtTokenServiceException e) {
+                } catch (StoreException | JwtTokenServiceException e) {
                     log.debug("error introspecting personal access token", e);
                     throw new JwtTokenServiceException(e.getMessage());
                 }
@@ -340,7 +329,7 @@ public class JwtTokenService implements InitializingBean {
     /*
      * Access tokens
      */
-    public String generateAccessTokenAsString(@NotNull UserAuthentication<?> authentication)
+    public String generateAccessTokenAsString(@NotNull UserAuthentication authentication)
         throws JwtTokenServiceException {
         // Serialize to compact form
         SignedJWT jwt = generateAccessToken(authentication);
@@ -353,18 +342,18 @@ public class JwtTokenService implements InitializingBean {
         return jwtToken;
     }
 
-    public SignedJWT generateAccessToken(@NotNull UserAuthentication<?> authentication)
+    public SignedJWT generateAccessToken(@NotNull UserAuthentication authentication)
         throws JwtTokenServiceException {
         return generateAccessToken(authentication, List.of(audience));
     }
 
-    public SignedJWT generateAccessToken(@NotNull UserAuthentication<?> authentication, List<String> audiences)
+    public SignedJWT generateAccessToken(@NotNull UserAuthentication authentication, List<String> audiences)
         throws JwtTokenServiceException {
         return generateAccessToken(authentication, List.of(audience), accessTokenDuration);
     }
 
     public SignedJWT generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         List<String> audiences,
         int duration
     ) throws JwtTokenServiceException {
@@ -372,7 +361,7 @@ public class JwtTokenService implements InitializingBean {
     }
 
     public SignedJWT generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         List<String> audiences,
         int duration,
         boolean includeCredentials
@@ -445,7 +434,7 @@ public class JwtTokenService implements InitializingBean {
     /*
      * Refresh tokens
      */
-    public String generateRefreshToken(@NotNull UserAuthentication<?> authentication, @NotNull SignedJWT accessToken)
+    public String generateRefreshToken(@NotNull UserAuthentication authentication, @NotNull SignedJWT accessToken)
         throws JwtTokenServiceException {
         log.debug("generate refresh token for {}", authentication.getName());
         if (log.isTraceEnabled()) {
@@ -460,16 +449,13 @@ public class JwtTokenService implements InitializingBean {
 
         //fetch ip address if available
         String ipAddress = null;
-        Object details = authentication.getToken().getDetails();
+        Object details = authentication.getDetails();
         if (details instanceof WebAuthenticationDetails) {
             ipAddress = ((WebAuthenticationDetails) details).getRemoteAddress();
         }
 
-        //store auth object serialized
-        // byte[] auth = SerializationUtils.serialize(authentication);
+        //store only the user: the identity is rebuilt from the user record
         try {
-            byte[] auth = serializer.serializeToByteArray(authentication);
-
             log.debug("store refresh token for {} with id {}", authentication.getName(), jti);
 
             // store Refresh Token into db
@@ -477,7 +463,6 @@ public class JwtTokenService implements InitializingBean {
                 .id(id)
                 .token(jti)
                 .user(authentication.getName())
-                .auth(auth)
                 .issuedAt(Date.from(now))
                 .expiresAt(Date.from(now.plusSeconds(refreshTokenDuration)))
                 .ipAddress(ipAddress)
@@ -487,13 +472,13 @@ public class JwtTokenService implements InitializingBean {
             refreshTokenRepository.store(id, refreshToken);
 
             return refreshToken.getToken();
-        } catch (IOException | StoreException e) {
+        } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
         }
     }
 
     @Transactional(dontRollbackOn = { PessimisticLockingFailureException.class, SQLTimeoutException.class })
-    public @NotNull UserAuthentication<?> consume(String refreshToken) {
+    public @NotNull String consume(String refreshToken) {
         // try {
         if (verifier == null) {
             throw new UnsupportedOperationException("verifier not available");
@@ -518,16 +503,11 @@ public class JwtTokenService implements InitializingBean {
                 throw new JwtTokenServiceException("Refresh token has expired");
             }
 
-            //deserialize authentication
-            byte[] bytes = token.getAuth();
-            if (bytes == null || bytes.length == 0) {
-                throw new JwtTokenServiceException("Missing authentication for token");
+            //the token carries only the user: the identity is rebuilt from the user record
+            String user = token.getUser();
+            if (!StringUtils.hasText(user)) {
+                throw new JwtTokenServiceException("Missing user for token");
             }
-
-            // @SuppressWarnings("deprecation")
-            // UserAuthentication<?> user = (UserAuthentication<?>) SerializationUtils.deserialize(bytes);
-
-            UserAuthentication<?> user = (UserAuthentication<?>) serializer.deserializeFromByteArray(bytes);
 
             log.debug("Refresh token successfully consumed and removed from repository");
             return user;
@@ -536,7 +516,7 @@ public class JwtTokenService implements InitializingBean {
             // } catch (JOSEException e) {
             //     throw new JwtTokenServiceException("Error verifying JWT token", e);
             // }
-        } catch (IOException | StoreException e) {
+        } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
         }
     }
@@ -550,9 +530,6 @@ public class JwtTokenService implements InitializingBean {
                 .map(t -> {
                     //erase token
                     t.setToken(null);
-
-                    //erase auth to avoid leaking authentication data
-                    t.setAuth(null);
                     return t;
                 })
                 .toList();
@@ -599,9 +576,6 @@ public class JwtTokenService implements InitializingBean {
             //erase token
             token.setToken(null);
 
-            //erase auth to avoid leaking authentication data
-            token.setAuth(null);
-
             return token;
         } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
@@ -617,7 +591,7 @@ public class JwtTokenService implements InitializingBean {
      * Personal access tokens
      */
     public String generatePersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @Nullable String name,
         @Nullable Set<String> scopes
     ) throws JwtTokenServiceException {
@@ -635,15 +609,13 @@ public class JwtTokenService implements InitializingBean {
 
         //fetch ip address if available
         String ipAddress = null;
-        Object details = authentication.getToken().getDetails();
+        Object details = authentication.getDetails();
         if (details instanceof WebAuthenticationDetails) {
             ipAddress = ((WebAuthenticationDetails) details).getRemoteAddress();
         }
 
+        //store only the user: the identity is rebuilt from the user record
         try {
-            //serialize auth to keep authentication context
-            byte[] auth = serializer.serializeToByteArray(authentication);
-
             log.debug("store personal access token for {} with id {}", authentication.getName(), jti);
             PersonalAccessToken personalAccessToken = PersonalAccessToken.builder()
                 .id(id)
@@ -654,14 +626,13 @@ public class JwtTokenService implements InitializingBean {
                 .expiresAt(expires)
                 .scopes(scopes)
                 .ipAddress(ipAddress)
-                .auth(auth)
                 .build();
 
             //save
             personalAccessTokenRepository.store(id, personalAccessToken);
 
             return personalAccessToken.getToken();
-        } catch (IOException | StoreException e) {
+        } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
         }
     }
@@ -675,9 +646,6 @@ public class JwtTokenService implements InitializingBean {
                 .map(t -> {
                     //erase token
                     t.setToken(null);
-
-                    //erase auth to avoid leaking authentication data
-                    t.setAuth(null);
                     return t;
                 })
                 .toList();
@@ -702,9 +670,6 @@ public class JwtTokenService implements InitializingBean {
 
             //erase token
             token.setToken(null);
-
-            //erase auth to avoid leaking authentication data
-            token.setAuth(null);
 
             return token;
         } catch (StoreException e) {

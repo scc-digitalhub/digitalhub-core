@@ -28,7 +28,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -156,19 +155,8 @@ class S3AssumeRoleProviderIntegrationTest {
         return p;
     }
 
-    private static UserAuthentication<TestingAuthenticationToken> auth(String username, S3PolicyMapping mapping) {
-        TestingAuthenticationToken inner = new TestingAuthenticationToken(
-            username,
-            "n/a",
-            List.of(new SimpleGrantedAuthority("ROLE_USER"))
-        );
-        inner.setAuthenticated(true);
-
-        UserAuthentication<TestingAuthenticationToken> u = new UserAuthentication<>(
-            inner,
-            username,
-            inner.getAuthorities()
-        );
+    private static UserAuthentication auth(String username, S3PolicyMapping mapping) {
+        UserAuthentication u = new UserAuthentication(username, List.of(new SimpleGrantedAuthority("ROLE_USER")));
         u.setCredentials(mapping == null ? Collections.emptyList() : List.of((Credentials) mapping));
         return u;
     }
@@ -184,7 +172,7 @@ class S3AssumeRoleProviderIntegrationTest {
     @Test
     @DisplayName("AssumeRole returns valid temporary credentials")
     void assumeRole_returnsValidCredentials() {
-        UserAuthentication<?> a = auth(TEST_USER, mapping());
+        UserAuthentication a = auth(TEST_USER, mapping());
 
         Credentials c = provider.get(a);
 
@@ -200,8 +188,8 @@ class S3AssumeRoleProviderIntegrationTest {
     @Test
     @DisplayName("Same user + same policy hits cache and returns identical credentials")
     void cache_returnsSameInstanceOnRepeatedCall() {
-        UserAuthentication<?> a1 = auth(TEST_USER, mapping());
-        UserAuthentication<?> a2 = auth(TEST_USER, mapping());
+        UserAuthentication a1 = auth(TEST_USER, mapping());
+        UserAuthentication a2 = auth(TEST_USER, mapping());
 
         S3StaticCredentials first = (S3StaticCredentials) provider.get(a1);
         S3StaticCredentials second = (S3StaticCredentials) provider.get(a2);
@@ -229,7 +217,7 @@ class S3AssumeRoleProviderIntegrationTest {
     @Test
     @DisplayName("Missing policy mapping in auth context yields no credentials")
     void noPolicyMapping_returnsNull() {
-        UserAuthentication<?> a = auth(TEST_USER, null);
+        UserAuthentication a = auth(TEST_USER, null);
         Credentials c = provider.get(a);
         assertThat(c).isNull();
     }
@@ -287,7 +275,7 @@ class S3AssumeRoleProviderIntegrationTest {
             .roleArn("arn:aws:iam::000000000000:role/this-role-does-not-exist")
             .build();
 
-        UserAuthentication<?> a = auth(TEST_USER, bogusMapping);
+        UserAuthentication a = auth(TEST_USER, bogusMapping);
 
         // get() swallows ExecutionException and logs; result must be null on STS failure
         Credentials c = bogus.get(a);
@@ -334,7 +322,7 @@ class S3AssumeRoleProviderIntegrationTest {
         // resolve the policy via the configured policyTemplate + projectAuthHelper
         S3PolicyMapping templateMapping = S3PolicyMapping.builder().claim(CLAIM).roleArn(roleArn).build();
 
-        UserAuthentication<?> a = auth(TEST_USER, templateMapping);
+        UserAuthentication a = auth(TEST_USER, templateMapping);
 
         Credentials c = p.get(a);
 
@@ -369,7 +357,7 @@ class S3AssumeRoleProviderIntegrationTest {
         // else statement and no Allow targets this typically still produces a (degenerate) policy
         // that STS will accept - we just assert the call path doesn't blow up.
         S3PolicyMapping otherMapping = S3PolicyMapping.builder().claim(CLAIM).roleArn(roleArn).build();
-        UserAuthentication<?> other = auth("unknown-user", otherMapping);
+        UserAuthentication other = auth("unknown-user", otherMapping);
         try {
             Credentials oc = p.get(other);
             // either credentials are returned (STS accepts the deny-only policy) or null when

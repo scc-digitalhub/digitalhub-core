@@ -47,7 +47,6 @@ public class TrinoDbProperties {
     private String user;
     private String password;
 
-    private Boolean useJwtToken;
     private Boolean useCoreCredentials;
 
     public boolean isEnabled() {

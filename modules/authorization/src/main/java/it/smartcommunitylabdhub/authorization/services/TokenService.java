@@ -32,44 +32,44 @@ import java.util.List;
 
 public interface TokenService {
     TokenResponse generatePersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @Nullable List<String> scopes
     );
     TokenResponse generatePersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         String name,
         @Nullable List<String> scopes
     );
 
     TokenResponse generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh
     );
 
     TokenResponse generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh,
         boolean withExchange
     );
 
     //TODO evaluate common interface for all token types
-    public List<PersonalAccessToken> getPersonalAccessTokens(@NotNull UserAuthentication<?> authentication);
+    public List<PersonalAccessToken> getPersonalAccessTokens(@NotNull UserAuthentication authentication);
 
     public @Nullable PersonalAccessToken getPersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @NotNull String tokenId
     );
 
-    public void revokePersonalAccessToken(@NotNull UserAuthentication<?> authentication, @NotNull String tokenId);
+    public void revokePersonalAccessToken(@NotNull UserAuthentication authentication, @NotNull String tokenId);
 
-    public List<RefreshToken> getRefreshTokens(@NotNull UserAuthentication<?> authentication);
+    public List<RefreshToken> getRefreshTokens(@NotNull UserAuthentication authentication);
 
     public @Nullable RefreshToken getRefreshToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @NotNull String tokenId
     );
 
-    public void revokeRefreshToken(@NotNull UserAuthentication<?> authentication, @NotNull String tokenId);
+    public void revokeRefreshToken(@NotNull UserAuthentication authentication, @NotNull String tokenId);
 }

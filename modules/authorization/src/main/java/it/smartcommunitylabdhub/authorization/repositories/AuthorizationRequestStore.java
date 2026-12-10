@@ -35,7 +35,7 @@ import org.springframework.util.Assert;
 
 public class AuthorizationRequestStore implements Serializable {
 
-    private final Map<String, Pair<AuthorizationRequest, UserAuthentication<?>>> requests;
+    private final Map<String, Pair<AuthorizationRequest, UserAuthentication>> requests;
 
     public AuthorizationRequestStore() {
         this.requests = new ConcurrentHashMap<>();
@@ -48,7 +48,7 @@ public class AuthorizationRequestStore implements Serializable {
 
     public AuthorizationRequest find(String key) {
         Assert.hasText(key, "key can not be null or empty");
-        Pair<AuthorizationRequest, UserAuthentication<?>> entry = requests.get(key);
+        Pair<AuthorizationRequest, UserAuthentication> entry = requests.get(key);
 
         if (entry == null) {
             return null;
@@ -67,21 +67,21 @@ public class AuthorizationRequestStore implements Serializable {
         );
     }
 
-    public String store(AuthorizationRequest request, UserAuthentication<?> auth) {
+    public String store(AuthorizationRequest request, UserAuthentication auth) {
         String key = extractKey(request);
         requests.put(key, Pair.of(request, auth));
 
         return key;
     }
 
-    public UserAuthentication<?> consume(TokenRequest tokenRequest) {
+    public UserAuthentication consume(TokenRequest tokenRequest) {
         Assert.notNull(tokenRequest, "tokenRequest can not be null or empty");
         return consume(extractKey(tokenRequest));
     }
 
-    public UserAuthentication<?> consume(String key) {
+    public UserAuthentication consume(String key) {
         Assert.hasText(key, "key can not be null or empty");
-        Pair<AuthorizationRequest, UserAuthentication<?>> entry = requests.remove(key);
+        Pair<AuthorizationRequest, UserAuthentication> entry = requests.remove(key);
 
         if (entry == null) {
             throw new IllegalArgumentException();

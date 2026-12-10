@@ -24,9 +24,13 @@ package it.smartcommunitylabdhub.core.authorization;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntityService;
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
+import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
+import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.projects.Project;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +49,33 @@ public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationM
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private AuthenticationEventPublisher eventPublisher;
     private MessageSource messageSource;
+    private UserRepository userRepository;
+    private String issuer;
+    private List<String> rolesClaims = Collections.emptyList();
+
+    @Autowired(required = false)
+    public void setUserRepository(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @Autowired
+    public void setApplicationProperties(ApplicationProperties applicationProperties) {
+        //core tokens are issued by the application endpoint
+        this.issuer = applicationProperties != null ? applicationProperties.getEndpoint() : null;
+    }
+
+    @Autowired
+    public void setSecurityProperties(SecurityProperties securityProperties) {
+        //upstream claims holding roles
+        List<String> claims = new ArrayList<>();
+        if (securityProperties != null && securityProperties.getOidc() != null) {
+            claims.add(securityProperties.getOidc().getClaim());
+        }
+        if (securityProperties != null && securityProperties.getJwt() != null) {
+            claims.add(securityProperties.getJwt().getClaim());
+        }
+        this.rolesClaims = claims;
+    }
 
     @Autowired
     public void setMessageSource(MessageSource messageSource) {
@@ -76,6 +107,9 @@ public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationM
         UserAuthenticationManagerImpl manager = new UserAuthenticationManagerImpl(authProviders);
         manager.setProviders(credentialsProviders);
         manager.setProjectAuthHelper(projectAuthHelper);
+        manager.setUserRepository(userRepository);
+        manager.setIssuer(issuer);
+        manager.setRolesClaims(rolesClaims);
 
         manager.setAuthenticationEventPublisher(eventPublisher);
         manager.setMessageSource(messageSource);

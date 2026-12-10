@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.authorization.controllers;
 
+import it.smartcommunitylabdhub.authorization.grants.PasswordGranter;
 import it.smartcommunitylabdhub.authorization.model.OAuth2EnvConfig;
 import it.smartcommunitylabdhub.authorization.model.OpenIdConfig;
 import it.smartcommunitylabdhub.authorization.model.OpenIdConfig.OpenIdConfigBuilder;
@@ -105,6 +106,10 @@ public class OAuth2ConfigurationEndpoint implements ConfigurationProvider {
 
             builder.authorizationEndpoint(baseUrl + AuthorizationEndpoint.AUTHORIZE_URL);
             builder.userinfoEndpoint(baseUrl + UserInfoEndpoint.USERINFO_URL);
+        }
+
+        if (securityProperties.isBasicAuthEnabled()) {
+            grantTypes = Stream.concat(grantTypes.stream(), Stream.of(PasswordGranter.PASSWORD.getValue())).toList();
         }
 
         builder.grantTypesSupported(new HashSet<>(grantTypes));

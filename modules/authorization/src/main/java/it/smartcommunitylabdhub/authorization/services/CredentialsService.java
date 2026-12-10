@@ -28,5 +28,5 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public interface CredentialsService {
-    List<Credentials> getCredentials(@NotNull UserAuthentication<?> auth);
+    List<Credentials> getCredentials(@NotNull UserAuthentication auth);
 }

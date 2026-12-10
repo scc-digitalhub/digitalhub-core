@@ -22,8 +22,11 @@
 
 package it.smartcommunitylabdhub.authorization.grants;
 
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import jakarta.validation.constraints.NotNull;
@@ -58,9 +61,16 @@ public class RefreshTokenGranter implements TokenGranter {
         this.jwtTokenService = jwtTokenService;
     }
 
+    private UserAuthenticationManager authenticationManager;
+
     @Autowired
     public void setClientId(@Value("${jwt.client-id}") String clientId) {
         this.clientId = clientId;
+    }
+
+    @Autowired
+    public void setAuthenticationManagerBuilder(UserAuthenticationManagerBuilder authenticationManagerBuilder) {
+        this.authenticationManager = authenticationManagerBuilder.build(new NoOpAuthenticationProvider());
     }
 
     @Override
@@ -107,13 +117,13 @@ public class RefreshTokenGranter implements TokenGranter {
 
         try {
             // Consume refresh token
-            UserAuthentication<?> user = jwtTokenService.consume(token);
-            if (user == null) {
+            String username = jwtTokenService.consume(token);
+            if (!StringUtils.hasText(username)) {
                 throw new IllegalArgumentException("invalid token");
             }
-            if (!user.isAuthenticated()) {
-                throw new IllegalArgumentException("invalid token");
-            }
+
+            //refresh is a login: rebuild the identity from the user record
+            UserAuthentication user = authenticationManager.login(username, null);
 
             //generate full credentials + new refresh
             return tokenService.generateAccessToken(user, withCredentials, true, false);

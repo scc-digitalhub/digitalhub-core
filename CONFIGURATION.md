@@ -469,4 +469,3 @@
 | trinodb-provider| `TRINODB_URL` | `` |
 | trinodb-provider| `TRINODB_USER` | `` |
 | trinodb-provider| `TRINODB_USE_CORE_CREDENTIALS` | `false` |
-| trinodb-provider| `TRINODB_USE_JWT_TOKEN` | `${providers.trinodb.use-core-credentials` |

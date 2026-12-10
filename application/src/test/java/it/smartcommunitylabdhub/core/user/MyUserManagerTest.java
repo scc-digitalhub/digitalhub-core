@@ -18,6 +18,7 @@ import it.smartcommunitylabdhub.artifacts.Artifact;
 import it.smartcommunitylabdhub.authorization.model.PersonalAccessToken;
 import it.smartcommunitylabdhub.authorization.model.RefreshToken;
 import it.smartcommunitylabdhub.authorization.model.ResourceShareEntity;
+import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.ResourceSharingService;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
@@ -51,6 +52,7 @@ class MyUserManagerTest {
     private TaskService taskService;
     private ResourceSharingService sharingService;
     private JwtTokenService jwtTokenService;
+    private UserRepository userRepository;
 
     private MyUserManager manager;
 
@@ -62,6 +64,7 @@ class MyUserManagerTest {
         taskService = mock(TaskService.class);
         sharingService = mock(ResourceSharingService.class);
         jwtTokenService = mock(JwtTokenService.class);
+        userRepository = mock(UserRepository.class);
 
         doReturn(Project.class).when(projectService).getType();
         doReturn(Artifact.class).when(artifactService).getType();
@@ -101,11 +104,14 @@ class MyUserManagerTest {
         UserSharesFinalizer shares = new UserSharesFinalizer();
         ReflectionTestUtils.setField(shares, "sharingService", sharingService);
 
+        UserRecordFinalizer record = new UserRecordFinalizer();
+        record.setUserRepository(userRepository);
+
         UserTokensFinalizer tokens = new UserTokensFinalizer();
         tokens.setJwtTokenService(jwtTokenService);
 
         manager = new MyUserManager();
-        manager.setFinalizers(List.of(projects, entities, shares, tokens));
+        manager.setFinalizers(List.of(projects, entities, shares, record, tokens));
 
         SecurityContextHolder.getContext()
             .setAuthentication(new UsernamePasswordAuthenticationToken(USER, null, List.of()));
@@ -120,12 +126,21 @@ class MyUserManagerTest {
     void deleteRemovesAllAndOnlyOwnedContentWithTokensLast() throws Exception {
         manager.deleteMyUser();
 
-        InOrder order = inOrder(projectService, artifactService, taskService, sharingService, jwtTokenService);
+        InOrder order = inOrder(
+            projectService,
+            artifactService,
+            taskService,
+            sharingService,
+            userRepository,
+            jwtTokenService
+        );
         order.verify(projectService).delete("p1");
         order.verify(artifactService).delete("a2");
         order.verify(taskService).deleteTask("t2");
         order.verify(sharingService).revoke("s1");
         order.verify(sharingService).revoke("s2");
+        //the user record (roles, attributes) right before tokens
+        order.verify(userRepository).delete(USER);
         order.verify(jwtTokenService).deleteRefreshToken(USER, "rt1");
         order.verify(jwtTokenService).deletePersonalAccessToken(USER, "pat1");
 
@@ -149,6 +164,7 @@ class MyUserManagerTest {
         verify(taskService).deleteTask("t2");
         verify(sharingService).revoke("s1");
         verify(sharingService).revoke("s2");
+        verify(userRepository).delete(USER);
         verify(jwtTokenService).deleteRefreshToken(USER, "rt1");
         verify(jwtTokenService).deletePersonalAccessToken(USER, "pat1");
     }

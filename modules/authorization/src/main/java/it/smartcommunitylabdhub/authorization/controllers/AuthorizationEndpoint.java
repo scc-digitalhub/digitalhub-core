@@ -143,7 +143,7 @@ public class AuthorizationEndpoint implements InitializingBean {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
 
-        UserAuthentication<?> user = authenticationManager.authenticate(authentication);
+        UserAuthentication user = authenticationManager.authenticate(authentication);
 
         //sanity check
         String responseType = parameters.get(OAuth2ParameterNames.RESPONSE_TYPE);

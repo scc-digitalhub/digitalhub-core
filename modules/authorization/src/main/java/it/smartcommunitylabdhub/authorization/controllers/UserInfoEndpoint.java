@@ -71,7 +71,7 @@ public class UserInfoEndpoint {
             throw new InsufficientAuthenticationException("Invalid or missing authentication");
         }
         try {
-            UserAuthentication<?> user = (UserAuthentication<?>) authentication;
+            UserAuthentication user = (UserAuthentication) authentication;
             log.debug("read userinfo for {}", user.getUsername());
 
             //fetch token

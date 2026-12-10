@@ -68,7 +68,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         }
     }
 
-    public List<Credentials> getCredentials(@NotNull UserAuthentication<?> auth) {
+    public List<Credentials> getCredentials(@NotNull UserAuthentication auth) {
         log.debug("get credentials from providers for user {}", auth.getName());
         List<Credentials> credentials = providers
             .stream()
@@ -85,7 +85,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
     }
 
     //DISABLED: do not store credentials in user auth because we may serialize it
-    // public List<Credentials> getCredentials(@NotNull UserAuthentication<?> auth, boolean refresh) {
+    // public List<Credentials> getCredentials(@NotNull UserAuthentication auth, boolean refresh) {
     //     if (refresh || auth.getCredentials() == null || auth.getCredentials().isEmpty()) {
     //         log.debug("get credentials from providers for user {}", auth.getName());
     //         List<Credentials> credentials = providers.stream().map(p -> p.get(auth)).toList();
@@ -105,7 +105,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     @Override
     public TokenResponse generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh
     ) {
@@ -115,7 +115,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     @Override
     public TokenResponse generateAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh,
         boolean withExchange
@@ -177,7 +177,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     @Override
     public TokenResponse generatePersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @Nullable List<String> scopes
     ) {
         return generatePersonalAccessToken(authentication, null, scopes);
@@ -185,7 +185,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     @Override
     public TokenResponse generatePersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @Nullable String name,
         @Nullable List<String> scopes
     ) {
@@ -211,7 +211,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     @Override
     public PersonalAccessToken getPersonalAccessToken(
-        @NotNull UserAuthentication<?> authentication,
+        @NotNull UserAuthentication authentication,
         @NotNull String tokenId
     ) {
         if (jwtTokenService == null) {
@@ -222,7 +222,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
     }
 
     @Override
-    public List<PersonalAccessToken> getPersonalAccessTokens(@NotNull UserAuthentication<?> authentication) {
+    public List<PersonalAccessToken> getPersonalAccessTokens(@NotNull UserAuthentication authentication) {
         if (jwtTokenService == null) {
             return Collections.emptyList();
         }
@@ -231,14 +231,14 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
     }
 
     @Override
-    public void revokePersonalAccessToken(@NotNull UserAuthentication<?> authentication, @NotNull String tokenId) {
+    public void revokePersonalAccessToken(@NotNull UserAuthentication authentication, @NotNull String tokenId) {
         if (jwtTokenService != null) {
             jwtTokenService.deletePersonalAccessToken(authentication.getName(), tokenId);
         }
     }
 
     @Override
-    public RefreshToken getRefreshToken(@NotNull UserAuthentication<?> authentication, @NotNull String tokenId) {
+    public RefreshToken getRefreshToken(@NotNull UserAuthentication authentication, @NotNull String tokenId) {
         if (jwtTokenService == null) {
             return null;
         }
@@ -247,7 +247,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
     }
 
     @Override
-    public List<RefreshToken> getRefreshTokens(@NotNull UserAuthentication<?> authentication) {
+    public List<RefreshToken> getRefreshTokens(@NotNull UserAuthentication authentication) {
         if (jwtTokenService == null) {
             return Collections.emptyList();
         }
@@ -256,7 +256,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
     }
 
     @Override
-    public void revokeRefreshToken(@NotNull UserAuthentication<?> authentication, @NotNull String tokenId) {
+    public void revokeRefreshToken(@NotNull UserAuthentication authentication, @NotNull String tokenId) {
         if (jwtTokenService != null) {
             jwtTokenService.deleteRefreshToken(authentication.getName(), tokenId);
         }

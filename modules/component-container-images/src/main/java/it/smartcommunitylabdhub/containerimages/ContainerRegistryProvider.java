@@ -65,7 +65,7 @@ public class ContainerRegistryProvider
     }
 
     @Override
-    public ContainerRegistryCredentials get(@NotNull UserAuthentication<?> auth) {
+    public ContainerRegistryCredentials get(@NotNull UserAuthentication auth) {
         log.debug("use shared credentials for user authentication to registry {}", auth.getName());
 
         //static credentials shared

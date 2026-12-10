@@ -24,46 +24,62 @@ package it.smartcommunitylabdhub.authorization.model;
 
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.util.Assert;
 
-public class UserAuthentication<T extends AbstractAuthenticationToken> extends AbstractAuthenticationToken {
+/**
+ * The core identity of a user: never the upstream credential used to authenticate.
+ *
+ * Built from the user record (roles, attributes) by the identity builder, the same way for every path (API, tokens,
+ * owner context for async work). Attributes are nested by namespace; credentials providers may change the entries of
+ * their own namespace while processing, changes are stored only at login.
+ */
+public class UserAuthentication extends AbstractAuthenticationToken {
 
     private static final long serialVersionUID = Keys.SERIAL_VERSION_UID;
 
-    private final T token;
+    /**
+     * Namespace of the upstream claims, copied as they are at login
+     */
+    public static final String UPSTREAM_NAMESPACE = "oidc";
+
     private final String username;
+    private final String[] roles;
+    private final Map<String, Map<String, Object>> attributes;
 
     private List<Credentials> credentials;
 
-    public UserAuthentication(@NotNull T token) {
-        super(token.getAuthorities());
-        Assert.notNull(token, "token cannot be null");
-        this.token = token;
-        this.username = token.getName();
-        if (token.isAuthenticated()) {
-            setAuthenticated(true);
-        }
+    public UserAuthentication(@NotNull String username, @NotNull Collection<? extends GrantedAuthority> authorities) {
+        this(username, null, null, authorities);
     }
 
-    public UserAuthentication(T token, Collection<? extends GrantedAuthority> authorities) {
+    public UserAuthentication(
+        @NotNull String username,
+        @Nullable String[] roles,
+        @Nullable Map<String, Map<String, Object>> attributes,
+        @NotNull Collection<? extends GrantedAuthority> authorities
+    ) {
         super(authorities);
-        Assert.notNull(token, "token cannot be null");
-        this.token = token;
-        this.username = token.getName();
-
-        setAuthenticated(true);
-    }
-
-    public UserAuthentication(T token, String username, Collection<? extends GrantedAuthority> authorities) {
-        super(authorities);
-        Assert.notNull(token, "token cannot be null");
-        this.token = token;
+        Assert.hasText(username, "username cannot be null");
         this.username = username;
+        this.roles = roles != null ? roles.clone() : new String[0];
+
+        //own mutable copy
+        this.attributes = new HashMap<>();
+        if (attributes != null) {
+            attributes.forEach((ns, values) -> {
+                if (values != null) {
+                    this.attributes.put(ns, new HashMap<>(values));
+                }
+            });
+        }
 
         setAuthenticated(true);
     }
@@ -73,20 +89,78 @@ public class UserAuthentication<T extends AbstractAuthenticationToken> extends A
         return credentials;
     }
 
+    public void setCredentials(List<Credentials> credentials) {
+        this.credentials = credentials;
+    }
+
     @Override
     public Object getPrincipal() {
-        return token;
+        return username;
+    }
+
+    @Override
+    public String getName() {
+        return username;
     }
 
     public String getUsername() {
         return username;
     }
 
-    public T getToken() {
-        return token;
+    /**
+     * Merged roles: assigned to the user plus mapped from upstream
+     */
+    public String[] getRoles() {
+        return roles.clone();
     }
 
-    public void setCredentials(List<Credentials> credentials) {
-        this.credentials = credentials;
+    /**
+     * Attributes nested by namespace: the live map
+     */
+    public Map<String, Map<String, Object>> getAttributes() {
+        return attributes;
+    }
+
+    @Nullable
+    public Map<String, Object> getAttributes(@NotNull String namespace) {
+        return attributes.get(namespace);
+    }
+
+    @Nullable
+    public Object getAttribute(@NotNull String namespace, @NotNull String key) {
+        Map<String, Object> values = attributes.get(namespace);
+        return values != null ? values.get(key) : null;
+    }
+
+    /**
+     * Set (or remove, with null) an attribute of the given namespace
+     */
+    public void setAttribute(@NotNull String namespace, @NotNull String key, @Nullable Object value) {
+        Assert.hasText(namespace, "namespace can not be null");
+        Assert.hasText(key, "key can not be null");
+        if (value == null) {
+            Map<String, Object> values = attributes.get(namespace);
+            if (values != null) {
+                values.remove(key);
+                if (values.isEmpty()) {
+                    attributes.remove(namespace);
+                }
+            }
+        } else {
+            attributes.computeIfAbsent(namespace, k -> new HashMap<>()).put(key, value);
+        }
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (!(obj instanceof UserAuthentication other)) {
+            return false;
+        }
+        return super.equals(obj) && username.equals(other.username);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * super.hashCode() + username.hashCode();
     }
 }

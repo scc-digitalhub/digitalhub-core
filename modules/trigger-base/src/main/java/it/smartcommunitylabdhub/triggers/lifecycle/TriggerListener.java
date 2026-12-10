@@ -84,20 +84,14 @@ public class TriggerListener {
 
         log.trace("wrap trigger callback for user {}", String.valueOf(user));
         if (user != null) {
-            //wrap in a security context
-
-            UsernamePasswordAuthenticationToken userAuth = new UsernamePasswordAuthenticationToken(
-                user,
-                null,
-                Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-            );
-
-            // restore user roles/context
-            Authentication auth = userAuth;
-            if (authenticationManager != null) {
-                //process to get full credentials
-                auth = authenticationManager.process(userAuth);
-            }
+            //restore the full user identity
+            Authentication auth = authenticationManager != null
+                ? authenticationManager.build(user)
+                : new UsernamePasswordAuthenticationToken(
+                      user,
+                      null,
+                      Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
+                  );
 
             Runnable wrapped = DelegatingSecurityContextRunnable.create(
                 () -> lambda.accept(trigger, run),

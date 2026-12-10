@@ -23,13 +23,36 @@
 package it.smartcommunitylabdhub.authorization;
 
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotNull;
+import java.util.Map;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 
+/**
+ * Authentication TO core (the boundary) and the core identity builder.
+ *
+ * Upstream credentials are seen only here: once verified they become a {@link UserAuthentication} built from the user
+ * record, the same way for every path.
+ */
 public interface UserAuthenticationManager extends AuthenticationManager {
+    /**
+     * Verify the given credential via the configured providers, then resolve the identity: a core access token only
+     * builds it, any other credential (upstream tokens, personal access tokens, basic) is a login.
+     */
     @Override
-    public UserAuthentication<?> authenticate(Authentication authentication) throws AuthenticationException;
+    public UserAuthentication authenticate(Authentication authentication) throws AuthenticationException;
 
-    public UserAuthentication<?> process(Authentication auth) throws AuthenticationException;
+    /**
+     * Login of an already verified user: copy the upstream claims (when given) under the "oidc" namespace, build the
+     * identity and store the attribute changes. Creates the user record at the first login.
+     */
+    public UserAuthentication login(@NotNull String username, @Nullable Map<String, Object> upstreamClaims);
+
+    /**
+     * Build the identity of the given user from the user record, storing nothing (ex. async work on behalf of the
+     * owner).
+     */
+    public UserAuthentication build(@NotNull String username);
 }
