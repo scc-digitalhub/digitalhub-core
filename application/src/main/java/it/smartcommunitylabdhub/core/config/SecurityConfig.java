@@ -352,7 +352,7 @@ public class SecurityConfig {
             if (StringUtils.hasText(props.getClientSecret())) {
                 //use secret
                 client
-                    .clientSecret(clientSecret)
+                    .clientSecret(props.getClientSecret())
                     .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC);
             } else {
                 //use PKCE
