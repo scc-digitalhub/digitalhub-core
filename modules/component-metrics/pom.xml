@@ -54,6 +54,12 @@
         </dependency>
 
 
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- JUnit 5 Jupiter API for writing tests -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
