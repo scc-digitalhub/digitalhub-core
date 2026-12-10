@@ -46,6 +46,17 @@ import org.springframework.util.StringUtils;
 @Component
 public class UserRepository {
 
+    //portable DDL (H2, PostgreSQL), same as the migration: created if missing (ex. migrations disabled)
+    public static final String CREATE_TABLE_SQL =
+        "CREATE TABLE IF NOT EXISTS users (" +
+        "username VARCHAR(255) NOT NULL, " +
+        "roles TEXT, " +
+        "attributes TEXT, " +
+        "created TIMESTAMP NOT NULL, " +
+        "updated TIMESTAMP NOT NULL, " +
+        "PRIMARY KEY (username)" +
+        ")";
+
     private static final String SELECT_SQL = "SELECT * FROM users WHERE username = ?";
     private static final String SELECT_FOR_UPDATE_SQL = "SELECT * FROM users WHERE username = ? FOR UPDATE";
     private static final String INSERT_SQL =
@@ -69,6 +80,9 @@ public class UserRepository {
     public UserRepository(@NotNull DataSource dataSource, @Nullable PlatformTransactionManager transactionManager) {
         Assert.notNull(dataSource, "DataSource required");
         this.jdbcTemplate = new JdbcTemplate(dataSource);
+
+        //fundamental for authentication: never depend on migrations being applied
+        jdbcTemplate.execute(CREATE_TABLE_SQL);
 
         if (transactionManager != null) {
             this.transactionTemplate = new TransactionTemplate(transactionManager);
