@@ -30,6 +30,7 @@ import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -38,6 +39,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
@@ -56,9 +58,9 @@ public class ProcessorRegistryImpl<
     protected final Class<D> typeClass;
     protected final Class<Z> specClass;
 
-    // stage -> ordered list of processors — sealed after onApplicationEvent, read by getProcessors
+    // stage -> ordered list of processors (with the kinds served) — sealed after onApplicationEvent
     // immutable map (Map.copyOf) assigned once on ApplicationReadyEvent before any request thread can read it
-    private Map<String, List<Processor<D, ? extends Z>>> processors = Map.of();
+    private Map<String, List<ProcessorEntry<D, Z>>> processors = Map.of();
 
     private final ApplicationContext applicationContext;
 
@@ -112,33 +114,52 @@ public class ProcessorRegistryImpl<
                     for (String stage : annotation.stages()) {
                         List<ProcessorEntry<D, Z>> list = staging.computeIfAbsent(stage, k -> new ArrayList<>());
                         if (list.stream().noneMatch(p -> name.equals(p.name()))) {
-                            list.add(new ProcessorEntry<>(name, order, (Processor<D, Z>) bean));
+                            list.add(
+                                new ProcessorEntry<>(name, order, Set.of(annotation.kinds()), (Processor<D, Z>) bean)
+                            );
                         }
                     }
                 }
             });
 
         // sort by record.order then materialize into the read-only processors map
-        Map<String, List<Processor<D, ? extends Z>>> built = new HashMap<>();
+        Map<String, List<ProcessorEntry<D, Z>>> built = new HashMap<>();
         staging.forEach((stage, list) -> {
             list.sort(Comparator.comparingInt(ProcessorEntry::order));
-            List<Processor<D, ? extends Z>> sorted = new ArrayList<>(list.size());
-            for (ProcessorEntry<D, Z> e : list) {
-                sorted.add(e.processor());
-            }
-            built.put(stage, List.copyOf(sorted));
+            built.put(stage, List.copyOf(list));
         });
         processors = Map.copyOf(built);
     }
 
     @Override
     public List<Processor<D, ? extends Z>> getProcessors(String stage) {
-        return processors.getOrDefault(stage, List.of());
+        //explicit type: the wildcard must not be captured (ecj rejects the captured type)
+        return processors
+            .getOrDefault(stage, List.of())
+            .stream()
+            .<Processor<D, ? extends Z>>map(ProcessorEntry::processor)
+            .toList();
+    }
+
+    @Override
+    public List<Processor<D, ? extends Z>> getProcessors(String stage, @Nullable String kind) {
+        return processors
+            .getOrDefault(stage, List.of())
+            .stream()
+            .filter(e -> e.serves(kind))
+            .<Processor<D, ? extends Z>>map(ProcessorEntry::processor)
+            .toList();
     }
 
     private record ProcessorEntry<D extends BaseDTO & SpecDTO & StatusDTO, Z extends Spec>(
         String name,
         int order,
+        Set<String> kinds,
         Processor<D, ? extends Z> processor
-    ) {}
+    ) {
+        //empty kinds serve any kind, otherwise exact match
+        boolean serves(@Nullable String kind) {
+            return kinds.isEmpty() || (kind != null && kinds.contains(kind));
+        }
+    }
 }

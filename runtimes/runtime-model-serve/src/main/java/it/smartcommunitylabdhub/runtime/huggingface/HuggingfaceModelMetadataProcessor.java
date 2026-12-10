@@ -20,7 +20,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@ProcessorType(stages = { "onCreated", "onReady" }, type = Model.class, spec = Metadata.class)
+@ProcessorType(
+    stages = { "onCreated", "onReady" },
+    type = Model.class,
+    spec = Metadata.class,
+    kinds = HuggingfaceModelSpec.KIND
+)
 @Component
 @Slf4j
 public class HuggingfaceModelMetadataProcessor implements Processor<Model, Metadata> {
@@ -30,7 +35,7 @@ public class HuggingfaceModelMetadataProcessor implements Processor<Model, Metad
 
     @Override
     public <I extends Serializable> Metadata process(String stage, Model dto, I input) throws CoreRuntimeException {
-        if (dto == null || !HuggingfaceModelSpec.KIND.equals(dto.getKind())) {
+        if (dto == null) {
             return null;
         }
 

@@ -149,6 +149,10 @@ Post processors (`PostProcessor`, registered with `@PostProcessorType`) alter th
 
 Examples: `RunCredentialsPostProcessor` and `RunConfigurationPostProcessor` (highest precedence) inject the owner's credentials and the platform configurations into runnables. Credentials are filled only when a runtime did not set any, so runtimes with restricted credentials (Hera, KFP pipelines) keep theirs; configurations are appended. `S3CredentialsProcessor` and `RunInitializerProcessor` then adapt the runnable.
 
+### Selection by kind
+
+Processors, post processors and effects are registered by entity type and stage. They can also be limited to some kinds of the type with `kinds` on `@ProcessorType`, `@PostProcessorType` and `@EffectType` (the same attribute as `@ActionType`): exact match, omitted means every kind. For example the Hugging Face model processors declare `kinds = HuggingfaceModelSpec.KIND`. Declaring the kinds instead of checking `dto.getKind()` in the code keeps the declarations uniform, and saves the work done for every processor called (its own copy of the object, an executor task, a time bound) only to return nothing. Filters on anything else, such as the type of the runnable, extensions or relationships, cross kinds and stay in the code.
+
 ### Failure rule for processors and post processors
 
 Implementations are responsible for signalling real failures:

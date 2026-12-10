@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.commons.infrastructure.PostProcessorRegistry;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -37,6 +38,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationListener;
@@ -58,10 +60,10 @@ public class PostProcessorRegistryImpl<D extends BaseDTO & SpecDTO & StatusDTO>
 
     protected final Class<D> typeClass;
 
-    // stage -> ordered list, sealed after onApplicationEvent
-    private Map<String, List<PostProcessor<D>>> processors = Map.of();
+    // stage -> ordered list (with the kinds served), sealed after onApplicationEvent
+    private Map<String, List<Entry<D>>> processors = Map.of();
     // ordered list for stages without specific post processors (wildcard only)
-    private List<PostProcessor<D>> wildcard = List.of();
+    private List<Entry<D>> wildcard = List.of();
 
     private final ApplicationContext applicationContext;
 
@@ -98,7 +100,7 @@ public class PostProcessorRegistryImpl<D extends BaseDTO & SpecDTO & StatusDTO>
                 if (bean instanceof PostProcessor && annotation != null && annotation.type() == typeClass) {
                     Order orderAnnotation = AnnotationUtils.findAnnotation(bean.getClass(), Order.class);
                     int order = orderAnnotation != null ? orderAnnotation.value() : Ordered.LOWEST_PRECEDENCE;
-                    Entry<D> entry = new Entry<>(name, order, (PostProcessor<D>) bean);
+                    Entry<D> entry = new Entry<>(name, order, Set.of(annotation.kinds()), (PostProcessor<D>) bean);
 
                     for (String stage : annotation.stages()) {
                         List<Entry<D>> list = PostProcessorType.ALL_STAGES.equals(stage)
@@ -112,7 +114,7 @@ public class PostProcessorRegistryImpl<D extends BaseDTO & SpecDTO & StatusDTO>
             });
 
         // merge wildcard into every stage, then sort by order
-        Map<String, List<PostProcessor<D>>> built = new HashMap<>();
+        Map<String, List<Entry<D>>> built = new HashMap<>();
         staging.forEach((stage, list) -> {
             List<Entry<D>> merged = new ArrayList<>(list);
             all.stream().filter(a -> merged.stream().noneMatch(m -> m.name().equals(a.name()))).forEach(merged::add);
@@ -123,14 +125,34 @@ public class PostProcessorRegistryImpl<D extends BaseDTO & SpecDTO & StatusDTO>
         processors = Map.copyOf(built);
     }
 
-    private static <D extends BaseDTO & SpecDTO & StatusDTO> List<PostProcessor<D>> sorted(List<Entry<D>> list) {
-        return list.stream().sorted(Comparator.comparingInt(Entry::order)).map(Entry::processor).toList();
+    private static <D extends BaseDTO & SpecDTO & StatusDTO> List<Entry<D>> sorted(List<Entry<D>> list) {
+        return list.stream().sorted(Comparator.comparingInt(Entry::order)).toList();
     }
 
     @Override
     public List<PostProcessor<D>> getPostProcessors(String stage) {
-        return processors.getOrDefault(stage, wildcard);
+        return processors.getOrDefault(stage, wildcard).stream().map(Entry::processor).toList();
     }
 
-    private record Entry<D extends BaseDTO & SpecDTO & StatusDTO>(String name, int order, PostProcessor<D> processor) {}
+    @Override
+    public List<PostProcessor<D>> getPostProcessors(String stage, @Nullable String kind) {
+        return processors
+            .getOrDefault(stage, wildcard)
+            .stream()
+            .filter(e -> e.serves(kind))
+            .map(Entry::processor)
+            .toList();
+    }
+
+    private record Entry<D extends BaseDTO & SpecDTO & StatusDTO>(
+        String name,
+        int order,
+        Set<String> kinds,
+        PostProcessor<D> processor
+    ) {
+        //empty kinds serve any kind, otherwise exact match
+        boolean serves(@Nullable String kind) {
+            return kinds.isEmpty() || (kind != null && kinds.contains(kind));
+        }
+    }
 }

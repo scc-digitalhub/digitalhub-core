@@ -67,8 +67,9 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
      */
     @Operation(
         summary = "Perform action on a specific dto",
-        description = "Perform an action with an optional payload as input. Actions on the dto itself return the dto, " +
-        "other actions return what they produce (ex. a run): the caller must know the result type of the action."
+        description = "Perform an action with an optional payload as input. " +
+        "Actions on the dto itself return the dto, other actions return what they produce (ex. a run): " +
+        "the caller must know the result type of the action."
     )
     @PostMapping(path = "/{id}/{action}")
     public BaseDTO perform(

@@ -58,6 +58,8 @@ These rules are binding. Rationale and flows: `docs/core-design.md`. Any behavio
 4. Write via `exec` (`DELETED` → `exec(DELETE)` removes the object).
 5. Effects (`Effect`, `void`): side effects only, dispatched asynchronously after the write, each isolated, never affecting the transition. For DETACHED transitions this step is replaced (see "Detached transitions").
 
+Processors, post processors and effects (finalizers included) are selected by type and stage, and optionally by KIND (`kinds` on `@ProcessorType`, `@PostProcessorType`, `@EffectType`, `@ActionType`: exact match, omitted = every kind). Declare the kinds instead of checking `dto.getKind()` in code; filters on other things (runnable type, extensions, relationships) stay in code.
+
 Failure handling for processors and post processors: `CoreRuntimeException` FAILS the step (ERROR); any other exception, timeout or executor rejection is logged and skipped.
 
 After the outermost turn is released: the caller effect runs once per written (attached) step (ERROR included), in order, then ONE `LifecycleEvent` is published for the whole operation. Events publish outcomes: never perform work driven by `LifecycleEvent`s.

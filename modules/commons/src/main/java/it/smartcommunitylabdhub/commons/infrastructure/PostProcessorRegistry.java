@@ -26,11 +26,20 @@ package it.smartcommunitylabdhub.commons.infrastructure;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
+import jakarta.annotation.Nullable;
 import java.util.List;
 
 public interface PostProcessorRegistry<D extends BaseDTO & SpecDTO & StatusDTO> {
     /**
-     * Ordered post processors for the given stage, including the ones registered for all stages
+     * Ordered post processors for the given stage, including the ones registered for all stages,
+     * whatever kinds they serve
      */
     List<PostProcessor<D>> getPostProcessors(String stage);
+
+    /**
+     * Ordered post processors for the given stage serving the given kind (declared for it or for any kind)
+     */
+    default List<PostProcessor<D>> getPostProcessors(String stage, @Nullable String kind) {
+        return getPostProcessors(stage);
+    }
 }
