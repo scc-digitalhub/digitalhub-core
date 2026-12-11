@@ -35,6 +35,8 @@ deploy/local/run-core.sh    # build if needed, then run core with deploy/local/c
 deploy/local/down.sh        # delete the cluster (S3 data included)
 ```
 
+`run-core.sh` also builds the **integrated console** (root `vite.config.mts`, which bundles the extensions under `modules|runtimes|extensions|providers/*/src/main/console`) into `target/console-classpath/console`, and puts that folder first on core's classpath, so it replaces the extension-less console in the `dh-console` jar. The console is rebuilt only when its sources change; set `SKIP_CONSOLE_BUILD=true` to skip it. This requires the root `node_modules` (`yarn install` at the repository root).
+
 To run core from the IDE, load `deploy/local/core.env` as the env file and set `KUBECONFIG` to the absolute path of `deploy/local/.kubeconfig`.
 
 | What | Value |
