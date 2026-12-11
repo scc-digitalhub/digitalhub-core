@@ -17,7 +17,7 @@ Core and the pods both use the same hostname, `host.docker.internal`, for core (
 This matters because core passes its own URLs (`DHCORE_ENDPOINT`, `aws_endpoint_url`) to the pods.
 
 - **On the host**, the name resolves to `127.0.0.1` through `/etc/hosts`.
-- **In the cluster**, `up.sh` adds a CoreDNS `hosts` entry. It points the name at the host's IP as seen from the Kind node: the node's `host.docker.internal` entry (Docker Desktop / Podman), or else the IPv4 gateway of the `kind` network (native Docker on Linux).
+- **In the cluster**, `up.sh` adds a CoreDNS `hosts` entry. It points the name at the host's IP as seen from the Kind node: the node's `host.docker.internal` entry (Docker Desktop / Podman), or else the IPv4 gateway of the `kind` network (native Docker on Linux). Loopback answers are ignored. On Linux the node's DNS can return the host's own `/etc/hosts` mapping (`127.0.0.1`), which would make the pods connect to themselves.
 
 ## Prerequisites
 
