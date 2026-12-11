@@ -37,11 +37,8 @@ public class AzureProviderProperties {
     private Duration sasValidity;
     private String permissions;
 
-    //claim carrying the Entra user object id
+    //upstream claim carrying the Entra user object id
     private String claim;
-
-    //object id lookup via Microsoft Graph, for users without the claim
-    private Lookup lookup = new Lookup();
 
     public boolean isEnabled() {
         return (
@@ -52,21 +49,5 @@ public class AzureProviderProperties {
             StringUtils.hasText(storageAccount) &&
             StringUtils.hasText(container)
         );
-    }
-
-    public boolean isLookupEnabled() {
-        return isEnabled() && lookup != null && lookup.getEnable() != null && lookup.getEnable().booleanValue();
-    }
-
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @ToString
-    public static class Lookup {
-
-        private Boolean enable;
-
-        //user attribute matched against the core username (ex. userPrincipalName, mail)
-        private String attribute;
     }
 }

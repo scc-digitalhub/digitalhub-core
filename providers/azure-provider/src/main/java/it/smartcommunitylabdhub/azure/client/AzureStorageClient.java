@@ -5,7 +5,6 @@
 
 package it.smartcommunitylabdhub.azure.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import it.smartcommunitylabdhub.azure.config.AzureProviderProperties;
 import it.smartcommunitylabdhub.azure.models.EntraTokenResponse;
 import it.smartcommunitylabdhub.azure.models.UserDelegationKey;
@@ -33,21 +32,18 @@ import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-import org.springframework.lang.Nullable;
 import org.springframework.util.Assert;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
 /**
- * Minimal client for Entra (client credentials), Microsoft Graph user lookup
- * and the blob service user delegation key.
+ * Minimal client for Entra (client credentials) and the blob service user delegation key.
  */
 @Slf4j
 public class AzureStorageClient {
@@ -57,8 +53,6 @@ public class AzureStorageClient {
 
     private static final String LOGIN_ENDPOINT = "https://login.microsoftonline.com/";
     private static final String STORAGE_SCOPE = "https://storage.azure.com/.default";
-    private static final String GRAPH_SCOPE = "https://graph.microsoft.com/.default";
-    private static final String GRAPH_USERS_ENDPOINT = "https://graph.microsoft.com/v1.0/users";
     private static final Duration TOKEN_SKEW = Duration.ofMinutes(5);
     private static final String BLOB_ENDPOINT = "https://%s.blob.core.windows.net/?restype=service&comp=userdelegationkey";
 
@@ -132,57 +126,6 @@ public class AzureStorageClient {
             return token.getAccessToken();
         } catch (RestClientException e) {
             throw new StoreException("error requesting token from Entra: " + e.getMessage());
-        }
-    }
-
-    /**
-     * Find the object id of the user whose attribute equals the given value, via Microsoft Graph.
-     * Returns null when no user, or more than one, matches.
-     */
-    @Nullable
-    public String lookupObjectId(String attribute, String value) throws StoreException {
-        String accessToken = getAccessToken(GRAPH_SCOPE);
-
-        //OData string literal: single quotes are escaped by doubling them
-        String filter = attribute + " eq '" + value.replace("'", "''") + "'";
-        URI uri = UriComponentsBuilder.fromUriString(GRAPH_USERS_ENDPOINT)
-            .queryParam("$filter", "{filter}")
-            .queryParam("$select", "id")
-            .queryParam("$top", "2")
-            .encode()
-            .buildAndExpand(filter)
-            .toUri();
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(accessToken);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-
-        try {
-            log.debug("lookup object id via Graph for {} {}", attribute, value);
-            ResponseEntity<JsonNode> response = restTemplate.exchange(
-                uri,
-                HttpMethod.GET,
-                new HttpEntity<>(headers),
-                JsonNode.class
-            );
-
-            JsonNode body = response.getBody();
-            if (!response.getStatusCode().is2xxSuccessful() || body == null || !body.path("value").isArray()) {
-                throw new StoreException("invalid Graph users response: " + response.getStatusCode());
-            }
-
-            JsonNode users = body.path("value");
-            if (users.size() != 1) {
-                if (users.size() > 1) {
-                    log.warn("ambiguous Graph lookup for {} {}: multiple users match", attribute, value);
-                }
-                return null;
-            }
-
-            String id = users.get(0).path("id").asText(null);
-            return StringUtils.hasText(id) ? id : null;
-        } catch (RestClientException e) {
-            throw new StoreException("error looking up user via Graph: " + e.getMessage());
         }
     }
 

@@ -34,7 +34,6 @@ User delegation SAS does **not** use the account keys, so you can disable shared
 |---|---|
 | Core | `login.microsoftonline.com` (Entra tokens) |
 | Core | `<account>.blob.core.windows.net` (user delegation key: a Blob service operation, also for ADLS Gen2) |
-| Core, if the lookup is enabled | `graph.microsoft.com` |
 | Run pods, `dhcli` users | `<account>.dfs.core.windows.net` (ADLS clients) and/or `<account>.blob.core.windows.net` |
 
 If the account sits behind a firewall or private endpoints, remember that `blob` and `dfs` are **separate private endpoint sub-resources**. Core needs the `blob` one even if clients only use `dfs`.
@@ -70,18 +69,6 @@ az role assignment create --assignee <app-id> --role "Storage Blob Data Owner" \
 Data Owner makes Core's service principal a superuser on the container. Scope it to the container only, and protect the client secret accordingly. With `suoid`, users still get only what their own ACLs allow. A custom role with Contributor's data actions plus `manageOwnership/action` should also satisfy the requirement, but it hasn't been tested.
 
 Role assignments can take several minutes to apply.
-
-### Microsoft Graph permission (only for the object ID lookup)
-
-If the lookup is enabled (see section 4), the service principal needs the **application** permission `User.Read.All` on Microsoft Graph, with admin consent:
-
-```bash
-# 00000003-...: Microsoft Graph; df021288-...: User.Read.All (application)
-az ad app permission add --id <app-id> \
-  --api 00000003-0000-0000-c000-000000000000 \
-  --api-permissions df021288-bdef-4463-88db-98f22de89214=Role
-az ad app permission admin-consent --id <app-id>
-```
 
 ## 3. User access: ACLs
 
@@ -121,14 +108,11 @@ Find a user's object ID with `az ad user show --id user@example.org --query id -
 
 ## 4. How Core finds the user's object ID
 
-The provider needs each user's Entra object ID. It resolves it in this order:
+The provider needs each user's Entra object ID, and takes it from the `oid` claim of the user's login.
 
-1. **Token claim (`oid`).** Configure Entra as Core's OIDC provider. Entra ID tokens then carry `oid` (the default scopes `openid,email,profile` are enough). Core copies the claim into its own access and refresh tokens. Personal access tokens keep it too. This covers every request a user makes directly.
-2. **Microsoft Graph lookup (optional).** Some operations run without the user's token, for example asynchronous run dispatch, triggers, and actions on behalf of a run owner. For these, Core only knows the username. With `AZURE_CREDENTIALS_LOOKUP=true`, the provider searches Graph for the single user whose `AZURE_CREDENTIALS_LOOKUP_ATTRIBUTE` equals the Core username, and caches the answer. Found IDs are cached for 12 hours, misses for 5 minutes.
+Configure Entra as Core's OIDC provider. Entra ID tokens then carry `oid` (the default scopes `openid,email,profile` are enough). At each login Core stores the upstream claims with the user record, and builds every identity from that record: direct requests, personal access tokens, and work done on behalf of the user (asynchronous run dispatch, triggers). The object ID is therefore available as soon as the user has logged in once through Entra.
 
-The lookup **trusts that the Core username identifies the same Entra user**. Enable it only when Core usernames come from Entra. With the default `DH_AUTH_OIDC_USERNAME=preferred_username`, the username is normally the UPN, which matches the default lookup attribute `userPrincipalName`. If your usernames are email addresses that differ from UPNs, use `mail`.
-
-If neither step finds an object ID, Core issues **no** Azure credentials for that user. It never falls back to a SAS without `suoid`, which would bypass the ACLs.
+A user without the claim, for example one who has never logged in through Entra, gets **no** Azure credentials until they do. Core never falls back to a SAS without `suoid`, which would bypass the ACLs.
 
 ## 5. Core configuration
 
@@ -142,9 +126,7 @@ If neither step finds an object ID, Core issues **no** Azure credentials for tha
 | `AZURE_CREDENTIALS_CONTAINER` | | Container (filesystem) the SAS is issued for. |
 | `AZURE_CREDENTIALS_SAS_VALIDITY` | `24h` | SAS lifetime (ex. `8h`, `PT8H`), between 5 minutes and just under 7 days. Runs lasting longer than this lose access when the SAS expires. |
 | `AZURE_CREDENTIALS_SAS_PERMISSIONS` | `racwdlm` | Upper limit of the SAS permissions, a subset of `racwdxyltfmeopi` in that order. The user's ACLs always apply on top. |
-| `AZURE_CREDENTIALS_CLAIM` | `oid` | Token claim carrying the user's object ID. |
-| `AZURE_CREDENTIALS_LOOKUP` | `false` | Enables the Microsoft Graph lookup of the object ID (section 4). |
-| `AZURE_CREDENTIALS_LOOKUP_ATTRIBUTE` | `userPrincipalName` | Entra user attribute matched against the Core username (ex. `mail`). |
+| `AZURE_CREDENTIALS_CLAIM` | `oid` | Upstream claim carrying the user's object ID. Core tokens carry it under the same name. |
 
 The provider stays inactive, logging a warning, unless the tenant, client ID, client secret, account and container are all set. Store the client secret in a Kubernetes secret, not in plain values.
 
@@ -156,7 +138,6 @@ The provider stays inactive, logging a warning, unless the tenant, client ID, cl
 export AZURE_IT_TENANT_ID=... AZURE_IT_CLIENT_ID=... AZURE_IT_CLIENT_SECRET=...
 export AZURE_IT_STORAGE_ACCOUNT=<account> AZURE_IT_CONTAINER=<container>
 export AZURE_IT_USER_OID=<oid of a test user>       # SAS checks
-export AZURE_IT_USERNAME=user@example.org           # Graph lookup checks (optional)
 export AZURE_IT_READ_PATH=shared                    # user can list (default: root)
 export AZURE_IT_WRITE_PATH=users/test               # user can write (optional)
 export AZURE_IT_DENIED_PATH=private                 # user must get 403 (optional)
@@ -186,10 +167,9 @@ The token covers only the container in `AZURE_STORAGE_CONTAINER_NAME`. `dhcli` s
 
 | Symptom | Likely cause |
 |---|---|
-| No Azure credentials for a user, log `no azure object id for user` | The token has no `oid` (Entra not the OIDC provider, or a different claim name), and the lookup is disabled or found no user or more than one. |
+| No Azure credentials for a user, log `no azure object id for user` | The user's stored upstream claims have no `oid` (no Entra login yet, Entra not the OIDC provider, or a different claim name). The user must log in once through Entra. |
 | `error requesting token from Entra`: 400/401 | Wrong tenant, client ID or secret, or the secret has expired. |
 | `error requesting user delegation key`: 403 `AuthorizationPermissionMismatch` | Storage Blob Delegator is missing at **account** scope, or the role assignment hasn't applied yet. |
-| `error looking up user via Graph`: 403 | `User.Read.All` (application) is missing or has no admin consent. |
 | ADLS 403 `AuthenticationFailed` (signature) | The SAS was altered, for example truncated or URL-decoded twice. Check that clients receive the token unchanged. |
 | ADLS 403 `AuthorizationPermissionMismatch` on data | Expected when the user's ACLs don't allow the operation. Check execute (`x`) on every parent directory. If the user should have access, also check that the service principal's data role covers the operation. |
 | Access stops after some hours | The SAS has expired (`AZURE_STORAGE_SAS_EXPIRES_ON`). Get new credentials, or increase `AZURE_CREDENTIALS_SAS_VALIDITY`. |

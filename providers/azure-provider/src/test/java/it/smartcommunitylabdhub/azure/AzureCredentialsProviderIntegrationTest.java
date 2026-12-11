@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -35,10 +36,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
  * Manual integration test for {@link AzureCredentialsProvider} against a real Entra tenant and
@@ -57,9 +55,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
  *
  *   # optional
  *   AZURE_IT_USER_OID=...                  # Entra object id of a test user: enables the SAS checks
- *   AZURE_IT_USERNAME=user@example.org     # username of the same user: enables the Graph lookup checks
- *                                          # (service principal needs Graph User.Read.All)
- *   AZURE_IT_LOOKUP_ATTRIBUTE=mail         # user attribute for the lookup (default userPrincipalName)
  *   AZURE_IT_READ_PATH=data/shared         # directory the user can list via ACLs (default: container root)
  *   AZURE_IT_WRITE_PATH=data/user          # directory the user can write via ACLs: enables the write round-trip
  *   AZURE_IT_DENIED_PATH=data/private      # directory the user can NOT list: expects 403
@@ -88,8 +83,6 @@ class AzureCredentialsProviderIntegrationTest {
     private static String account;
     private static String container;
     private static String userOid;
-    private static String username;
-    private static String lookupAttribute;
     private static String readPath;
     private static String writePath;
     private static String deniedPath;
@@ -105,22 +98,19 @@ class AzureCredentialsProviderIntegrationTest {
         account = System.getenv("AZURE_IT_STORAGE_ACCOUNT");
         container = System.getenv("AZURE_IT_CONTAINER");
         userOid = blankToNull(System.getenv("AZURE_IT_USER_OID"));
-        username = blankToNull(System.getenv("AZURE_IT_USERNAME"));
-        lookupAttribute = blankToNull(System.getenv("AZURE_IT_LOOKUP_ATTRIBUTE"));
         readPath = orDefault(System.getenv("AZURE_IT_READ_PATH"), "");
         writePath = blankToNull(System.getenv("AZURE_IT_WRITE_PATH"));
         deniedPath = blankToNull(System.getenv("AZURE_IT_DENIED_PATH"));
         sasValidity = parseDuration(orDefault(System.getenv("AZURE_IT_SAS_VALIDITY"), "1h"));
 
         log.info(
-            "Azure IT config: tenant={}, client={}, account={}, container={}, userOid={}, username={}, " +
+            "Azure IT config: tenant={}, client={}, account={}, container={}, userOid={}, " +
             "readPath='{}', writePath={}, deniedPath={}, validity={}",
             tenantId,
             clientId,
             account,
             container,
             userOid,
-            username,
             readPath,
             writePath,
             deniedPath,
@@ -135,7 +125,7 @@ class AzureCredentialsProviderIntegrationTest {
     @Test
     @DisplayName("service principal obtains a user delegation key")
     void userDelegationKey() throws Exception {
-        AzureStorageClient client = new AzureStorageClient(properties(false));
+        AzureStorageClient client = new AzureStorageClient(properties());
 
         Instant now = Instant.now();
         UserDelegationKey key = client.getUserDelegationKey(now.minusSeconds(300), now.plus(Duration.ofHours(1)));
@@ -151,29 +141,27 @@ class AzureCredentialsProviderIntegrationTest {
     }
 
     /*
-     * SAS from the token claim
+     * SAS from the upstream claims
      */
 
     @Test
-    @DisplayName("SAS from the oid claim lists the read path")
-    void sasFromTokenClaim() throws Exception {
+    @DisplayName("SAS from the upstream oid claim lists the read path")
+    void sasFromUpstreamClaim() throws Exception {
         assumeTrue(userOid != null, "AZURE_IT_USER_OID not set");
 
-        AzureCredentialsProvider provider = provider(false);
+        AzureCredentialsProvider provider = provider();
 
-        //login token carrying the oid claim, as from Entra
-        Jwt jwt = Jwt.withTokenValue("it-token")
-            .header("alg", "none")
-            .subject(TEST_USER)
-            .claim("oid", userOid)
-            .build();
-        Credentials identity = provider.process(new JwtAuthenticationToken(jwt));
+        //identity carrying the upstream claims stored at login, as from Entra
+        UserAuthentication auth = user(TEST_USER, Map.of("oid", userOid));
+        Credentials identity = provider.process(auth);
         assertThat(identity).isInstanceOf(AzureIdentity.class);
         assertThat(identity.toMap()).containsEntry("oid", userOid);
 
-        UserAuthentication<?> auth = user(TEST_USER);
-        auth.setCredentials(List.of(identity));
+        //no identity without a valid object id in the upstream claims
+        assertThat(provider.process(user(TEST_USER))).isNull();
+        assertThat(provider.process(user(TEST_USER, Map.of("oid", "not-an-object-id")))).isNull();
 
+        auth.setCredentials(List.of(identity));
         AzureCredentials creds = provider.get(auth);
         assertCredentials(creds, userOid);
 
@@ -187,7 +175,8 @@ class AzureCredentialsProviderIntegrationTest {
         assumeTrue(userOid != null, "AZURE_IT_USER_OID not set");
         assumeTrue(deniedPath != null, "AZURE_IT_DENIED_PATH not set");
 
-        AzureCredentials creds = provider(false).get(userWithOid(TEST_USER, userOid));
+        AzureCredentialsProvider provider = provider();
+        AzureCredentials creds = provider.get(userWithOid(provider, TEST_USER, userOid));
         assertCredentials(creds, userOid);
 
         HttpResponse<String> res = list(deniedPath, creds.getSasToken());
@@ -200,7 +189,8 @@ class AzureCredentialsProviderIntegrationTest {
         assumeTrue(userOid != null, "AZURE_IT_USER_OID not set");
         assumeTrue(writePath != null, "AZURE_IT_WRITE_PATH not set");
 
-        AzureCredentials creds = provider(false).get(userWithOid(TEST_USER, userOid));
+        AzureCredentialsProvider provider = provider();
+        AzureCredentials creds = provider.get(userWithOid(provider, TEST_USER, userOid));
         assertCredentials(creds, userOid);
         String sas = creds.getSasToken();
 
@@ -237,48 +227,19 @@ class AzureCredentialsProviderIntegrationTest {
         }
     }
 
-    /*
-     * Object id lookup via Graph
-     */
-
     @Test
-    @DisplayName("Graph lookup resolves the username and the SAS lists the read path")
-    void sasFromLookup() throws Exception {
-        assumeTrue(username != null, "AZURE_IT_USERNAME not set");
-
-        AzureCredentialsProvider provider = provider(true);
-
-        String oid = provider.lookup(username);
-        assertThat(oid).as("object id of %s", username).isNotNull();
-        if (userOid != null) {
-            assertThat(oid).isEqualToIgnoringCase(userOid);
-        }
-
-        //username-only authentication, as rebuilt for async operations
-        AzureCredentials creds = provider.get(user(username));
-        assertCredentials(creds, oid);
-
-        HttpResponse<String> res = list(readPath, creds.getSasToken());
-        assertThat(res.statusCode()).as("list '%s': %s", readPath, res.body()).isEqualTo(200);
-    }
-
-    @Test
-    @DisplayName("Graph lookup of an unknown user gives no SAS")
-    void lookupUnknownUser() throws Exception {
-        assumeTrue(username != null, "AZURE_IT_USERNAME not set");
-
-        AzureCredentialsProvider provider = provider(true);
-        String unknown = "dh-it-" + UUID.randomUUID() + "@invalid.example";
-
-        assertThat(provider.lookup(unknown)).isNull();
-        assertThat(provider.get(user(unknown))).isNull();
+    @DisplayName("no SAS for a user without the upstream oid claim")
+    void noObjectId() throws Exception {
+        //ex. a user that never logged in via Entra
+        assertThat(provider().get(user(TEST_USER))).isNull();
+        assertThat(provider().get(user(TEST_USER, Map.of("oid", "not-an-object-id")))).isNull();
     }
 
     /*
      * Helpers
      */
 
-    private static AzureProviderProperties properties(boolean lookup) {
+    private static AzureProviderProperties properties() {
         AzureProviderProperties props = new AzureProviderProperties();
         props.setEnable(true);
         props.setTenantId(tenantId);
@@ -287,29 +248,34 @@ class AzureCredentialsProviderIntegrationTest {
         props.setStorageAccount(account);
         props.setContainer(container);
         props.setSasValidity(sasValidity);
-        props.getLookup().setEnable(lookup);
-        props.getLookup().setAttribute(lookupAttribute);
         return props;
     }
 
-    private static AzureCredentialsProvider provider(boolean lookup) throws Exception {
-        AzureProviderProperties props = properties(lookup);
+    private static AzureCredentialsProvider provider() throws Exception {
+        AzureProviderProperties props = properties();
         AzureCredentialsProvider provider = new AzureCredentialsProvider(props, new AzureStorageClient(props));
         provider.afterPropertiesSet();
         return provider;
     }
 
-    private static UserAuthentication<?> user(String name) {
-        return new UserAuthentication<>(
-            new TestingAuthenticationToken(name, null, "ROLE_USER"),
+    private static UserAuthentication user(String name) {
+        return user(name, null);
+    }
+
+    private static UserAuthentication user(String name, Map<String, Object> upstreamClaims) {
+        return new UserAuthentication(
             name,
+            null,
+            upstreamClaims != null ? Map.of(UserAuthentication.UPSTREAM_NAMESPACE, upstreamClaims) : null,
             List.of(new SimpleGrantedAuthority("ROLE_USER"))
         );
     }
 
-    private static UserAuthentication<?> userWithOid(String name, String oid) {
-        UserAuthentication<?> auth = user(name);
-        auth.setCredentials(List.of(AzureIdentity.builder().claim("oid").objectId(oid).build()));
+    //identity as built by core: credentials from the provider processing the upstream claims
+    private static UserAuthentication userWithOid(AzureCredentialsProvider provider, String name, String oid) {
+        UserAuthentication auth = user(name, Map.of("oid", oid));
+        Credentials identity = provider.process(auth);
+        auth.setCredentials(identity != null ? List.of(identity) : List.of());
         return auth;
     }
 
