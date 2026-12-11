@@ -29,7 +29,10 @@ fi
 
 # 2. resolve the host IP as seen from the kind node
 NODE="${CLUSTER_NAME}-control-plane"
-HOST_IP="$(docker exec "${NODE}" getent ahostsv4 "${CORE_HOST}" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+# Ignore loopback answers: on Linux the node's DNS (docker embedded DNS -> host
+# systemd-resolved) can return the host's own /etc/hosts entry "127.0.0.1 ${CORE_HOST}",
+# which from a pod points to the pod itself.
+HOST_IP="$(docker exec "${NODE}" getent ahostsv4 "${CORE_HOST}" 2>/dev/null | awk '$1 !~ /^127\./ {print $1; exit}' || true)"
 if [[ -z "${HOST_IP}" ]]; then
   # linux native docker: fall back to the IPv4 gateway of the kind network
   HOST_IP="$(docker network inspect kind --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | tr ' ' '\n' | grep -E '^[0-9]+\.' | head -1)"
