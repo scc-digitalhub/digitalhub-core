@@ -56,7 +56,8 @@ public class UserInfoEndpoint {
         @RequestParam Map<String, String> parameters,
         @CurrentSecurityContext SecurityContext securityContext
     ) {
-        if (!securityProperties.isOidcAuthEnabled() || jwtTokenService == null) {
+        //core token server: available whenever authentication is required
+        if (!securityProperties.isRequired() || jwtTokenService == null) {
             throw new UnsupportedOperationException();
         }
 

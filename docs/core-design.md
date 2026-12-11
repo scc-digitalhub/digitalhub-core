@@ -335,7 +335,7 @@ How it works:
 
 ## Authentication and core identity
 
-How a user authenticates TO core is kept apart from the identity core works with, and from how credentials are gathered for that identity. Upstream credentials (an IdP token, a personal access token, a password) are seen only at the boundary; past it there is only the core identity, rebuilt the same way on every path. This is what makes asynchronous and detached work act with the owner's full identity instead of a bare user name.
+How a user authenticates TO core is kept apart from the identity core works with, and from how credentials are gathered for that identity. Methods, tokens, endpoints and configuration are described in [auth.md](auth.md). Upstream credentials (an IdP token, a personal access token, a password) are seen only at the boundary; past it there is only the core identity, rebuilt the same way on every path. This is what makes asynchronous and detached work act with the owner's full identity instead of a bare user name.
 
 The three layers:
 

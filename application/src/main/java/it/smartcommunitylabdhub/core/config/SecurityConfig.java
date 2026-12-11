@@ -277,8 +277,8 @@ public class SecurityConfig {
         //disable anonymous auth
         securityChain.anonymous(anon -> anon.disable());
 
-        //authentication (when configured)
-        if (properties.isOidcAuthEnabled() && jwtTokenService != null) {
+        //authentication (when configured): core tokens, independent of upstream login
+        if (properties.isRequired() && jwtTokenService != null) {
             // enable internal jwt auth provider
             JwtAuthenticationProvider coreJwtAuthProvider = new JwtAuthenticationProvider(jwtTokenService.getDecoder());
             coreJwtAuthProvider.setJwtAuthenticationConverter(jwtTokenService.getAuthenticationConverter());

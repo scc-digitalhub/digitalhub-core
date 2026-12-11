@@ -104,9 +104,12 @@ public class OAuth2ConfigurationEndpoint implements ConfigurationProvider {
                 .map(t -> t.getValue())
                 .toList();
 
+            //authorization code flow requires the upstream login
             builder.authorizationEndpoint(baseUrl + AuthorizationEndpoint.AUTHORIZE_URL);
-            builder.userinfoEndpoint(baseUrl + UserInfoEndpoint.USERINFO_URL);
         }
+
+        //core token server
+        builder.userinfoEndpoint(baseUrl + UserInfoEndpoint.USERINFO_URL);
 
         if (securityProperties.isBasicAuthEnabled()) {
             grantTypes = Stream.concat(grantTypes.stream(), Stream.of(PasswordGranter.PASSWORD.getValue())).toList();

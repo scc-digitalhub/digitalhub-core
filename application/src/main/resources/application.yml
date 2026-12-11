@@ -146,6 +146,8 @@ jwt:
     duration: ${JWT_ACCESS_TOKEN_DURATION:}
   refresh-token:
     duration: ${JWT_REFRESH_TOKEN_DURATION:}
+  personal-token:
+    duration: ${JWT_PERSONAL_TOKEN_DURATION:}
   client-id: ${JWT_CLIENT_ID:${security.basic.username}}
   client-secret: ${JWT_CLIENT_SECRET:${security.basic.password}}
   redirect-uris: ${JWT_REDIRECT_URIS:http://localhost:*,${application.endpoint}/console/auth-callback}

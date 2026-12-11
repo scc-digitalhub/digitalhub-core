@@ -158,7 +158,8 @@ public class JwtTokenService implements InitializingBean {
         }
     }
 
-    public void setPersonalTokenDuration(@Value("${jwt.personal-token.duration}") Integer personalTokenDuration) {
+    @Autowired
+    public void setPersonalTokenDuration(@Value("${jwt.personal-token.duration:}") Integer personalTokenDuration) {
         if (personalTokenDuration != null) {
             this.personalTokenDuration = personalTokenDuration;
         }

@@ -132,7 +132,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 providers.add(basicAuthProvider);
             }
 
-            if (securityProperties.isOidcAuthEnabled() && jwtTokenService != null) {
+            //core access tokens only (no PAT: clients exchange a PAT for an access token)
+            if (jwtTokenService != null) {
                 // bearer auth converter
                 AuthenticationConverter converter = new AuthenticationConverter() {
                     private final BearerTokenResolver resolver = new DefaultBearerTokenResolver();

@@ -37,6 +37,7 @@
 | application| `JWT_CLIENT_SECRET` | `${security.basic.password` |
 | application| `JWT_KEYSTORE_KID` | `` |
 | application| `JWT_KEYSTORE_PATH` | `classpath:/keystore.jwks` |
+| application| `JWT_PERSONAL_TOKEN_DURATION` | `` |
 | application| `JWT_REDIRECT_URIS` | `http://localhost:*,${application.endpoint` |
 | application| `JWT_REFRESH_TOKEN_DURATION` | `` |
 | application| `LOGS_MAX_LENGTH` | `2097152` |

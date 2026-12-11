@@ -58,7 +58,7 @@ public class SecurityProperties {
     }
 
     public boolean isRequired() {
-        return isBasicAuthEnabled() || isJwtAuthEnabled();
+        return isBasicAuthEnabled() || isJwtAuthEnabled() || isOidcAuthEnabled();
     }
 
     @Getter
