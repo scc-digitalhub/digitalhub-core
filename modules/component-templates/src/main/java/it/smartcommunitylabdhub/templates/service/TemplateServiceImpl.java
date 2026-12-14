@@ -32,6 +32,7 @@ import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.models.template.Template;
 import it.smartcommunitylabdhub.commons.services.SpecRegistry;
 import it.smartcommunitylabdhub.commons.services.SpecValidator;
+import it.smartcommunitylabdhub.commons.utils.PageUtils;
 import it.smartcommunitylabdhub.templates.TemplateProvider;
 import it.smartcommunitylabdhub.templates.TemplateService;
 import it.smartcommunitylabdhub.templates.filter.TemplateFilter;
@@ -54,7 +55,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.util.Assert;
@@ -330,15 +330,13 @@ public abstract class TemplateServiceImpl<D> implements TemplateService<D>, Init
         log.debug("search templates for {}", filter);
 
         List<Template> list = filterTemplate(templates.values(), filter);
-        int start = (int) pageable.getOffset();
-        int end = Math.min((start + pageable.getPageSize()), list.size());
-        List<Template> pageContent = list.subList(start, end);
+        Page<Template> page = PageUtils.page(list, pageable);
 
         if (log.isTraceEnabled()) {
-            log.trace("templates: {}", pageContent);
+            log.trace("templates: {}", page.getContent());
         }
 
-        return new PageImpl<>(pageContent, pageable, list.size());
+        return page;
     }
 
     @Override

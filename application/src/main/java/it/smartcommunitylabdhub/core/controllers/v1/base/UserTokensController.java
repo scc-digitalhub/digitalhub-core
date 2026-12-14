@@ -33,6 +33,7 @@ import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.utils.PageUtils;
 import it.smartcommunitylabdhub.core.annotations.ApiVersion;
 import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.Valid;
@@ -43,7 +44,6 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -83,7 +83,7 @@ public class UserTokensController {
         }
 
         List<RefreshToken> tokens = tokenService.getRefreshTokens((UserAuthentication) auth);
-        return new PageImpl<>(tokens, pageable, tokens.size());
+        return PageUtils.page(tokens, pageable);
     }
 
     @Operation(summary = "Get refresh tokens")
@@ -148,7 +148,7 @@ public class UserTokensController {
         }
 
         List<PersonalAccessToken> tokens = tokenService.getPersonalAccessTokens((UserAuthentication) auth);
-        return new PageImpl<>(tokens, pageable, tokens.size());
+        return PageUtils.page(tokens, pageable);
     }
 
     @Operation(summary = "Get personal access tokens")

@@ -28,13 +28,12 @@ import io.swagger.v3.oas.annotations.Parameter;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.schemas.Schema;
 import it.smartcommunitylabdhub.commons.services.SchemaService;
+import it.smartcommunitylabdhub.commons.utils.PageUtils;
 import jakarta.validation.constraints.NotBlank;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -64,7 +63,7 @@ public abstract class BaseSchemaAwareEntityController<D extends BaseDTO> {
         Collection<Schema> schemas = of.isPresent()
             ? schemaService.listSchemas(Schema.Of.parse(of.get()))
             : schemaService.listSchemas();
-        PageImpl<Schema> page = new PageImpl<>(new ArrayList<>(schemas), pageable, schemas.size());
+        Page<Schema> page = PageUtils.page(schemas, pageable);
 
         return ResponseEntity.ok(page);
     }

@@ -38,6 +38,7 @@ import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.repositories.EntityRepository;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.KeyUtils;
+import it.smartcommunitylabdhub.commons.utils.PageUtils;
 import it.smartcommunitylabdhub.files.models.DownloadInfo;
 import it.smartcommunitylabdhub.files.models.FileInfo;
 import it.smartcommunitylabdhub.files.models.FileInfoFieldAccessor;
@@ -58,7 +59,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.lang.Nullable;
@@ -261,7 +261,7 @@ public abstract class BaseFilesService<
             Slice result = null;
 
             if (files != null) {
-                result = new PageImpl<>(files, pageable != null ? pageable : Pageable.unpaged(), files.size());
+                result = PageUtils.page(files, pageable);
             } else {
                 //extract path from spec
                 PathAccessor accessor = PathAccessor.with(dto.getSpec());
