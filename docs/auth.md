@@ -153,9 +153,4 @@ Attribute writes merge per namespace and key under a row lock. A role coming fro
 
 ## Credentials providers
 
-`CredentialsProvider` works only on the core identity, in two phases:
-
-- `process(UserAuthentication)` runs on every identity build: derives credentials from the attributes (claims of core tokens, inputs for `get`) and may change entries of the provider's own namespace. Changes are stored only at login. It must stay cheap and local: no remote calls.
-- `get(UserAuthentication)` reads the identity and returns credentials (ex. STS credentials for S3 or the database). Read only.
-
-Upstream tokens are never passed to other services: a provider needing a token uses one issued by core.
+`CredentialsProvider` works only on the core identity, in two phases (`process` on every identity build, `get` read only): see [providers.md](providers.md). Upstream tokens are never passed to other services: a provider needing a token uses one issued by core.

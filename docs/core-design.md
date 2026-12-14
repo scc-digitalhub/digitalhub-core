@@ -1,8 +1,10 @@
 # Core Design: Entities, Lifecycle, Persistence, Identity
 
-This document explains how entities are stored and how their lifecycle is driven in DigitalHub Core: the roles of entity services, repositories, the lifecycle manager and the FSM, how concurrent operations are ordered, and on whose behalf operations run.
+This document explains how entities are described and stored and how their lifecycle is driven in DigitalHub Core: specs and their registries, the roles of entity services, repositories, the lifecycle manager and the FSM, how concurrent operations are ordered, and on whose behalf operations run.
 
-The binding rules for code changes are summarized in `AGENTS.md` ("Core design rules"). This document explains the reasoning behind them.
+The rules stated here are binding for code changes (see `AGENTS.md`): a change of behavior in these areas must be agreed and then documented here.
+
+Scope: the core, that is `modules/` and `application/`, including the contracts runtimes and frameworks implement (`runtime-base`). Separate modules have their own design: runtimes (`runtimes/`) in [runtimes-design.md](runtimes-design.md), frameworks (`frameworks/`) in [frameworks-design.md](frameworks-design.md), triggers and their actuators (`trigger-base`, `triggers/`) in [triggers-design.md](triggers-design.md), credentials and configuration providers in [providers.md](providers.md).
 
 ## Overview
 
@@ -17,9 +19,35 @@ Four layers cooperate on every entity:
 
 The guiding idea: **data changes are atomic, orchestration is not**. A transition may call Kubernetes, build an image or create other objects: none of this can be rolled back. So only single writes are transactional, everything else is designed to be consistent without transactions: operations on the same object are ordered, the FSM guards every state change, and failures are recorded instead of undone.
 
+## Specs, schemas and registries
+
+An entity carries `metadata`, `spec` and `status` as maps. What they contain for a kind is declared by classes: `Spec` classes for the spec of each entity kind, `Metadata` classes for metadata sections (`metadata.base`, `metadata.relationships`, …), extension definitions, and so on. Each class is annotated `@SpecType(kind, entity)`, optionally with a UI schema and with its parents (`@SpecOf(entity, kind)`, repeatable, declared on the child: a task kind belongs to a function kind, a run kind to a task kind and to the same executable kind).
+
+A **registry** per type (`SpecRegistryImpl<D>`: one per entity, plus `Metadata`, `Extension`, `ExtensionDefinition`) scans the declarations at startup, generates the JSON schema of each class and serves them:
+
+- `SpecRegistry`: the class of a kind, to build and parse specs;
+- `SchemaService`: the schema of a kind, all schemas, the schemas declaring a parent (`Schema.Of`, `?of=<ENTITY>:<kind>` on the API).
+
+**Registries only register.** They hold what was declared, as declared, and know nothing about who produces or consumes it: which runtime builds a run, which processor writes a status field, which client reads a schema. They do not check registrations against each other, nor against other registries, and there is no startup validation of the global picture. A declaration that can not be registered (no default constructor, blank parent kind) is skipped with an error; a duplicated kind fails.
+
+**Consumers check what they rely on, when they use it**:
+
+- entity services build the spec through the registry and validate it formally (`SpecValidator`, bean validation) on create and update;
+- the schemas API, the console and other clients read schemas and parents;
+- triggers look for the run kind whose parent is the task kind, and fail when there is not exactly one;
+- semantic checks (references between objects, "the model must come from a store") belong to validators invoked per entity and kind (planned: `docs/validators-plan.md`), not to the registry nor to runtimes.
+
+A wrong declaration therefore shows up at the first use of that kind, by whoever relies on it.
+
+The reason: a registry is shared by every consumer. Tying it to the needs of one (which runtime, which producer, which chain of parents must be complete) couples modules that must stay independent, and makes the startup depend on a global picture nothing actually needs as a whole.
+
+**Identity is declared by annotations.** What a component is and what it serves is stated by annotations read by its registry or router: `@SpecType` and `@SpecOf` for specs, `@ProcessorType`, `@PostProcessorType`, `@EffectType`, `@ActionType` for the step pipeline, `@LifecycleManagerType(type, kinds)` for lifecycle managers (on the class or on the `@Bean` method building it), `@RuntimeComponent` for runtimes, `@ActuatorComponent` for trigger actuators. It is never derived from generics, naming conventions (kind prefixes, `<task kind>:run`) or interface methods. Generics type the code (inputs, outputs, the entity a manager works on), they do not identify it.
+
+Status is written by core (lifecycle, runtimes, processors), never validated against a class: its schema, when declared, stays open (no `additionalProperties: false`). Registering status classes is planned (`docs/mcp-plan.md` §3.3).
+
 ## Persistence and transactions
 
-Every repository write (`create`, `update`, `delete`) runs in its own transaction (`REQUIRES_NEW`), inside the object's turn, and publishes its `EntityEvent` from within that transaction, so listeners (index, relationships, notifications, audit) run after commit. Services, lifecycle managers, finalizers and dispatchers are **not** transactional.
+Every repository write (`create`, `update`, `delete`) runs in its own transaction (`REQUIRES_NEW`), inside the object's turn, and publishes its `EntityEvent` from within that transaction, so listeners (index, relationships, notifications, audit) run after commit (`AFTER_COMMIT`). Services, lifecycle managers, finalizers, dispatchers and any other orchestration code are **not** transactional: never add `@Transactional` to them. Listeners must not rely on an outer transaction: when an event may be published outside one, they use `fallbackExecution = true`.
 
 Why `REQUIRES_NEW` when callers are not transactional anyway: async dispatch may reuse threads, and a stray outer transaction must never make a write part of someone else's unit of work. When an outer transaction is detected the repository logs it at debug level.
 
@@ -81,7 +109,7 @@ A transition works on a copy of the object; from its result only `metadata`, `sp
 - **Failure during a step**: the step's logic may already have acted on the outside world, and that can not be undone. The object moves to ERROR, with no automatic recovery (the FSM decides what is allowed from ERROR, at least deleting again), keeping the partially changed DTO: it records what was done. When the transition logic timed out its changes are discarded and the pre-step DTO is used. The ERROR step receives the operation input (runtimes use it to clean up) only when the ERROR transition accepts it, otherwise `null` (see below).
 - If ERROR itself can not be reached, the failure is propagated.
 
-All lifecycle writes go through `AbstractLifecycleManager.exec` (write-back under the turn) and all reads through `AbstractLifecycleManager.read`.
+All lifecycle writes go through `AbstractLifecycleManager.exec` (write-back under the turn) and all reads through `AbstractLifecycleManager.read`: `BaseLifecycleManager` never calls the repository directly.
 
 ### Transition inputs
 
@@ -147,7 +175,7 @@ Processors contribute partial `metadata`, `spec` or `status`, merged into the ob
 
 Post processors (`PostProcessor`, registered with `@PostProcessorType`) alter the **output** of a transition, typically the runnable a runtime produced, never the object. They are chained in `@Order` (default lowest precedence): each receives a copy of the previous output and returns a new one, or null to keep it. Registering on the stage `"*"` runs a post processor on every stage. A transition produces at most one output: for runs, one runnable with the run id.
 
-Examples: `RunCredentialsPostProcessor` and `RunConfigurationPostProcessor` (highest precedence) inject the owner's credentials and the platform configurations into runnables. Credentials are filled only when a runtime did not set any, so runtimes with restricted credentials (Hera, KFP pipelines) keep theirs; configurations are appended. `S3CredentialsProcessor` and `RunInitializerProcessor` then adapt the runnable.
+Examples: `RunCredentialsPostProcessor` and `RunConfigurationPostProcessor` (highest precedence) inject the owner's credentials and the platform configurations into runnables. Credentials are filled only when the runnable has none, so runtimes managing credentials themselves keep theirs; configurations are appended. Both fail explicitly. `S3CredentialsProcessor` and `RunInitializerProcessor` then adapt the runnable.
 
 ### Selection by kind
 
@@ -164,7 +192,7 @@ Implementations are responsible for signalling real failures:
 
 Effects (`Effect`, returning `void`) are side effects: they are dispatched asynchronously after the step is written, each one isolated, and they never influence the transition. Example: the autoscaler, which requests a stop or a restart through the run lifecycle.
 
-Effects of a detached transition are the exception: they run in order on the detached execution, and their failure matters (see "Detached transitions"). Finalizers are effects of this kind.
+Effects of a detached transition are the exception: they run in order on the detached execution, never also dispatched asynchronously, and their failure matters (see "Detached transitions"). Finalizers are effects of this kind.
 
 ### Caller effect and events
 
@@ -197,7 +225,7 @@ caller: perform(DELETE)                         detached execution (virtual thre
 The registry (`detached_operations` table, JDBC) is the ledger of executions in progress:
 
 - after the **timeout** (12h by default, `lifecycle.detached.timeout`) the execution is interrupted (cooperatively) and the object moves to ERROR;
-- after a **restart**, entries left without an execution move their object to ERROR (`DetachedRecovery`). They are never re-run: effects and services may have held state in memory, so resuming autonomously is not safe. The ERROR is visible to the user, on the object and in parent/child views, and the user can operate again from ERROR.
+- after a **restart**, entries left without an execution move their object to ERROR (`DetachedRecovery`). They are never re-run: effects and services may have held state in memory, so resuming autonomously is not safe. The ERROR is visible to the user, on the object and in parent/child views, and the user can operate again from ERROR. The reason goes in the status message, never as a transition input.
 
 Transitions without an event are a design feature: they can be reached only via `handle`, for example `DELETING → DELETED`.
 
@@ -211,7 +239,9 @@ There is no `cascade` option: every delete, on every path (API, bulk, operations
 
 **No orphans and no invisible resources.** An object is removed only when nothing it owns is left. While children or owned content remain, the delete keeps going (`DELETING`, retried) or ends in ERROR, possibly by timeout; it never concludes `DELETED` and drops the object with children still there. Eventually ERROR by timeout is acceptable; leaving something behind without a visible owner is not. A project is never removed while any of its children exist.
 
-Runs are derived from an executable parent (a function, a workflow) but live by themselves once created: a run is a visible object of its project, owned by the project. Where a run starts other runs (the steps of a Hera or KFP pipeline), deleting it requests the deletion of those runs, which complete it on their own, with their own retries; a failure stays visible on them, and they are still removed with the project. Stopping or failing it stops the running ones and fails the ones not started yet. Nothing in the run lifecycle waits for them: the propagation is an effect of the workflow runs (`WorkflowStepRunsEffect`), not run lifecycle logic.
+Runs are derived from an executable parent (a function, a workflow) but live by themselves once created: a run is a visible object of its project, owned by the project. Runs started by another run (related by `STEP_OF`) live by themselves as well: they complete their own delete, with their own retries, a failure stays visible on them, and they are still removed with the project. Nothing in the run lifecycle waits for them: propagating delete, stop and error to them is an effect of the framework that starts them ([frameworks-design.md](frameworks-design.md)), never run lifecycle logic.
+
+`AbstractBaseRuntime.resume` throws `UnsupportedOperationException`: runtimes supporting resume override it. The RESUME states of the run FSM stay for every runtime, and frameworks keep their resume.
 
 `ERROR` is also a command for runs (`perform(ERROR)`, available to users through the API): a run can be failed explicitly. Every move of a run to `ERROR` outside `DELETING` cleans up its resources (`runtime.delete`, "not found" is done), whether observed, handled or commanded: nothing is left behind. `DELETING` is never interrupted: it is a critical path and detached, so from `DELETING` `ERROR` is reachable only via `handle` and the delete is not cleaned up again.
 
@@ -237,6 +267,8 @@ Entities that must wait for children conclude in their own lifecycle manager, wh
 
 Functions and workflows delete their tasks (no lifecycle, synchronous); tracking their runs is still to do.
 
+Triggers have no `DELETING` ([triggers-design.md](triggers-design.md)).
+
 ### Without a lifecycle
 
 The object is not fully managed. `BaseEntityFinalizer`, which every entity extends, runs the type's `onDeleting` effects first, outside the object's turn (they act on other objects), best effort: every effect runs and failures are logged. Then the object is removed. There is no state to move to ERROR. Extensions always finalize; tasks always delete their runs, then the task.
@@ -261,7 +293,13 @@ Each finalizer attempts every item and throws at the end when some failed; every
 
 ## Runs and runnables
 
-A run executes through a **runnable**, built by its runtime and executed by a framework (Kubernetes jobs, deployments, services, custom resources, Argo, Ray, Kaniko). Each run has at most one runnable, with the run id: it is the run's child, found across all runnable stores by run id.
+A run executes through a **runnable**, built by its runtime and executed by a framework. Core defines the contracts both implement, in `runtime-base`:
+
+- `Runtime<S, Z, R>`: builds the run spec (`S`) and the runnable of each command (`R`), and contributes status from callbacks (`Z`). `AbstractBaseRuntime` is the base class: its `resume` throws `UnsupportedOperationException`, runtimes supporting resume override it; the RESUME states of the run FSM stay for every runtime.
+- `RunLifecycleManager` with `RunFsmFactory(runtime)`: the run lifecycle, one manager per run kind (`@LifecycleManagerType`), routed by `KindAwareRunLifecycleManager`.
+- `RunnableStore`s (the runnables of each framework), `RunnableListener` (frameworks acting on commands), `RunnableOperationRegistry` (the command log).
+
+Each run has at most one runnable, with the run id: it is the run's child, found across all runnable stores by run id.
 
 The core and the frameworks talk through commands and observations, never through a shared state:
 
@@ -270,27 +308,15 @@ The core and the frameworks talk through commands and observations, never throug
 
 Both transports are kept by design: the message channel, partitioned by the envelope id, and the application event, which keeps the flow testable without Spring messaging.
 
-Listeners are **actors**. A command is recorded in a durable log (`RunnableOperationRegistry`, table `runnable_operations`), performed within the runnable's turn, and closed when its outcome is stored and published:
+**The command log** (`RunnableOperationRegistry`, JDBC in the application, table `runnable_operations`) records every command before it is performed: one entry per runnable, a newer command replaces the previous one, an entry is closed only if still the same command (not replaced meanwhile), once its outcome is stored and published. Open commands are performed again after a restart: they are self contained, unlike the detached operations of core whose in-memory state is lost. The log assumes a single instance, as the lock manager. Which command replaces which, and how commands are performed, belongs to the listeners ([frameworks-design.md](frameworks-design.md)).
 
-- `RUN` uses the transported definition; a live runnable already stored means the command was performed. `STOP`, `RESUME` and `DELETE` act on the stored runnable, with the transported one as fallback.
-- Nothing is written in flight: the runnable store only receives outcomes, after acting. An interrupted action leaves the store as it was, and the open command in the log is performed again.
-- One pending command per runnable: a newer one replaces it, since commands are whole intentions and the run FSM already orders them. `DELETE` is terminal: only another `DELETE` replaces it.
-- Failures are retried by HTTP status: server errors and throttling (5xx, 429) may succeed later and are retried with backoff until a timeout; any other failure gives the same answer again, so the command fails now and the runnable moves to ERROR. Exhausted retries publish an ERROR outcome: for a cleanup of a finished run the core ignores it today, leaving room for a future resolution. Making a repeated call a no-op (ex. `RUN` finding its resources) is the framework's job.
-- Commands left open by a restart are performed again: they are self contained, unlike the core's detached operations whose in-memory state is lost. The log assumes a single instance, as the lock manager.
-- A turn not available in time fails the command: actors wait or fail, never skip.
+Deleting a run, as seen by core:
 
-Deleting a run:
-
-1. `DELETE` moves the run to `DELETING`; the transition logic asks the runtime for the delete runnable, dispatched to the framework listener. Every retry pass asks again.
-2. The listener, holding the runnable's turn, asks the framework to delete it and stores the outcome, `DELETING`. "Not found" (404) means already deleted; server errors are retried, any other failure on the main resource fails the delete (the run moves to ERROR); secondary resources are only logged.
-3. The monitor re-reads each runnable within its turn; for a `DELETING` runnable it checks whether the main resources still exist, and only when they are gone (404) marks it `DELETED` and removes it from the store.
-4. Meanwhile the run's finalizers remove logs and user metrics, and the run lifecycle checks the store on every pass: runnable still there, delete again later; gone, `DELETED`.
-
-The listener and the monitors share the per-runnable turn (`EntityLockManager`, keyed by runnable type and id), so the monitor never overwrites what the listener is doing with a stale view.
+1. `DELETE` moves the run to `DELETING`; the transition logic asks the runtime for the delete runnable, dispatched to the framework. Every retry pass asks again.
+2. The framework deletes the runnable and confirms when its resources are gone ([frameworks-design.md](frameworks-design.md)).
+3. Meanwhile the run's finalizers remove logs and user metrics, and the run lifecycle checks the stores on every pass: runnable still there, delete again later; gone, `DELETED`.
 
 Runnable events are observations, handled without traversal. They never drive a run delete: `DELETING` and `DELETED` runnables only acknowledge a delete the core requested, either the run delete or the cleanup of completed or failed runs (both `COMPLETED` and `ERROR` have a direct `→ DELETING`, so one step alone is not enough), and are ignored. For a run being deleted only a runnable `ERROR` is handled, moving the run to ERROR.
-
-Monitors are observers: they never wait for the runnable turn (`tryAcquire`). A busy runnable is being acted upon, so the monitor skips it and the next pass checks again. The same holds for a runnable with a pending command, possibly waiting for a retry: a half done delete would otherwise look like missing resources, and the listener publishes the outcome anyway. A stored runnable that can not be read (ex. after an incompatible change) is an observation too: the monitor publishes it as ERROR and removes the row, so an active run moves to ERROR and its cleanup deletes the resources, instead of the row failing silently on every pass. Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried. Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
 
 ## Files and ownership
 
@@ -306,13 +332,13 @@ Under the base, managed entities have a fixed layout; anything else is raw proje
 
 Every entity type name is reserved as first level folder. The layout gives each version its own folder, so ownership is structural: deleting an entity removes its folder, with no guessing about who else uses the files.
 
-**The path is assigned when uploading.** `spec.path` is optional at create. On the transition to `UPLOADING` a processor of the entity type (in the application, which knows all types) sets an empty path to the own folder, or validates a given one: within the own type folder it must be a folder of the same name (any version, to reuse files of a previous version); within another type folder it is invalid; anything else (other stores, external URLs, raw files) is accepted but never owned. The step returns the actual path: SDK and CLI write there directly with their keys, the console asks for upload links. After that `spec.path` is the source of truth, never recomputed, and changes only if the client forces a spec update (a warning: it may break things, like changing the store of a project).
+**The path is assigned when uploading.** `spec.path` is optional at create. On the transition to `UPLOADING` a processor of the entity type (in the application, which knows all types, `BaseFilesPathProcessor`) sets an empty path to the own folder, or validates a given one: within the own type folder it must be a folder of the same name (any version, to reuse files of a previous version); within another type folder it is invalid; anything else (other stores, external URLs, raw files) is accepted but never owned. The step returns the actual path: SDK and CLI write there directly with their keys, the console asks for upload links. After that `spec.path` is the source of truth, never recomputed, and changes only if the client forces a spec update (a warning: it may break things, like changing the store of a project).
 
 **Uploading again.** Artifacts, data items and models move from `READY` back to `UPLOADING` to add or replace files. The step validates the path again (an invalid one fails the step: ERROR), upload links are issued again inside its folder, and the client concludes in `READY` with the updated files info (or `ERROR`). Content changes in place: `READY` never meant frozen, and readers of the object (runs) are not blocked meanwhile. Clients enter `UPLOADING` with the `upload` action (`POST /{id}/upload`, like the run and trigger actions) and upload when the answer is `UPLOADING`. `UPLOADING` is a state, not a lock: concurrent uploads are not prevented.
 
-**Upload links** are issued only for objects in `UPLOADING`, inside the folder of their path; for objects not created yet, in the pre-create folder of their type, name and id. Extensions upload in their folder with the parent in any state (a validation report on a `READY` dataset), also before the extension exists through the parent endpoints. Clients holding keys write directly: the backend controls where paths point, not who writes.
+**Upload links** (`BaseFilesService.uploadFolder`) are issued only for objects in `UPLOADING`, inside the folder of their path; for objects not created yet, in the pre-create folder of their type, name and id. Every requested path must stay inside the allowed folder (`PathUtils.isWithin`). Extensions upload in their folder with the parent in any state (a validation report on a `READY` dataset), also before the extension exists through the parent endpoints. Clients holding keys write directly: the backend controls where paths point, not who writes.
 
-**Deletes remove only owned folders.** A version owns `<base><type>/<name>/<id>/`; versions of the same name may share a folder (a new version reusing the code of the previous one), so the folder is removed only when no other version still in use references it: the last one removes it. Versions sharing a folder share its content, `READY` does not freeze it. An extension owns its folder. Files outside the layout, external or under an old base after a store change are never removed (they drifted, and that is fine). The project delete removes the whole base, raw files included, after its children and before its secrets, only when the base is well formed.
+**Deletes remove only owned folders.** A version owns `<base><type>/<name>/<id>/`; versions of the same name may share a folder (a new version reusing the code of the previous one), so the folder is removed only when no other version still in use references it: the last one removes it. Versions sharing a folder share its content, `READY` does not freeze it. An extension owns its folder (`ExtensionsFilesService.extensionFolder`). What a type owns is declared by its finalizer (`BaseFilesFinalizer.ownedFolder`, none by default). Files outside the layout, external or under an old base after a store change are never removed (they drifted, and that is fine). The project delete removes the whole base, raw files included, after its children and before its secrets, only when the base is well formed.
 
 Why a fixed layout instead of mirroring user organization in storage: moving files is expensive and not atomic on object stores, and every path is referenced by runs, lineage and workloads. Organization belongs to the (virtual) catalog, storage addresses stay stable. Content addressed storage was considered and set aside: workloads read real folders.
 
@@ -340,16 +366,16 @@ How a user authenticates TO core is kept apart from the identity core works with
 The three layers:
 
 1. **Authentication to core (the boundary)**: `UserAuthenticationManager` verifies the credential, then resolves the identity. A **login** is any authentication with a long-lived credential: OIDC login, token exchange of an upstream token, the `password` grant, the `refresh_token` grant, a personal access token or basic credentials on the API (on every request). At an OIDC (or upstream JWT) login, the upstream claims are copied as they are under the `oidc` namespace of the user attributes. A core access token is not a login: it only builds the identity.
-2. **Core identity**: `UserAuthentication`, never wrapping the upstream credential. One builder for every path (API, tokens, owner context for async work, client credentials) composes it from the user record:
+2. **Core identity**: `UserAuthentication`, never wrapping the upstream credential, and nothing past the boundary inspects token types. One builder for every path (API, tokens, owner context for async work, client credentials), `UserAuthenticationManager.login` / `build`, composes it from the user record; a `UserAuthentication` is never built by hand, nor a synthetic token from a user name:
    - roles: the roles assigned to the user plus the roles mapped from the upstream claims (`oidc` attributes, explicit mapping: `ROLE_ADMIN` and scoped roles as they are, anything else a project `USER` role);
    - authorities: `ROLE_USER`, the roles, project authorities always recomputed (ownership, shares, public shares);
    - attributes, nested by namespace;
    - credentials, from the providers' `process`.
-3. **Credentials gathering**: `CredentialsProvider` works only on the core identity, in two phases. `process` runs on every identity build: it derives credentials (claims of core tokens, inputs for `get`) from the attributes and may change the entries of the provider's own namespace; it must stay cheap and local. Attribute changes are stored only at login. `get` only reads the identity and gives credentials back: changes made there are not supported and never stored.
+3. **Credentials gathering**: `CredentialsProvider` works only on the core identity: `process` on every identity build, `get` read only ([providers.md](providers.md)).
 
 The user record is minimal: one `users` row per user (`UserRepository`), created at the first login, with
 
-- `roles`: a string array in the model, a comma separated string in the table (role names can not contain commas). Written only by admins or similar (the startup configuration assigns admin roles to the basic user and to the client); a login never writes it. There is no deny list: a role coming from the IdP is removed in the IdP.
+- `roles`: a string array in the model, a comma separated string in the table (role names can not contain commas; no database arrays, no JSON). Written only by admins or similar (the startup configuration assigns admin roles to the basic user and to the client); a login never writes it. There is no deny list: a role coming from the IdP is removed in the IdP.
 - `attributes`: one JSON map nested by namespace (`{"oidc": {...}, "<provider>": {...}}`), values as plain JSON types. An OIDC login replaces the `oidc` namespace; writes merge per namespace and key under a row lock, so concurrent writers never lose each other's keys. No secrets: credentials are produced by `get` when needed.
 
 Tokens issued by core carry only the user: personal access tokens and refresh tokens store user and scopes, and the identity is rebuilt from the user record when they are used. A user who never logged in has a base identity (`ROLE_USER` and project authorities): after an upgrade users log in once to restore their attributes. Deleting a user removes the record (`UserRecordFinalizer`, right before tokens).
@@ -358,7 +384,7 @@ Upstream tokens are never passed through to other services: a provider needing a
 
 ## Caching
 
-Repositories cache **detached entities**, and build a new DTO on every read. Callers can modify the DTOs they get without affecting anybody else, and a cache hit costs a conversion instead of a database round trip.
+Repositories cache **detached entities** programmatically (no `@Cacheable`), and build a new DTO on every read. Callers can modify the DTOs they get without affecting anybody else, and a cache hit costs a conversion instead of a database round trip.
 
 - Single object reads load through the cache atomically: a load runs once per key, concurrent readers wait for it.
 - After a write commits, still inside the turn, the saved entity is put into the cache. A write waits for an in-flight load of the same key and then overwrites it, so a slow reader can never put an old version back.
