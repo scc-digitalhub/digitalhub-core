@@ -8,8 +8,12 @@ package it.smartcommunitylabdhub.runtime.tvm;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.smartcommunitylabdhub.commons.accessors.fields.KeyAccessor;
 import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
+import it.smartcommunitylabdhub.commons.accessors.spec.TaskSpecAccessor;
+import it.smartcommunitylabdhub.commons.annotations.common.EffectType;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
+import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.infrastructure.Effect;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.commons.models.metadata.BaseMetadata;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
@@ -21,8 +25,10 @@ import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.RunManager;
 import it.smartcommunitylabdhub.runtime.tvm.config.TvmProperties;
 import it.smartcommunitylabdhub.runtime.tvm.runners.TvmRunnerHelper;
+import it.smartcommunitylabdhub.runtime.tvm.specs.compile.TvmCompileRunSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.compile.TvmTargetValidator;
 import it.smartcommunitylabdhub.runtime.tvm.specs.serve.TvmServeRunSpec;
+import jakarta.annotation.Nullable;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,8 +41,9 @@ import org.springframework.util.StringUtils;
 import org.springframework.validation.BindException;
 
 @Component
+@EffectType(stages = "onDeleting", type = Run.class, kinds = TvmCompileRunSpec.KIND)
 @RequiredArgsConstructor
-class TvmModelReferences {
+class TvmModelReferences implements Effect<Run> {
 
     private static final String COMPILED_MODELS = "compiled_models";
 
@@ -63,9 +70,35 @@ class TvmModelReferences {
             ? JacksonMapper.OBJECT_MAPPER.convertValue(TvmTargetValidator.parse(target), JacksonMapper.typeRef)
             : target);
         entry.put("requested_at", BaseMetadata.from(run.getMetadata()).getCreated().toInstant().toEpochMilli());
+        patchCompilation(function(run), run.getId(), entry);
+    }
+
+    @Override
+    public void process(String stage, Run run, @Nullable Serializable output) {
+        removeCompilation(run, null);
+    }
+
+    void removeCompilation(Run run, @Nullable String modelKey) {
+        Function function = findFunction(run);
+        if (function == null || !(function.getStatus().get(COMPILED_MODELS) instanceof Map<?, ?> entries)) return;
+        if (!entries.containsKey(run.getId())) return;
+        if (modelKey != null) {
+            if (!(entries.get(run.getId()) instanceof Map<?, ?> entry)) return;
+            if (!modelKey.equals(entry.get("compiled_so"))) return;
+        }
+
+        try {
+            patchCompilation(function, run.getId(), null);
+        } catch (NoSuchEntityException ignored) {
+            // Project deletion can remove the Function between lookup and update.
+        }
+    }
+
+    private void patchCompilation(Function function, String runId, @Nullable Serializable entry) {
+        // JSON Merge Patch removes only this Run's key when the entry is null.
         var byRun = new HashMap<String, Serializable>();
-        byRun.put(run.getId(), entry);
-        patch(function(run), null, Map.of(COMPILED_MODELS, byRun));
+        byRun.put(runId, entry);
+        patch(function, null, Map.of(COMPILED_MODELS, byRun));
     }
 
     private static Serializable inputIr(Run run) {
@@ -88,20 +121,29 @@ class TvmModelReferences {
     }
 
     private Function function(Run run) {
-        var ref = RunSpecAccessor.with(run.getSpec());
-        if (!StringUtils.hasText(ref.getFunctionId())) {
-            throw new CoreRuntimeException("TVM Run " + run.getId() + " requires a versioned Function");
+        Function function = findFunction(run);
+        if (function == null) {
+            throw new CoreRuntimeException("TVM Run " + run.getId() + " requires a matching versioned Function");
         }
+        return function;
+    }
+
+    @Nullable
+    private Function findFunction(Run run) {
+        var ref = RunSpecAccessor.with(run.getSpec());
+        if (!StringUtils.hasText(ref.getFunctionId())) return null;
         try {
-            Function function = functions.get(ref.getFunctionId());
-            if (!TvmRuntime.RUNTIME.equals(function.getKind()) || !run.getProject().equals(function.getProject())
-                    || !Objects.equals(ref.getFunction(), function.getName())) {
-                throw new CoreRuntimeException("Function does not match TVM Run " + run.getId());
-            }
-            return function;
+            Function function = functions.find(ref.getFunctionId());
+            return function != null && matchesFunction(function, run) ? function : null;
         } catch (StoreException e) {
             throw new CoreRuntimeException("Could not read Function " + ref.getFunctionId(), e);
         }
+    }
+
+    private static boolean matchesFunction(Function function, Run run) {
+        if (!TvmRuntime.RUNTIME.equals(function.getKind()) || !function.getProject().equals(run.getProject())) return false;
+        String key = TaskSpecAccessor.build(function.getKind(), function.getProject(), function.getName(), function.getId());
+        return key.equals(run.getSpec().get("function"));
     }
 
     private void patch(Function function, Map<String, Serializable> spec, Map<String, Serializable> status) {
@@ -161,17 +203,26 @@ class TvmModelReferences {
             + "; run tvm+compile for that target or set so_model_path");
     }
 
-    private boolean available(Function function, String runId, String key, JsonNode target) {
+    @Nullable
+    Run findProducer(String project, String runId, String modelKey) {
         try {
-            Run producer = runs.getObject().find(runId);
-            if (producer == null || !function.getProject().equals(producer.getProject())
-                    || !function.getId().equals(RunSpecAccessor.with(producer.getSpec()).getFunctionId())
-                    || !Objects.equals(function.getSpec().get("ir_model"), inputIr(producer))
-                    || !"COMPLETED".equals(producer.getStatus().get("state"))
-                    || !(producer.getStatus().get("outputs") instanceof Map<?, ?> outputs)
-                    || !key.equals(outputs.get("compiled_so"))) {
-                return false;
-            }
+            Run run = runs.getObject().find(runId);
+            if (run == null || !TvmCompileRunSpec.KIND.equals(run.getKind()) || !project.equals(run.getProject())) return null;
+            if (!(run.getStatus().get("outputs") instanceof Map<?, ?> outputs)) return null;
+            return modelKey.equals(outputs.get("compiled_so")) ? run : null;
+        } catch (StoreException e) {
+            throw new CoreRuntimeException("Could not read Compile Run " + runId, e);
+        }
+    }
+
+    private boolean available(Function function, String runId, String key, JsonNode target) {
+        Run producer = findProducer(function.getProject(), runId, key);
+        if (producer == null || !"COMPLETED".equals(producer.getStatus().get("state"))
+                || !matchesFunction(function, producer)
+                || !Objects.equals(function.getSpec().get("ir_model"), inputIr(producer))) {
+            return false;
+        }
+        try {
             Model model = models.find(KeyAccessor.with(key).getId());
             return model != null && key.equals(model.getKey()) && "READY".equals(model.getStatus().get("state"))
                 && matchesTarget(target, TvmRunnerHelper.modelTarget(model));
