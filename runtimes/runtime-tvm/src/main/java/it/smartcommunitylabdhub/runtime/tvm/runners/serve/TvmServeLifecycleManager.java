@@ -6,15 +6,18 @@
 
 package it.smartcommunitylabdhub.runtime.tvm.runners.serve;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.tvm.TvmRuntime;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmRunSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.serve.TvmServeRunSpec;
 import it.smartcommunitylabdhub.runtime.tvm.status.TvmRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = TvmServeRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = TvmServeRunSpec.KIND)
 public class TvmServeLifecycleManager extends RunLifecycleManager<TvmRunSpec, TvmRunStatus, K8sRunnable> {
 
     TvmServeLifecycleManager(TvmRuntime runtime) {

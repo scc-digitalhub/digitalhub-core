@@ -26,12 +26,15 @@ package it.smartcommunitylabdhub.runtime.sglang.specs;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.modelserve.models.LoRAAdapter;
 import it.smartcommunitylabdhub.runtime.sglang.SGLangServeRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.List;
@@ -43,12 +46,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(
-    runtime = SGLangServeRuntime.RUNTIME,
-    kind = SGLangServeRunSpec.KIND,
-    entity = Run.class,
-    uiSchema = "runtime-sglang/uiSchema.json"
-)
+@SpecType(kind = SGLangServeRunSpec.KIND, entity = Run.class, uiSchema = "runtime-sglang/uiSchema.json")
+@SpecOf(entity = Task.class, kind = SGLangServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = SGLangServeRuntime.RUNTIME)
 public class SGLangServeRunSpec extends RunBaseSpec {
 
     public static final String KIND = SGLangServeTaskSpec.KIND + ":run";

@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.python;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.build.PythonBuildRunSpec;
 import it.smartcommunitylabdhub.runtime.python.specs.PythonRunSpec;
 import it.smartcommunitylabdhub.runtime.python.specs.PythonRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = PythonBuildRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = PythonBuildRunSpec.KIND)
 public class PythonBuildLifecycleManager extends RunLifecycleManager<PythonRunSpec, PythonRunStatus, K8sRunnable> {
 
     PythonBuildLifecycleManager(PythonRuntime runtime) {

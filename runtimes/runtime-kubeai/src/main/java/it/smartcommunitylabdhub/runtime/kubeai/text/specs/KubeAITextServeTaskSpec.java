@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.kubeai.text.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.kubeai.base.KubeAIServeTaskSpec;
 import it.smartcommunitylabdhub.runtime.kubeai.text.KubeAITextRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = KubeAITextRuntime.RUNTIME, kind = KubeAITextServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = KubeAITextServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = KubeAITextRuntime.RUNTIME)
 public class KubeAITextServeTaskSpec extends KubeAIServeTaskSpec {
 
     public static final String KIND = KubeAITextRuntime.RUNTIME + "+serve";

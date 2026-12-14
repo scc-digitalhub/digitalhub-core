@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.sklearn.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.modelserve.specs.ModelServeServeTaskSpec;
 import it.smartcommunitylabdhub.runtime.sklearn.SklearnServeRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = SklearnServeRuntime.RUNTIME, kind = SklearnServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = SklearnServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = SklearnServeRuntime.RUNTIME)
 public class SklearnServeTaskSpec extends ModelServeServeTaskSpec {
 
     public static final String KIND = SklearnServeRuntime.RUNTIME + "+serve";

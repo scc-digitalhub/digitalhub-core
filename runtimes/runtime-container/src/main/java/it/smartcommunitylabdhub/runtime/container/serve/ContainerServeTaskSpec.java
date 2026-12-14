@@ -25,9 +25,11 @@ package it.smartcommunitylabdhub.runtime.container.serve;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.objects.CorePort;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreServiceType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.container.ContainerRuntime;
 import it.smartcommunitylabdhub.runtime.container.deploy.ContainerDeployTaskSpec;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -42,7 +44,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = ContainerRuntime.RUNTIME, kind = ContainerServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = ContainerServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = ContainerRuntime.RUNTIME)
 public class ContainerServeTaskSpec extends ContainerDeployTaskSpec {
 
     public static final String KIND = "container+serve";

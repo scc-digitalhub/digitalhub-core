@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.core.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.schemas.Schema;
 import it.smartcommunitylabdhub.commons.services.SchemaService;
@@ -55,11 +56,13 @@ public abstract class BaseSchemaAwareEntityController<D extends BaseDTO> {
     )
     @GetMapping(path = "/schemas")
     public ResponseEntity<Page<Schema>> listSchemas(
-        @RequestParam(required = false) Optional<String> runtime,
+        @Parameter(
+            description = "Only kinds declaring this parent, as <entity>:<kind> (ex. FUNCTION:python)"
+        ) @RequestParam(required = false) Optional<String> of,
         Pageable pageable
     ) {
-        Collection<Schema> schemas = runtime.isPresent()
-            ? schemaService.listSchemas(runtime.get())
+        Collection<Schema> schemas = of.isPresent()
+            ? schemaService.listSchemas(Schema.Of.parse(of.get()))
             : schemaService.listSchemas();
         PageImpl<Schema> page = new PageImpl<>(new ArrayList<>(schemas), pageable, schemas.size());
 

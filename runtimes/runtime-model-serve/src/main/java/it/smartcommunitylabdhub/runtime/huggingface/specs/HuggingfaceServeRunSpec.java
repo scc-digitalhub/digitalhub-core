@@ -27,11 +27,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
 import it.smartcommunitylabdhub.commons.Keys;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.huggingface.HuggingfaceServeRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.List;
@@ -43,7 +46,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = HuggingfaceServeRuntime.RUNTIME, kind = HuggingfaceServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = HuggingfaceServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = HuggingfaceServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = HuggingfaceServeRuntime.RUNTIME)
 public class HuggingfaceServeRunSpec extends RunBaseSpec {
 
     public static final String KIND = HuggingfaceServeTaskSpec.KIND + ":run";

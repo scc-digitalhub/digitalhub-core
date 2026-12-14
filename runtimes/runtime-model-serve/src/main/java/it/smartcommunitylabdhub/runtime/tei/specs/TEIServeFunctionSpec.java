@@ -42,12 +42,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(
-    runtime = TEIServeRuntime.RUNTIME,
-    kind = TEIServeRuntime.RUNTIME,
-    entity = Function.class,
-    uiSchema = "runtime-tei/uiSchema.json"
-)
+@SpecType(kind = TEIServeRuntime.RUNTIME, entity = Function.class, uiSchema = "runtime-tei/uiSchema.json")
 public class TEIServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("image")

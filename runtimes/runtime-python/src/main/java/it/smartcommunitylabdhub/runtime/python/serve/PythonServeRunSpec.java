@@ -24,12 +24,15 @@
 package it.smartcommunitylabdhub.runtime.python.serve;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.PythonRuntime;
 import it.smartcommunitylabdhub.runtime.python.specs.PythonFunctionSpec;
 import it.smartcommunitylabdhub.runtime.python.specs.PythonRunSpec;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -39,7 +42,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = PythonRuntime.RUNTIME, kind = PythonServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = PythonServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = PythonServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = PythonRuntime.RUNTIME)
 public final class PythonServeRunSpec extends PythonRunSpec {
 
     public static final String KIND = PythonServeTaskSpec.KIND + ":run";

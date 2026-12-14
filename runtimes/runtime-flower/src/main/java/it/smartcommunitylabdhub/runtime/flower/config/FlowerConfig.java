@@ -23,7 +23,14 @@
 
 package it.smartcommunitylabdhub.runtime.flower.config;
 
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.config.YamlPropertySourceFactory;
+import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runtime.flower.app.FlowerAppRuntime;
+import it.smartcommunitylabdhub.runtime.flower.app.specs.FlowerAppRunSpec;
+import it.smartcommunitylabdhub.runtime.flower.specs.FlowerRunStatus;
+import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -39,5 +46,11 @@ public class FlowerConfig {
     @ConfigurationProperties(prefix = "runtime.flower.images")
     public Map<String, String> pythonImages() {
         return new HashMap<>();
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = FlowerAppRunSpec.KIND)
+    RunLifecycleManager<FlowerAppRunSpec, FlowerRunStatus, K8sRunnable> flowerAppRunLifecycleManager(FlowerAppRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
     }
 }

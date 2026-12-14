@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.vllm.speech.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeTaskSpec;
 import it.smartcommunitylabdhub.runtime.vllm.speech.VLLMServeSpeechRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = VLLMServeSpeechRuntime.RUNTIME, kind = VLLMServeSpeechServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = VLLMServeSpeechServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = VLLMServeSpeechRuntime.RUNTIME)
 public class VLLMServeSpeechServeTaskSpec extends VLLMServeTaskSpec {
 
     public static final String KIND = VLLMServeSpeechRuntime.RUNTIME + "+serve";

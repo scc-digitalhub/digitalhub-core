@@ -26,11 +26,14 @@ package it.smartcommunitylabdhub.runtime.ollama.specs;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.ollama.OllamaServeRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.Map;
@@ -41,7 +44,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = OllamaServeRuntime.RUNTIME, kind = OllamaServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = OllamaServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = OllamaServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = OllamaServeRuntime.RUNTIME)
 public class OllamaServeRunSpec extends RunBaseSpec {
 
     public static final String KIND = OllamaServeTaskSpec.KIND + ":run";

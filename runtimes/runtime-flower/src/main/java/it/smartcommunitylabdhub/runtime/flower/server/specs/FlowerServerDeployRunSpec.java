@@ -24,10 +24,13 @@
 package it.smartcommunitylabdhub.runtime.flower.server.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.flower.server.FlowerServerRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = FlowerServerRuntime.RUNTIME, kind = FlowerServerDeployRunSpec.KIND, entity = Run.class)
+@SpecType(kind = FlowerServerDeployRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = FlowerServerDeployTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = FlowerServerRuntime.RUNTIME)
 public class FlowerServerDeployRunSpec extends FlowerServerRunSpec {
 
     public static final String KIND = FlowerServerDeployTaskSpec.KIND + ":run";

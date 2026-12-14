@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.vllm.pooling.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeTaskSpec;
 import it.smartcommunitylabdhub.runtime.vllm.pooling.VLLMServePoolingRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = VLLMServePoolingRuntime.RUNTIME, kind = VLLMServePoolingServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = VLLMServePoolingServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = VLLMServePoolingRuntime.RUNTIME)
 public class VLLMServePoolingServeTaskSpec extends VLLMServeTaskSpec {
 
     public static final String KIND = VLLMServePoolingRuntime.RUNTIME + "+serve";

@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.core.controllers.v1.context;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.schemas.Schema;
@@ -87,7 +88,9 @@ public class SchemaContextController {
     public ResponseEntity<Page<Schema>> listProjectSchemas(
         @PathVariable @Valid @NotNull String project,
         @PathVariable @Valid @NotNull String entity,
-        @RequestParam(required = false) Optional<String> runtime,
+        @Parameter(description = "Only kinds declaring this parent, as <entity>:<kind> (ex. FUNCTION:python)") @RequestParam(
+            required = false
+        ) Optional<String> of,
         Pageable pageable
     ) {
         SchemaService<?> service = services.get(entity);
@@ -95,8 +98,8 @@ public class SchemaContextController {
             return ResponseEntity.notFound().build();
         }
         Collection<Schema> schemas;
-        if (runtime.isPresent()) {
-            schemas = service.listSchemas(runtime.get());
+        if (of.isPresent()) {
+            schemas = service.listSchemas(Schema.Of.parse(of.get()));
         } else {
             schemas = service.listSchemas();
         }

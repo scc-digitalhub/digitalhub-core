@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.python.guardrail;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.guardrail.specs.GuardrailRunSpec;
 import it.smartcommunitylabdhub.runtime.python.guardrail.specs.GuardrailRunStatus;
 import it.smartcommunitylabdhub.runtime.python.guardrail.specs.GuardrailServeRunSpec;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = GuardrailServeRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = GuardrailServeRunSpec.KIND)
 public class GuardrailServeLifecycleManager
     extends RunLifecycleManager<GuardrailRunSpec, GuardrailRunStatus, K8sRunnable>
 {

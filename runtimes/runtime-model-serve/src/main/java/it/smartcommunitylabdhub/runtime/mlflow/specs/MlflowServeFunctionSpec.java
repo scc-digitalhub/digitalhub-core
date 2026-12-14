@@ -43,7 +43,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = MlflowServeRuntime.RUNTIME, kind = MlflowServeRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = MlflowServeRuntime.RUNTIME, entity = Function.class)
 public class MlflowServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("model_name")

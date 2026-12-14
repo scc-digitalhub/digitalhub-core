@@ -16,10 +16,25 @@
 
 package it.smartcommunitylabdhub.runtime.dbt.config;
 
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.config.YamlPropertySourceFactory;
+import it.smartcommunitylabdhub.framework.k8s.runnables.K8sJobRunnable;
+import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runtime.dbt.DbtRuntime;
+import it.smartcommunitylabdhub.runtime.dbt.specs.DbtRunSpec;
+import it.smartcommunitylabdhub.runtime.dbt.specs.DbtRunStatus;
+import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
 
 @Configuration
 @PropertySource(value = "classpath:/runtime-dbt.yml", factory = YamlPropertySourceFactory.class)
-public class DbtConfig {}
+public class DbtConfig {
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = DbtRunSpec.KIND)
+    RunLifecycleManager<DbtRunSpec, DbtRunStatus, K8sJobRunnable> dbtRunLifecycleManager(DbtRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+}

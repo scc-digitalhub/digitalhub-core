@@ -44,12 +44,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(
-    runtime = SGLangServeRuntime.RUNTIME,
-    kind = SGLangServeRuntime.RUNTIME,
-    entity = Function.class,
-    uiSchema = "runtime-sglang/uiSchema.json"
-)
+@SpecType(kind = SGLangServeRuntime.RUNTIME, entity = Function.class, uiSchema = "runtime-sglang/uiSchema.json")
 public class SGLangServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("image")

@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.hera;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.hera.specs.HeraPipelineRunSpec;
 import it.smartcommunitylabdhub.runtime.hera.specs.HeraRunSpec;
 import it.smartcommunitylabdhub.runtime.hera.specs.HeraRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = HeraPipelineRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = HeraPipelineRunSpec.KIND)
 public class HeraPipelineLifecycleManager extends RunLifecycleManager<HeraRunSpec, HeraRunStatus, K8sRunnable> {
 
     HeraPipelineLifecycleManager(HeraRuntime runtime) {

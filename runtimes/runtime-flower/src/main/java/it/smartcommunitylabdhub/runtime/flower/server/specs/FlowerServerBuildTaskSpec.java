@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.runtime.flower.server.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.flower.server.FlowerServerRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 
@@ -38,7 +40,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = FlowerServerRuntime.RUNTIME, kind = FlowerServerBuildTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = FlowerServerBuildTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = FlowerServerRuntime.RUNTIME)
 public class FlowerServerBuildTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "flower-server+build";

@@ -38,11 +38,7 @@ import lombok.Setter;
 @Setter
 @Builder
 @NoArgsConstructor
-@SpecType(
-    runtime = KubeAISpeechToTextRuntime.RUNTIME,
-    kind = KubeAISpeechToTextRuntime.RUNTIME,
-    entity = Function.class
-)
+@SpecType(kind = KubeAISpeechToTextRuntime.RUNTIME, entity = Function.class)
 public class KubeAISpeechToTextFunctionSpec extends KubeAIServeFunctionSpec {
 
     @Override

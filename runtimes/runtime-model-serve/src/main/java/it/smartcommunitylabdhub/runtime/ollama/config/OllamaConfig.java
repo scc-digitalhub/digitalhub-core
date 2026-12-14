@@ -16,12 +16,27 @@
 
 package it.smartcommunitylabdhub.runtime.ollama.config;
 
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.config.YamlPropertySourceFactory;
+import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runtime.modelserve.specs.ModelServeRunStatus;
+import it.smartcommunitylabdhub.runtime.ollama.OllamaServeRuntime;
+import it.smartcommunitylabdhub.runtime.ollama.specs.OllamaServeRunSpec;
+import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
 
 @Configuration
 @PropertySource(value = "classpath:/provider-ollama.yml", factory = YamlPropertySourceFactory.class)
 @EnableConfigurationProperties({ OllamaProviderProperties.class })
-public class OllamaConfig {}
+public class OllamaConfig {
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = OllamaServeRunSpec.KIND)
+    RunLifecycleManager<OllamaServeRunSpec, ModelServeRunStatus, K8sRunnable> ollamaServeRunLifecycleManager(OllamaServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+}

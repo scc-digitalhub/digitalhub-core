@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.python.openinference.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.python.build.PythonBuildTaskSpec;
 import it.smartcommunitylabdhub.runtime.python.openinference.OpeninferenceRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = OpeninferenceRuntime.RUNTIME, kind = OpeninferenceBuildTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = OpeninferenceBuildTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = OpeninferenceRuntime.RUNTIME)
 public class OpeninferenceBuildTaskSpec extends PythonBuildTaskSpec {
 
     public static final String KIND = OpeninferenceRuntime.RUNTIME + "+build";

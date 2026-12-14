@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.flower.client;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.flower.client.specs.FlowerClientBuildRunSpec;
 import it.smartcommunitylabdhub.runtime.flower.client.specs.FlowerClientRunSpec;
 import it.smartcommunitylabdhub.runtime.flower.specs.FlowerRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = FlowerClientBuildRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = FlowerClientBuildRunSpec.KIND)
 public class FlowerClientBuildLifecycleManager
     extends RunLifecycleManager<FlowerClientRunSpec, FlowerRunStatus, K8sRunnable>
 {

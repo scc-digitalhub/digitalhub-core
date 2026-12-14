@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.python.hydra.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.python.hydra.HydraRuntime;
 import it.smartcommunitylabdhub.runtime.python.job.PythonJobTaskSpec;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = HydraRuntime.RUNTIME, kind = HydraJobTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = HydraJobTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = HydraRuntime.RUNTIME)
 public class HydraJobTaskSpec extends PythonJobTaskSpec {
 
     public static final String KIND = HydraRuntime.RUNTIME + "+job";

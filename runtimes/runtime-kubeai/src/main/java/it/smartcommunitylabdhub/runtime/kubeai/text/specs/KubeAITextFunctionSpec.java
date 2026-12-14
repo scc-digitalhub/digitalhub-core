@@ -45,7 +45,7 @@ import lombok.Setter;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = KubeAITextRuntime.RUNTIME, kind = KubeAITextRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = KubeAITextRuntime.RUNTIME, entity = Function.class)
 public class KubeAITextFunctionSpec extends KubeAIServeFunctionSpec {
 
     @JsonProperty("features")

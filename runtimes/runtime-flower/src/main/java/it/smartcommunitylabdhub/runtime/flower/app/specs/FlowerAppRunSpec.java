@@ -26,11 +26,14 @@ package it.smartcommunitylabdhub.runtime.flower.app.specs;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.flower.app.FlowerAppRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.HashMap;
@@ -42,7 +45,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = FlowerAppRuntime.RUNTIME, kind = FlowerAppRunSpec.KIND, entity = Run.class)
+@SpecType(kind = FlowerAppRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = FlowerAppTrainTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = FlowerAppRuntime.RUNTIME)
 public class FlowerAppRunSpec extends RunBaseSpec {
 
     public static final String KIND = FlowerAppTrainTaskSpec.KIND + ":run";

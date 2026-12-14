@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.python.openinference;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.openinference.specs.OpeninferenceRunSpec;
 import it.smartcommunitylabdhub.runtime.python.openinference.specs.OpeninferenceRunStatus;
 import it.smartcommunitylabdhub.runtime.python.openinference.specs.OpeninferenceServeRunSpec;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = OpeninferenceServeRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = OpeninferenceServeRunSpec.KIND)
 public class OpeninferenceServeLifecycleManager
     extends RunLifecycleManager<OpeninferenceRunSpec, OpeninferenceRunStatus, K8sRunnable>
 {

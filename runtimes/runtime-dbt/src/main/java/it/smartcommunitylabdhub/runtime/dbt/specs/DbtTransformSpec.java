@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.runtime.dbt.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.dbt.DbtRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = DbtRuntime.RUNTIME, kind = DbtTransformSpec.KIND, entity = Task.class)
+@SpecType(kind = DbtTransformSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = DbtRuntime.RUNTIME)
 public class DbtTransformSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "dbt+transform";

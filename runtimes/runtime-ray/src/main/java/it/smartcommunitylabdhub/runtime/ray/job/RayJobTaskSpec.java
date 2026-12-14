@@ -7,8 +7,10 @@
 package it.smartcommunitylabdhub.runtime.ray.job;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.ray.RayRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 
@@ -34,7 +36,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = RayRuntime.RUNTIME, kind = RayJobTaskSpec.KIND, entity = Task.class, uiSchema = "runtime-ray/taskUiSchema.json")
+@SpecType(kind = RayJobTaskSpec.KIND, entity = Task.class, uiSchema = "runtime-ray/taskUiSchema.json")
+@SpecOf(entity = Function.class, kind = RayRuntime.RUNTIME)
 public class RayJobTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "ray+job";

@@ -331,6 +331,7 @@ public class ExtensionSchemaService extends SpecRegistryImpl<Extension> {
         SchemaImpl.SchemaImplBuilder schema = SchemaImpl.builder()
             .entity(registration.schema().entity())
             .kind(registration.schema().kind())
+            .of(registration.schema().of())
             .schema(registration.schema().schema())
             .uiSchema(registration.schema().uiSchema());
 
@@ -359,7 +360,6 @@ public class ExtensionSchemaService extends SpecRegistryImpl<Extension> {
             type.kind(),
             new SpecRegistration(
                 registration.kind(),
-                registration.runtime(),
                 registration.spec(),
                 registration.factory(),
                 schema.build()

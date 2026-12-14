@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.kfp;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.kfp.specs.KFPPipelineRunSpec;
 import it.smartcommunitylabdhub.runtime.kfp.specs.KFPRunSpec;
 import it.smartcommunitylabdhub.runtime.kfp.specs.KFPRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = KFPPipelineRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = KFPPipelineRunSpec.KIND)
 public class KFPPipelineLifecycleManager extends RunLifecycleManager<KFPRunSpec, KFPRunStatus, K8sRunnable> {
 
     KFPPipelineLifecycleManager(KFPRuntime runtime) {

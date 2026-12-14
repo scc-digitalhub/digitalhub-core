@@ -23,7 +23,9 @@
 
 package it.smartcommunitylabdhub.runtime.python.guardrail.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.python.guardrail.GuardrailRuntime;
 import it.smartcommunitylabdhub.runtime.python.serve.PythonServeTaskSpec;
 import it.smartcommunitylabdhub.tasks.Task;
@@ -37,7 +39,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = GuardrailRuntime.RUNTIME, kind = GuardrailServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = GuardrailServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = GuardrailRuntime.RUNTIME)
 public class GuardrailServeTaskSpec extends PythonServeTaskSpec {
 
     public static final String KIND = GuardrailRuntime.RUNTIME + "+serve";

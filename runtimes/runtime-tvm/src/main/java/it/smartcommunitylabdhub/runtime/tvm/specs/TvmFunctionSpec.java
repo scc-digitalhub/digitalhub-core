@@ -23,12 +23,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(
-    runtime = TvmRuntime.RUNTIME,
-    kind = TvmRuntime.RUNTIME,
-    entity = Function.class,
-    uiSchema = "runtime-tvm/tvm/uiSchema.json"
-)
+@SpecType(kind = TvmRuntime.RUNTIME, entity = Function.class, uiSchema = "runtime-tvm/tvm/uiSchema.json")
 public class TvmFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("model")

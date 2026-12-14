@@ -25,10 +25,12 @@ package it.smartcommunitylabdhub.runtime.servicegraph.specs;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
 import it.smartcommunitylabdhub.framework.k8s.objects.CorePort;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreServiceType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.servicegraph.ServicegraphRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Min;
@@ -42,7 +44,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = ServicegraphRuntime.RUNTIME, kind = ServicegraphServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = ServicegraphServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = ServicegraphRuntime.RUNTIME)
 public class ServicegraphServeTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = ServicegraphRuntime.RUNTIME + "+serve";

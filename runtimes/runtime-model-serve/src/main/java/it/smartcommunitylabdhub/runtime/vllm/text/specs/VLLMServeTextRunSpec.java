@@ -24,11 +24,14 @@
 package it.smartcommunitylabdhub.runtime.vllm.text.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeRunSpec;
 import it.smartcommunitylabdhub.runtime.vllm.text.VLLMServeTextRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -38,7 +41,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = VLLMServeTextRuntime.RUNTIME, kind = VLLMServeTextRunSpec.KIND, entity = Run.class)
+@SpecType(kind = VLLMServeTextRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = VLLMServeTextServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = VLLMServeTextRuntime.RUNTIME)
 public class VLLMServeTextRunSpec extends VLLMServeRunSpec {
 
     public static final String KIND = VLLMServeTextServeTaskSpec.KIND + ":run";

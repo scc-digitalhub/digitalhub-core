@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.runtime.python.build;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.python.PythonRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 
@@ -38,7 +40,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = PythonRuntime.RUNTIME, kind = PythonBuildTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = PythonBuildTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = PythonRuntime.RUNTIME)
 public class PythonBuildTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "python+build";

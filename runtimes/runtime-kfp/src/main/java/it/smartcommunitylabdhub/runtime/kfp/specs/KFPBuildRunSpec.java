@@ -24,10 +24,13 @@
 package it.smartcommunitylabdhub.runtime.kfp.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.kfp.KFPRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
+import it.smartcommunitylabdhub.workflows.Workflow;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = KFPRuntime.RUNTIME, kind = KFPBuildRunSpec.KIND, entity = Run.class)
+@SpecType(kind = KFPBuildRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = KFPBuildTaskSpec.KIND)
+@SpecOf(entity = Workflow.class, kind = KFPRuntime.RUNTIME)
 public class KFPBuildRunSpec extends KFPRunSpec {
 
     public static final String KIND = KFPBuildTaskSpec.KIND + ":run";

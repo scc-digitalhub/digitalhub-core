@@ -24,11 +24,14 @@
 package it.smartcommunitylabdhub.runtime.dbt.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.dbt.DbtRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
@@ -39,7 +42,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = DbtRuntime.RUNTIME, kind = DbtRunSpec.KIND, entity = Run.class)
+@SpecType(kind = DbtRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = DbtTransformSpec.KIND)
+@SpecOf(entity = Function.class, kind = DbtRuntime.RUNTIME)
 public class DbtRunSpec extends RunBaseSpec {
 
     public static final String KIND = DbtTransformSpec.KIND + ":run";

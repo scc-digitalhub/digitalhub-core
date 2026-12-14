@@ -33,5 +33,9 @@ public interface SchemaService<D> extends EntityAwareService<D> {
 
     Schema getSchema(@NotNull String kind);
     Collection<Schema> listSchemas() throws NoSuchEntityException;
-    Collection<Schema> listSchemas(@NotNull String runtime) throws NoSuchEntityException;
+
+    /**
+     * List the schemas of the kinds declaring the given parent (see {@code @SpecOf})
+     */
+    Collection<Schema> listSchemas(@NotNull Schema.Of of) throws NoSuchEntityException;
 }

@@ -26,10 +26,13 @@ package it.smartcommunitylabdhub.runtime.python.hydra.specs;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.hydra.HydraRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
@@ -40,7 +43,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = HydraRuntime.RUNTIME, kind = HydraJobRunSpec.KIND, entity = Run.class)
+@SpecType(kind = HydraJobRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = HydraJobTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = HydraRuntime.RUNTIME)
 public final class HydraJobRunSpec extends HydraRunSpec {
 
     public static final String KIND = HydraJobTaskSpec.KIND + ":run";

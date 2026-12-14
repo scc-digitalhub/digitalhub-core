@@ -42,7 +42,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = OllamaServeRuntime.RUNTIME, kind = OllamaServeRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = OllamaServeRuntime.RUNTIME, entity = Function.class)
 public class OllamaServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("image")

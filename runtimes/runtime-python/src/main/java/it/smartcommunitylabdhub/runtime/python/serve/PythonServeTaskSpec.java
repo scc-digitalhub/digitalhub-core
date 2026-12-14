@@ -25,9 +25,11 @@ package it.smartcommunitylabdhub.runtime.python.serve;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreServiceType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.python.PythonRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Min;
@@ -42,7 +44,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = PythonRuntime.RUNTIME, kind = PythonServeTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = PythonServeTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = PythonRuntime.RUNTIME)
 public class PythonServeTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "python+serve";

@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.servicegraph;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.servicegraph.specs.ServicegraphRunSpec;
 import it.smartcommunitylabdhub.runtime.servicegraph.specs.ServicegraphRunStatus;
 import it.smartcommunitylabdhub.runtime.servicegraph.specs.ServicegraphServeRunSpec;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = ServicegraphServeRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = ServicegraphServeRunSpec.KIND)
 public class ServicegraphServeLifecycleManager
     extends RunLifecycleManager<ServicegraphRunSpec, ServicegraphRunStatus, K8sRunnable>
 {

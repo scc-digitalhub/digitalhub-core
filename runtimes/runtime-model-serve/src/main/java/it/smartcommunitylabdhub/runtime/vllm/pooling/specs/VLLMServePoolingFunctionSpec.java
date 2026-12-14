@@ -36,7 +36,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = VLLMServePoolingRuntime.RUNTIME, kind = VLLMServePoolingRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = VLLMServePoolingRuntime.RUNTIME, entity = Function.class)
 public class VLLMServePoolingFunctionSpec extends VLLMServeFunctionSpec {
 
     public static VLLMServePoolingFunctionSpec with(Map<String, Serializable> data) {

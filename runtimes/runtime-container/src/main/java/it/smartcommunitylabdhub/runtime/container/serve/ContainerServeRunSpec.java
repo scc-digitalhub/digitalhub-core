@@ -24,12 +24,15 @@
 package it.smartcommunitylabdhub.runtime.container.serve;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.container.ContainerRuntime;
 import it.smartcommunitylabdhub.runtime.container.specs.ContainerFunctionSpec;
 import it.smartcommunitylabdhub.runtime.container.specs.ContainerRunSpec;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @NoArgsConstructor
-@SpecType(runtime = ContainerRuntime.RUNTIME, kind = ContainerServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = ContainerServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = ContainerServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = ContainerRuntime.RUNTIME)
 public class ContainerServeRunSpec extends ContainerRunSpec {
 
     public static final String KIND = ContainerServeTaskSpec.KIND + ":run";

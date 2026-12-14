@@ -24,8 +24,10 @@
 package it.smartcommunitylabdhub.runtime.container.build;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.container.ContainerRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 
@@ -39,7 +41,8 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = ContainerRuntime.RUNTIME, kind = ContainerBuildTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = ContainerBuildTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = ContainerRuntime.RUNTIME)
 public class ContainerBuildTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "container+build";

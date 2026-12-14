@@ -43,7 +43,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = HuggingfaceServeRuntime.RUNTIME, kind = HuggingfaceServeRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = HuggingfaceServeRuntime.RUNTIME, entity = Function.class)
 public class HuggingfaceServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("model_name")

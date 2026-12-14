@@ -17,6 +17,7 @@
 package it.smartcommunitylabdhub.triggers.lifecycle;
 
 import it.smartcommunitylabdhub.commons.repositories.EntityRepository;
+import it.smartcommunitylabdhub.commons.services.SchemaService;
 import it.smartcommunitylabdhub.lifecycle.KindAwareLifecycleManager;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.runs.Run;
@@ -52,6 +53,7 @@ public class KindAwareTriggerLifecycleManager extends KindAwareLifecycleManager<
     private RunManager runService;
     private LifecycleManager<Run> runManager;
     private TemplateProcessor templateProcessor;
+    private SchemaService<Run> runSchemaService;
 
     private Map<
         String,
@@ -63,13 +65,6 @@ public class KindAwareTriggerLifecycleManager extends KindAwareLifecycleManager<
         List<Actuator<? extends TriggerBaseSpec, ? extends TriggerBaseStatus, ? extends TriggerRunBaseStatus>> actuators
     ) {
         this.actuators = actuators.stream().collect(Collectors.toMap(r -> getKindFromAnnotation(r), r -> r));
-    }
-
-    @Autowired(required = false)
-    public void setManagers(List<LifecycleManager<Trigger>> managers) {
-        this.managers = new HashMap<>(
-            managers.stream().collect(Collectors.toMap(r -> getKindFromAnnotation(r), r -> r))
-        );
     }
 
     @Autowired
@@ -102,9 +97,16 @@ public class KindAwareTriggerLifecycleManager extends KindAwareLifecycleManager<
         this.templateProcessor = templateProcessor;
     }
 
+    @Autowired
+    public void setRunSchemaService(SchemaService<Run> runSchemaService) {
+        this.runSchemaService = runSchemaService;
+    }
+
     @Override
     public void afterPropertiesSet() throws Exception {
         //check managers and build default if missing
+        //NOTE: managers declared with @LifecycleManagerType are already sealed, work on a copy
+        Map<String, LifecycleManager<Trigger>> managers = new HashMap<>(this.managers);
         if (actuators != null) {
             for (String k : actuators.keySet()) {
                 if (!managers.containsKey(k)) {
@@ -119,6 +121,7 @@ public class KindAwareTriggerLifecycleManager extends KindAwareLifecycleManager<
                     m.setRunService(runService);
                     m.setRunManager(runManager);
                     m.setTemplateProcessor(templateProcessor);
+                    m.setRunSchemaService(runSchemaService);
 
                     managers.put(k, m);
                 }
@@ -126,7 +129,7 @@ public class KindAwareTriggerLifecycleManager extends KindAwareLifecycleManager<
         }
 
         //seal managers
-        this.managers = Map.copyOf(this.managers);
+        this.managers = Map.copyOf(managers);
     }
 
     private String getKindFromAnnotation(Object bean) {

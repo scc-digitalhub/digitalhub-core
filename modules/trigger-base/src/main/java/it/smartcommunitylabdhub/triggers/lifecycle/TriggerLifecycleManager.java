@@ -29,6 +29,9 @@ import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.models.schemas.Schema;
+import it.smartcommunitylabdhub.commons.services.SchemaService;
+import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.core.lifecycle.BaseLifecycleManager;
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
@@ -41,6 +44,7 @@ import it.smartcommunitylabdhub.runs.RunManager;
 import it.smartcommunitylabdhub.runs.lifecycle.RunEvent;
 import it.smartcommunitylabdhub.runs.lifecycle.RunState;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
+import it.smartcommunitylabdhub.tasks.Task;
 import it.smartcommunitylabdhub.tasks.TaskService;
 import it.smartcommunitylabdhub.templates.TemplateProcessor;
 import it.smartcommunitylabdhub.triggers.Trigger;
@@ -73,6 +77,7 @@ public class TriggerLifecycleManager<
     private RunManager runService;
     private LifecycleManager<Run> runManager;
     private TemplateProcessor templateProcessor;
+    private SchemaService<Run> runSchemaService;
 
     public TriggerLifecycleManager(TriggerFsmFactory<S, Z, R> fsmFactory) {
         this.setFsmFactory(fsmFactory);
@@ -95,6 +100,11 @@ public class TriggerLifecycleManager<
     @Autowired
     public void setRunManager(LifecycleManager<Run> runManager) {
         this.runManager = runManager;
+    }
+
+    @Autowired
+    public void setRunSchemaService(SchemaService<Run> runSchemaService) {
+        this.runSchemaService = runSchemaService;
     }
 
     @Autowired(required = false)
@@ -177,7 +187,15 @@ public class TriggerLifecycleManager<
                 }
 
                 //build run from trigger template
-                String runKind = specAccessor.getTask() + ":run"; //TODO hardcoded, to fix
+                //the run kind is the one declared as child of the task kind: exactly one
+                Schema.Of taskOf = new Schema.Of(EntityUtils.getEntityName(Task.class), specAccessor.getTask());
+                List<String> runKinds = runSchemaService.listSchemas(taskOf).stream().map(Schema::kind).toList();
+                if (runKinds.size() != 1) {
+                    throw new IllegalArgumentException(
+                        "spec: expected exactly one run kind for task " + taskOf.kind() + ", found " + runKinds
+                    );
+                }
+                String runKind = runKinds.get(0);
                 Run taskRun = Run.builder()
                     .kind(runKind)
                     .project(tr.getProject())

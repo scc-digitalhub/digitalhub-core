@@ -26,11 +26,14 @@ package it.smartcommunitylabdhub.runtime.sklearn.specs;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
 import it.smartcommunitylabdhub.runtime.sklearn.SklearnServeRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.Map;
@@ -41,7 +44,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = SklearnServeRuntime.RUNTIME, kind = SklearnServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = SklearnServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = SklearnServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = SklearnServeRuntime.RUNTIME)
 public class SklearnServeRunSpec extends RunBaseSpec {
 
     public static final String KIND = SklearnServeTaskSpec.KIND + ":run";

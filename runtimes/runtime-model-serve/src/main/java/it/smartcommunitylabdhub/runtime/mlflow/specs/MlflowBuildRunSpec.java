@@ -24,10 +24,13 @@
 package it.smartcommunitylabdhub.runtime.mlflow.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.mlflow.MlflowServeRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = MlflowServeRuntime.RUNTIME, kind = MlflowBuildRunSpec.KIND, entity = Run.class)
+@SpecType(kind = MlflowBuildRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = MlflowBuildTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = MlflowServeRuntime.RUNTIME)
 public class MlflowBuildRunSpec extends MlflowRunSpec {
 
     public static final String KIND = MlflowBuildTaskSpec.KIND + ":run";

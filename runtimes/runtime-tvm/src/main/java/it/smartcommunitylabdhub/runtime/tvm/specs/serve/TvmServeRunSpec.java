@@ -9,13 +9,16 @@ package it.smartcommunitylabdhub.runtime.tvm.specs.serve;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreServiceType;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.tvm.TvmRuntime;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmFunctionSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmRunSpec;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
@@ -27,12 +30,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(
-    runtime = TvmRuntime.RUNTIME,
-    kind = TvmServeRunSpec.KIND,
-    entity = Run.class,
-    uiSchema = "runtime-tvm/tvm-serve-run/uiSchema.json"
-)
+@SpecType(kind = TvmServeRunSpec.KIND, entity = Run.class, uiSchema = "runtime-tvm/tvm-serve-run/uiSchema.json")
+@SpecOf(entity = Task.class, kind = TvmServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = TvmRuntime.RUNTIME)
 public final class TvmServeRunSpec extends TvmRunSpec {
 
     public static final String KIND = TvmServeTaskSpec.KIND + ":run";

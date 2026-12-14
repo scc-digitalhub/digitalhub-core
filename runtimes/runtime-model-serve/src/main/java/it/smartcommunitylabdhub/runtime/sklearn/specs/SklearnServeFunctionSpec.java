@@ -42,7 +42,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = SklearnServeRuntime.RUNTIME, kind = SklearnServeRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = SklearnServeRuntime.RUNTIME, entity = Function.class)
 public class SklearnServeFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("model_name")

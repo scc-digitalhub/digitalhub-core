@@ -39,7 +39,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = FlowerServerRuntime.RUNTIME, kind = FlowerServerRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = FlowerServerRuntime.RUNTIME, entity = Function.class)
 public class FlowerServerFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("image")

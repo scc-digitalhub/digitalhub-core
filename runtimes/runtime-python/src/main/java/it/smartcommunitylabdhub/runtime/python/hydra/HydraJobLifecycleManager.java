@@ -16,14 +16,17 @@
 
 package it.smartcommunitylabdhub.runtime.python.hydra;
 
-import it.smartcommunitylabdhub.commons.annotations.infrastructure.RuntimeComponent;
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraJobRunSpec;
 import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraRunSpec;
 import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraRunStatus;
 import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
+import org.springframework.stereotype.Component;
 
-@RuntimeComponent(runtime = HydraJobRunSpec.KIND)
+@Component
+@LifecycleManagerType(type = Run.class, kinds = HydraJobRunSpec.KIND)
 public class HydraJobLifecycleManager extends RunLifecycleManager<HydraRunSpec, HydraRunStatus, K8sRunnable> {
 
     HydraJobLifecycleManager(HydraRuntime runtime) {

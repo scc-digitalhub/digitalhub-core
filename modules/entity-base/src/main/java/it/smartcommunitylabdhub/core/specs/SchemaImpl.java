@@ -27,6 +27,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.smartcommunitylabdhub.commons.models.schemas.Schema;
 import java.io.Serializable;
+import java.util.Collections;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 
@@ -35,10 +37,11 @@ import lombok.Builder;
 public class SchemaImpl implements Schema, Serializable {
 
     private final String kind;
-    private final String runtime;
 
     @JsonIgnore
     private final String entity;
+
+    private final List<Of> of;
 
     @JsonIgnore
     private final transient JsonNode schema;
@@ -52,8 +55,8 @@ public class SchemaImpl implements Schema, Serializable {
     }
 
     @Override
-    public String runtime() {
-        return runtime;
+    public List<Of> of() {
+        return of != null ? of : Collections.emptyList();
     }
 
     @Override

@@ -23,7 +23,15 @@
 
 package it.smartcommunitylabdhub.runtime.python.config;
 
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.config.YamlPropertySourceFactory;
+import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runtime.python.hydra.HydraRuntime;
+import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraRunSpec;
+import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraRunStatus;
+import it.smartcommunitylabdhub.runtime.python.hydra.specs.HydraSubtaskRunSpec;
+import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -57,5 +65,11 @@ public class PythonConfig {
     @ConfigurationProperties(prefix = "runtime.hydra", ignoreUnknownFields = true)
     public PythonProperties hydraProperties() {
         return new PythonProperties();
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = HydraSubtaskRunSpec.KIND)
+    RunLifecycleManager<HydraRunSpec, HydraRunStatus, K8sRunnable> hydraSubtaskRunLifecycleManager(HydraRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
     }
 }

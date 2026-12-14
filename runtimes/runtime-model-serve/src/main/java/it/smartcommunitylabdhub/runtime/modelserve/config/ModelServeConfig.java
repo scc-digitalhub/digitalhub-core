@@ -16,12 +16,35 @@
 
 package it.smartcommunitylabdhub.runtime.modelserve.config;
 
+import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.config.YamlPropertySourceFactory;
+import it.smartcommunitylabdhub.framework.k8s.runnables.K8sRunnable;
+import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runtime.mlflow.MlflowServeRuntime;
+import it.smartcommunitylabdhub.runtime.mlflow.specs.MlflowBuildRunSpec;
+import it.smartcommunitylabdhub.runtime.mlflow.specs.MlflowRunSpec;
+import it.smartcommunitylabdhub.runtime.mlflow.specs.MlflowServeRunSpec;
+import it.smartcommunitylabdhub.runtime.modelserve.specs.ModelServeRunStatus;
 import it.smartcommunitylabdhub.runtime.ollama.config.OllamaProperties;
+import it.smartcommunitylabdhub.runtime.sglang.SGLangServeRuntime;
 import it.smartcommunitylabdhub.runtime.sglang.config.SGLangProperties;
+import it.smartcommunitylabdhub.runtime.sglang.specs.SGLangServeRunSpec;
+import it.smartcommunitylabdhub.runtime.sklearn.SklearnServeRuntime;
+import it.smartcommunitylabdhub.runtime.sklearn.specs.SklearnServeRunSpec;
+import it.smartcommunitylabdhub.runtime.tei.TEIServeRuntime;
 import it.smartcommunitylabdhub.runtime.tei.config.TEIProperties;
+import it.smartcommunitylabdhub.runtime.tei.specs.TEIServeRunSpec;
+import it.smartcommunitylabdhub.runtime.vllm.base.specs.VLLMServeRunStatus;
 import it.smartcommunitylabdhub.runtime.vllm.config.VLLMProperties;
+import it.smartcommunitylabdhub.runtime.vllm.pooling.VLLMServePoolingRuntime;
+import it.smartcommunitylabdhub.runtime.vllm.pooling.specs.VLLMServePoolingRunSpec;
+import it.smartcommunitylabdhub.runtime.vllm.speech.VLLMServeSpeechRuntime;
+import it.smartcommunitylabdhub.runtime.vllm.speech.specs.VLLMServeSpeechRunSpec;
+import it.smartcommunitylabdhub.runtime.vllm.text.VLLMServeTextRuntime;
+import it.smartcommunitylabdhub.runtime.vllm.text.specs.VLLMServeTextRunSpec;
+import it.smartcommunitylabdhub.runtimes.lifecycle.RunLifecycleManager;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
 
@@ -30,4 +53,53 @@ import org.springframework.context.annotation.PropertySource;
 @EnableConfigurationProperties(
     { VLLMProperties.class, OllamaProperties.class, SGLangProperties.class, TEIProperties.class }
 )
-public class ModelServeConfig {}
+public class ModelServeConfig {
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = MlflowBuildRunSpec.KIND)
+    RunLifecycleManager<MlflowRunSpec, ModelServeRunStatus, K8sRunnable> mlflowBuildRunLifecycleManager(MlflowServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = MlflowServeRunSpec.KIND)
+    RunLifecycleManager<MlflowRunSpec, ModelServeRunStatus, K8sRunnable> mlflowServeRunLifecycleManager(MlflowServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = SGLangServeRunSpec.KIND)
+    RunLifecycleManager<SGLangServeRunSpec, ModelServeRunStatus, K8sRunnable> sglangServeRunLifecycleManager(SGLangServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = SklearnServeRunSpec.KIND)
+    RunLifecycleManager<SklearnServeRunSpec, ModelServeRunStatus, K8sRunnable> sklearnServeRunLifecycleManager(SklearnServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = TEIServeRunSpec.KIND)
+    RunLifecycleManager<TEIServeRunSpec, ModelServeRunStatus, K8sRunnable> teiServeRunLifecycleManager(TEIServeRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = VLLMServeTextRunSpec.KIND)
+    RunLifecycleManager<VLLMServeTextRunSpec, VLLMServeRunStatus, K8sRunnable> vllmServeTextRunLifecycleManager(VLLMServeTextRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = VLLMServeSpeechRunSpec.KIND)
+    RunLifecycleManager<VLLMServeSpeechRunSpec, VLLMServeRunStatus, K8sRunnable> vllmServeSpeechRunLifecycleManager(VLLMServeSpeechRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+
+    @Bean
+    @LifecycleManagerType(type = Run.class, kinds = VLLMServePoolingRunSpec.KIND)
+    RunLifecycleManager<VLLMServePoolingRunSpec, VLLMServeRunStatus, K8sRunnable> vllmServePoolingRunLifecycleManager(VLLMServePoolingRuntime runtime) {
+        return new RunLifecycleManager<>(runtime);
+    }
+}

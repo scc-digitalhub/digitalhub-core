@@ -11,13 +11,16 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.media.Schema;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
-import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
+import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.tvm.TvmRuntime;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmFunctionSpec;
 import it.smartcommunitylabdhub.runtime.tvm.specs.TvmRunSpec;
+import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -33,7 +36,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = TvmRuntime.RUNTIME, kind = TvmCompileRunSpec.KIND, entity = Run.class, uiSchema = "runtime-tvm/tvm-compile-run/uiSchema.json")
+@SpecType(kind = TvmCompileRunSpec.KIND, entity = Run.class, uiSchema = "runtime-tvm/tvm-compile-run/uiSchema.json")
+@SpecOf(entity = Task.class, kind = TvmCompileTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = TvmRuntime.RUNTIME)
 public final class TvmCompileRunSpec extends TvmRunSpec {
 
     public static final String KIND = TvmCompileTaskSpec.KIND + ":run";

@@ -24,10 +24,13 @@
 package it.smartcommunitylabdhub.runtime.servicegraph.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.servicegraph.ServicegraphRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = ServicegraphRuntime.RUNTIME, kind = ServicegraphServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = ServicegraphServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = ServicegraphServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = ServicegraphRuntime.RUNTIME)
 public final class ServicegraphServeRunSpec extends ServicegraphRunSpec {
 
     public static final String KIND = ServicegraphServeTaskSpec.KIND + ":run";

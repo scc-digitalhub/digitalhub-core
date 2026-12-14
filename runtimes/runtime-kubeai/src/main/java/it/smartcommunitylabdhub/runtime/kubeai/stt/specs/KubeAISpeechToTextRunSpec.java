@@ -24,11 +24,14 @@
 package it.smartcommunitylabdhub.runtime.kubeai.stt.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.kubeai.base.KubeAIServeRunSpec;
 import it.smartcommunitylabdhub.runtime.kubeai.stt.KubeAISpeechToTextRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -38,7 +41,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = KubeAISpeechToTextRuntime.RUNTIME, kind = KubeAISpeechToTextRunSpec.KIND, entity = Run.class)
+@SpecType(kind = KubeAISpeechToTextRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = KubeAISpeechToTextServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = KubeAISpeechToTextRuntime.RUNTIME)
 public class KubeAISpeechToTextRunSpec extends KubeAIServeRunSpec {
 
     public static final String KIND = KubeAISpeechToTextServeTaskSpec.KIND + ":run";

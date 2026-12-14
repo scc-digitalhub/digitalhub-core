@@ -24,8 +24,10 @@
 package it.smartcommunitylabdhub.runtime.container.job;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.framework.k8s.base.K8sFunctionTaskBaseSpec;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runtime.container.ContainerRuntime;
 import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.Min;
@@ -40,7 +42,8 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@SpecType(runtime = ContainerRuntime.RUNTIME, kind = ContainerJobTaskSpec.KIND, entity = Task.class)
+@SpecType(kind = ContainerJobTaskSpec.KIND, entity = Task.class)
+@SpecOf(entity = Function.class, kind = ContainerRuntime.RUNTIME)
 public class ContainerJobTaskSpec extends K8sFunctionTaskBaseSpec {
 
     public static final String KIND = "container+job";

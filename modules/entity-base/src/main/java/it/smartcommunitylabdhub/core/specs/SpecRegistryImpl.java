@@ -27,6 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.github.victools.jsonschema.generator.SchemaGenerator;
 import com.github.victools.jsonschema.generator.SchemaGeneratorConfigBuilder;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.infrastructure.SpecFactory;
@@ -44,6 +45,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -61,7 +63,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.lang.NonNull;
 import org.springframework.util.Assert;
-import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 
 @Slf4j
@@ -128,16 +129,10 @@ public class SpecRegistryImpl<
                     SpecType st = specClass.getAnnotation(SpecType.class);
                     String kind = st.kind();
                     Class<?> entity = st.entity();
-                    String runtime = st.runtime();
 
                     //we'll keep only specs matching our entity type
                     if (!st.entity().isAssignableFrom(this.type)) {
                         continue;
-                    }
-
-                    //enforce runtime prefix rule on kind
-                    if (StringUtils.hasText(runtime) && !kind.startsWith(runtime)) {
-                        throw new IllegalArgumentException("invalid kind " + kind + "for runtime " + runtime);
                     }
 
                     SpecFactory<? extends Spec> factory = null;
@@ -225,11 +220,8 @@ public class SpecRegistryImpl<
         SchemaImplBuilder builder = SchemaImpl.builder()
             .entity(getEntityName(entity))
             .kind(kind)
+            .of(getOf(spec))
             .schema(generator.generateSchema(proxy));
-
-        if (StringUtils.hasText(type.runtime())) {
-            builder.runtime(type.runtime());
-        }
 
         //there are refs to resources, we'll load them as json
         String uiSchema = type.uiSchema();
@@ -240,7 +232,17 @@ public class SpecRegistryImpl<
         SchemaImpl schema = builder.build();
 
         log.debug("register spec for {}:{} with class {}", entity, kind, spec.getName());
-        registrations.put(kind, new SpecRegistration(kind, type.runtime(), spec, factory, schema));
+        registrations.put(kind, new SpecRegistration(kind, spec, factory, schema));
+    }
+
+    /**
+     * The parents declared by {@code @SpecOf}, as registered
+     */
+    protected List<Schema.Of> getOf(Class<? extends Spec> spec) {
+        return Arrays
+            .stream(spec.getAnnotationsByType(SpecOf.class))
+            .map(o -> new Schema.Of(getEntityName(o.entity()), o.kind()))
+            .toList();
     }
 
     public void registerSpec(String kind, Schema schema) {
@@ -252,7 +254,7 @@ public class SpecRegistryImpl<
         }
 
         log.debug("register spec for kind {} with schema", kind);
-        registrations.put(kind, new SpecRegistration(kind, null, null, null, schema));
+        registrations.put(kind, new SpecRegistration(kind, null, null, schema));
     }
 
     @Override
@@ -301,12 +303,12 @@ public class SpecRegistryImpl<
     }
 
     @Override
-    public Collection<Schema> listSchemas(@NotNull String runtime) {
+    public Collection<Schema> listSchemas(@NotNull Schema.Of of) {
         return registrations
             .values()
             .stream()
-            .filter(e -> runtime.equals(e.runtime()))
             .map(e -> e.schema())
+            .filter(s -> s != null && s.of().contains(of))
             .toList();
     }
 
@@ -339,7 +341,6 @@ public class SpecRegistryImpl<
 
     public record SpecRegistration(
         String kind,
-        String runtime,
         Class<? extends Spec> spec,
         SpecFactory<? extends Spec> factory,
         Schema schema

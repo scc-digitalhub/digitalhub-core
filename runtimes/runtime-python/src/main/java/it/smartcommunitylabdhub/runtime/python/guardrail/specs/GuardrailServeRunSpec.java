@@ -24,10 +24,13 @@
 package it.smartcommunitylabdhub.runtime.python.guardrail.specs;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecOf;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.jackson.annotations.JsonSchemaIgnore;
+import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runtime.python.guardrail.GuardrailRuntime;
+import it.smartcommunitylabdhub.tasks.Task;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,7 +40,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = GuardrailRuntime.RUNTIME, kind = GuardrailServeRunSpec.KIND, entity = Run.class)
+@SpecType(kind = GuardrailServeRunSpec.KIND, entity = Run.class)
+@SpecOf(entity = Task.class, kind = GuardrailServeTaskSpec.KIND)
+@SpecOf(entity = Function.class, kind = GuardrailRuntime.RUNTIME)
 public final class GuardrailServeRunSpec extends GuardrailRunSpec {
 
     public static final String KIND = GuardrailServeTaskSpec.KIND + ":run";

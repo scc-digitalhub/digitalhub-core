@@ -36,7 +36,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = VLLMServeSpeechRuntime.RUNTIME, kind = VLLMServeSpeechRuntime.RUNTIME, entity = Function.class)
+@SpecType(kind = VLLMServeSpeechRuntime.RUNTIME, entity = Function.class)
 public class VLLMServeSpeechFunctionSpec extends VLLMServeFunctionSpec {
 
     public static VLLMServeSpeechFunctionSpec with(Map<String, Serializable> data) {

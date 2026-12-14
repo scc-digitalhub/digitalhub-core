@@ -39,7 +39,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@SpecType(runtime = RayRuntime.RUNTIME, kind = RayRuntime.RUNTIME, entity = Function.class, uiSchema = "runtime-ray/functionUiSchema.json")
+@SpecType(kind = RayRuntime.RUNTIME, entity = Function.class, uiSchema = "runtime-ray/functionUiSchema.json")
 public class RayFunctionSpec extends FunctionBaseSpec {
 
     @JsonProperty("source")
