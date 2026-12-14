@@ -1,31 +1,13 @@
 {
   "ui:title@en": "TVM compile run",
-  "ui:description@en": "Compiles the Relax IR into model.so for a target.",
+  "ui:description@en": "Compile creates a library (model.so) for the selected target.",
   "ui:title@it": "Run di compilazione TVM",
-  "ui:description@it": "Compila il Relax IR in model.so per un target.",
-  "model": {
-    "ui:title@en": "Source Model",
-    "ui:description@en": "The ONNX or TFLite model to convert: the store:// key of a Model, or an s3:// or https:// path.",
-    "ui:title@it": "Modello sorgente",
-    "ui:description@it": "Il modello ONNX o TFLite da convertire: la chiave store:// di un Model, oppure un percorso s3:// o https://."
-  },
-  "format": {
-    "ui:title@en": "Model Format",
-    "ui:description@en": "Format of the source model: auto takes it from the Model kind or the file extension; onnx or tflite set it.",
-    "ui:title@it": "Formato del modello",
-    "ui:description@it": "Formato del modello sorgente: auto lo ricava dal kind del Model o dall'estensione del file; onnx o tflite lo impostano."
-  },
-  "ir_model": {
-    "ui:title@en": "Relax IR Model",
-    "ui:description@en": "Key of the tvm-ir Model written by tvm+build and compiled by tvm+compile. Leave it empty.",
-    "ui:title@it": "Modello Relax IR",
-    "ui:description@it": "Chiave del Model tvm-ir scritto da tvm+build e compilato da tvm+compile. Lascialo vuoto."
-  },
+  "ui:description@it": "Compile crea una libreria (model.so) per il target scelto.",
   "ir_model_path": {
-    "ui:title@en": "IR Model",
-    "ui:description@en": "Explicit IR override for this run. Empty uses function.ir_model. Example: store://my-project/model/tvm-ir/xinet-ir:version.",
-    "ui:title@it": "Modello IR",
-    "ui:description@it": "Override del modello IR per questa run. Vuoto usa function.ir_model. Esempio: store://my-project/model/tvm-ir/xinet-ir:version."
+    "ui:title@en": "IR model to compile (ir_model_path)",
+    "ui:description@en": "Leave blank to use the Function’s current IR (ir_model). To compile a specific version, paste the store:// key from status.outputs.ir_module of the corresponding Build run.",
+    "ui:title@it": "Modello IR da compilare (ir_model_path)",
+    "ui:description@it": "Lascia vuoto per usare l’IR corrente della Function (ir_model). Per compilare una versione specifica, incolla la chiave store:// che trovi in status.outputs.ir_module della Run di Build corrispondente."
   },
   "target_architecture": {
     "ui:title@en": "Target profile",

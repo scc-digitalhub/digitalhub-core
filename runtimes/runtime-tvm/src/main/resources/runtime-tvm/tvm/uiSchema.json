@@ -16,9 +16,9 @@
     "ui:description@it": "Formato del modello sorgente: auto lo ricava dal kind del Model o dall'estensione del file; onnx o tflite lo impostano."
   },
   "ir_model": {
-    "ui:title@en": "Relax IR Model",
-    "ui:description@en": "Key of the tvm-ir Model written by tvm+build and compiled by tvm+compile. Leave it empty.",
-    "ui:title@it": "Modello Relax IR",
-    "ui:description@it": "Chiave del Model tvm-ir scritto da tvm+build e compilato da tvm+compile. Lascialo vuoto."
+    "ui:title@en": "Current IR model (ir_model)",
+    "ui:description@en": "Leave blank when creating the Function. Build saves the key of the generated model here. Compile uses this version by default.",
+    "ui:title@it": "Modello IR corrente (ir_model)",
+    "ui:description@it": "Lascia vuoto quando crei la Function. Build salva qui la chiave del modello generato. Compile usa questa versione per impostazione predefinita."
   }
 }
