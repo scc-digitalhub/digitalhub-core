@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.triggers.models;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.triggers.infrastructure.TriggerRun;
@@ -41,6 +42,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.trigger.run", entity = Status.class)
 public class TriggerRunBaseStatus extends BaseSpec implements Status {
 
     private TriggerRun<?> trigger;

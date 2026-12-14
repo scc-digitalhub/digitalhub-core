@@ -23,6 +23,7 @@
 package it.smartcommunitylabdhub.dataitems.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import java.io.Serializable;
@@ -39,6 +40,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.dataitem", entity = Status.class)
 public class DataItemBaseStatus extends BaseSpec implements Status {
 
     private String state;

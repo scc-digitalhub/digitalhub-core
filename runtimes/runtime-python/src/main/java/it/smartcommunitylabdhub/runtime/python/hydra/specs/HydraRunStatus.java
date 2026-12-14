@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.runtime.python.hydra.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import java.io.Serializable;
 import java.util.Map;
@@ -37,6 +39,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.hydra", entity = Status.class)
 public class HydraRunStatus extends RunBaseStatus {
 
     public static HydraRunStatus with(Map<String, Serializable> data) {

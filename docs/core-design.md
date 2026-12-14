@@ -21,9 +21,9 @@ The guiding idea: **data changes are atomic, orchestration is not**. A transitio
 
 ## Specs, schemas and registries
 
-An entity carries `metadata`, `spec` and `status` as maps. What they contain for a kind is declared by classes: `Spec` classes for the spec of each entity kind, `Metadata` classes for metadata sections (`metadata.base`, `metadata.relationships`, …), extension definitions, and so on. Each class is annotated `@SpecType(kind, entity)`, optionally with a UI schema and with its parents (`@SpecOf(entity, kind)`, repeatable, declared on the child: a task kind belongs to a function kind, a run kind to a task kind and to the same executable kind).
+An entity carries `metadata`, `spec` and `status` as maps. What they contain for a kind is declared by classes: `Spec` classes for the spec of each entity kind, `Metadata` classes for metadata sections (`metadata.base`, `metadata.relationships`, …), `Status` classes (`status.run`, `status.k8s.run`, `status.python`, …), extension definitions, and so on. Each class is annotated `@SpecType(kind, entity)`, optionally with a UI schema and with its parents (`@SpecOf(entity, kind)`, repeatable, declared on the child: a task kind belongs to a function kind, a run kind to a task kind and to the same executable kind).
 
-A **registry** per type (`SpecRegistryImpl<D>`: one per entity, plus `Metadata`, `Extension`, `ExtensionDefinition`) scans the declarations at startup, generates the JSON schema of each class and serves them:
+A **registry** per type (`SpecRegistryImpl<D>`: one per entity, plus `Metadata`, `Status`, `Extension`, `ExtensionDefinition`) scans the declarations at startup, generates the JSON schema of each class and serves them:
 
 - `SpecRegistry`: the class of a kind, to build and parse specs;
 - `SchemaService`: the schema of a kind, all schemas, the schemas declaring a parent (`Schema.Of`, `?of=<ENTITY>:<kind>` on the API).
@@ -43,7 +43,7 @@ The reason: a registry is shared by every consumer. Tying it to the needs of one
 
 **Identity is declared by annotations.** What a component is and what it serves is stated by annotations read by its registry or router: `@SpecType` and `@SpecOf` for specs, `@ProcessorType`, `@PostProcessorType`, `@EffectType`, `@ActionType` for the step pipeline, `@LifecycleManagerType(type, kinds)` for lifecycle managers (on the class or on the `@Bean` method building it), `@RuntimeComponent` for runtimes, `@ActuatorComponent` for trigger actuators. It is never derived from generics, naming conventions (kind prefixes, `<task kind>:run`) or interface methods. Generics type the code (inputs, outputs, the entity a manager works on), they do not identify it.
 
-Status is written by core (lifecycle, runtimes, processors), never validated against a class: its schema, when declared, stays open (no `additionalProperties: false`). Registering status classes is planned (`docs/mcp-plan.md` §3.3).
+Status is written by core (lifecycle, runtimes, processors), never validated against a class: its schema stays open (no `additionalProperties: false`). Status classes are registered like metadata sections: each declares its own kind (`@SpecType(kind = "status.<name>", entity = Status.class)`) in the `Status` registry. Like every definition, a status class does not name who writes it (entity kinds, runtimes, processors), and specs do not name their status class.
 
 ## Persistence and transactions
 

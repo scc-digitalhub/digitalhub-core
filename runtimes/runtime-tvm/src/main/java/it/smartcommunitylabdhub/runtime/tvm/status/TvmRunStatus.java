@@ -8,6 +8,8 @@ package it.smartcommunitylabdhub.runtime.tvm.status;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sServiceInfo;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import java.io.Serializable;
@@ -24,6 +26,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.tvm", entity = Status.class)
 public class TvmRunStatus extends RunBaseStatus {
 
     // Populated by tvm+serve only.

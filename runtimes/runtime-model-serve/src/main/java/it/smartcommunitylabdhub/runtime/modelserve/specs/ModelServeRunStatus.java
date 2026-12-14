@@ -25,6 +25,8 @@ package it.smartcommunitylabdhub.runtime.modelserve.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sServiceInfo;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import it.smartcommunitylabdhub.runtime.modelserve.models.InferenceV2Service;
@@ -43,6 +45,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.modelserve", entity = Status.class)
 public class ModelServeRunStatus extends RunBaseStatus {
 
     private K8sServiceInfo service;

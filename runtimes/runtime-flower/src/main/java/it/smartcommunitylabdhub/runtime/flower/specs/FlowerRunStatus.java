@@ -25,6 +25,8 @@ package it.smartcommunitylabdhub.runtime.flower.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -38,6 +40,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.flower", entity = Status.class)
 public class FlowerRunStatus extends RunBaseStatus {
 
     @JsonProperty("flwr_run_id")

@@ -1,5 +1,7 @@
 package it.smartcommunitylabdhub.envoygw.specs;
 
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.envoygw.model.GatewayInfo;
 import it.smartcommunitylabdhub.framework.k8s.runnables.K8sCRRunnable;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
@@ -13,6 +15,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@SpecType(kind = "status.gateway", entity = Status.class)
 public class GatewayRunStatus extends RunBaseStatus {
 
     private GatewayInfo gatewayInfo;

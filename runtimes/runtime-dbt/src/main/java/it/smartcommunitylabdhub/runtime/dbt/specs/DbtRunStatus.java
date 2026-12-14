@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.runtime.dbt.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,4 +35,5 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.dbt", entity = Status.class)
 public class DbtRunStatus extends RunBaseStatus {}

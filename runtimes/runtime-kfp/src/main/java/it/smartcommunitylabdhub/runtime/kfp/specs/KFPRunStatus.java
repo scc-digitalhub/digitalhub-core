@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.runtime.kfp.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import it.smartcommunitylabdhub.runtime.kfp.dtos.NodeStatusDTO;
 import java.util.List;
@@ -35,6 +37,7 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.kfp", entity = Status.class)
 public class KFPRunStatus extends RunBaseStatus {
 
     private List<NodeStatusDTO> nodes;

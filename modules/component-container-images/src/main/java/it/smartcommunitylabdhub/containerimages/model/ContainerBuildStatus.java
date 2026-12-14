@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.containerimages.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import java.io.Serializable;
 import java.util.Map;
@@ -39,6 +41,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.containerimage.build", entity = Status.class)
 public class ContainerBuildStatus extends RunBaseStatus {
 
     private Map<String, Serializable> outputs;

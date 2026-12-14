@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.runtime.kubeai.base;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.framework.k8s.model.K8sServiceInfo;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
 import it.smartcommunitylabdhub.runtime.kubeai.models.OpenAIService;
@@ -41,6 +43,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.kubeai", entity = Status.class)
 public class KubeAIServeRunStatus extends RunBaseStatus {
 
     private OpenAIService openai;

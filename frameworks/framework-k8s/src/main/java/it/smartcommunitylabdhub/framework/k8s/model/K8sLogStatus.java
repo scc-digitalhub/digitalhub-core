@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.framework.k8s.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import java.io.Serializable;
@@ -41,6 +42,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.k8s.log", entity = Status.class)
 public class K8sLogStatus extends BaseSpec implements Status {
 
     private String namespace;

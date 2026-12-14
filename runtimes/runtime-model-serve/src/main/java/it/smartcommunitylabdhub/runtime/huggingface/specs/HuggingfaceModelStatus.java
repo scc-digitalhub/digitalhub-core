@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.runtime.huggingface.specs;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runtime.huggingface.models.HuggingfaceMetadata;
@@ -38,6 +39,7 @@ import lombok.Setter;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
+@SpecType(kind = "status.huggingface", entity = Status.class)
 public class HuggingfaceModelStatus extends BaseSpec implements Status {
 
     @JsonProperty("huggingface")

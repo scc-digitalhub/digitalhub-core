@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.runtime.ollama.specs;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.runtime.ollama.models.ModelDetail;
@@ -38,6 +39,7 @@ import lombok.Setter;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
+@SpecType(kind = "status.ollama", entity = Status.class)
 public class OllamaModelStatus extends BaseSpec implements Status {
 
     @JsonProperty("ollama")

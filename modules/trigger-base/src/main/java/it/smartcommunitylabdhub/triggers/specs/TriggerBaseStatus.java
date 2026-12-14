@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.triggers.specs;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import java.io.Serializable;
@@ -40,6 +41,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@SpecType(kind = "status.trigger", entity = Status.class)
 public class TriggerBaseStatus extends BaseSpec implements Status {
 
     private String state;

@@ -18,6 +18,7 @@
 package it.smartcommunitylabdhub.core.config;
 
 import it.smartcommunitylabdhub.commons.models.metadata.Metadata;
+import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.core.specs.SpecRegistryImpl;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,5 +29,10 @@ public class EntityBaseConfig {
     @Bean
     SpecRegistryImpl<Metadata> metadataSpecRegistry() {
         return new SpecRegistryImpl<>(Metadata.class);
+    }
+
+    @Bean
+    SpecRegistryImpl<Status> statusSpecRegistry() {
+        return new SpecRegistryImpl<>(Status.class);
     }
 }
