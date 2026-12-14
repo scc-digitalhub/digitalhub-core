@@ -44,6 +44,10 @@ import lombok.Getter;
  * A transition can declare the type of its INPUT: the FSM checks the input before executing (a null
  * input is always accepted), a mismatch is an invalid transition (nothing is executed). Typed logic
  * casts the input on entry (erasure): declare the type whenever the logic is typed on its input.
+ *
+ * A transition with an event can be declared ACTIONABLE: its event is also an action callers can invoke
+ * (ex. via the API), next to the logical actions. Core can always perform every event; the flag only
+ * says which events are offered to callers. An event is actionable on all its transitions or on none.
  */
 public class Transition<S, E, C> {
 
@@ -69,6 +73,10 @@ public class Transition<S, E, C> {
     @Nullable
     private final Class<?> inputType;
 
+    // event offered as an action to callers
+    @Getter
+    private final boolean actionable;
+
     public Transition(@Nullable E event, @NotNull S nextState, @Nullable TransitionLogic<S, E, C, ?, ?> internalLogic) {
         this(event, nextState, internalLogic, false);
     }
@@ -89,11 +97,27 @@ public class Transition<S, E, C> {
         boolean detached,
         @Nullable Class<?> inputType
     ) {
+        this(event, nextState, internalLogic, detached, inputType, false);
+    }
+
+    public Transition(
+        @Nullable E event,
+        @NotNull S nextState,
+        @Nullable TransitionLogic<S, E, C, ?, ?> internalLogic,
+        boolean detached,
+        @Nullable Class<?> inputType,
+        boolean actionable
+    ) {
+        if (actionable && event == null) {
+            throw new IllegalArgumentException("only transitions with an event can be actionable");
+        }
+
         this.event = event;
         this.nextState = nextState;
         this.internalLogic = internalLogic;
         this.detached = detached;
         this.inputType = inputType;
+        this.actionable = actionable;
     }
 
     /**
@@ -143,6 +167,7 @@ public class Transition<S, E, C> {
         private TransitionLogic<S, E, C, ?, ?> internalLogic = null;
         private boolean detached = false;
         private Class<?> inputType = null;
+        private boolean actionable = false;
 
         // public Builder() {}
 
@@ -189,8 +214,16 @@ public class Transition<S, E, C> {
             return this;
         }
 
+        /**
+         * Declare the event of the transition as an action callers can invoke
+         */
+        public Builder<S, E, C> actionable() {
+            this.actionable = true;
+            return this;
+        }
+
         public Transition<S, E, C> build() {
-            return new Transition<>(event, nextState, internalLogic, detached, inputType);
+            return new Transition<>(event, nextState, internalLogic, detached, inputType, actionable);
         }
     }
 }

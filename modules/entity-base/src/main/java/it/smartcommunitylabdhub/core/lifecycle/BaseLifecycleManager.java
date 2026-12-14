@@ -36,6 +36,7 @@ import it.smartcommunitylabdhub.commons.infrastructure.Processor;
 import it.smartcommunitylabdhub.commons.infrastructure.ProcessorRegistry;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.commons.lifecycle.LifecycleEvent;
+import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.metadata.Metadata;
 import it.smartcommunitylabdhub.commons.models.metadata.MetadataDTO;
@@ -43,12 +44,14 @@ import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
+import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.core.events.EntityOperationsPublisher;
 import it.smartcommunitylabdhub.core.security.OwnerContextManager;
 import it.smartcommunitylabdhub.events.EntityAction;
 import it.smartcommunitylabdhub.events.EntityOperation;
 import it.smartcommunitylabdhub.fsm.Fsm;
+import it.smartcommunitylabdhub.fsm.FsmState;
 import it.smartcommunitylabdhub.fsm.Transition;
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.AbstractLifecycleManager;
@@ -64,9 +67,13 @@ import java.lang.reflect.Type;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -177,6 +184,11 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     //fallback resolved lazily: wired managers never create the shared instance
     private DetachedOperations detachedOperations;
 
+    //events of the fsm and the actionable ones, read lazily from its definition (reset with the factory)
+    private final AtomicReference<FsmActions> fsmActions = new AtomicReference<>();
+
+    private record FsmActions(Set<String> events, List<ActionInfo> actionable) {}
+
     @SuppressWarnings("unchecked")
     protected BaseLifecycleManager() {
         // resolve generics type via subclass trick
@@ -191,6 +203,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     @Autowired(required = false)
     public void setFsmFactory(Fsm.Factory<String, String, D> fsmFactory) {
         this.fsmFactory = fsmFactory;
+        this.fsmActions.set(null);
     }
 
     @Autowired(required = false)
@@ -301,6 +314,86 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     /*
+     * Actions callers can invoke: the actionable events of the fsm and the logical actions registered for the
+     * object, each with the states it is available from
+     */
+    @Override
+    public List<ActionInfo> actions(@NotNull D dto) {
+        Assert.notNull(dto, "dto can not be null");
+
+        FsmActions fsm = fsmActions();
+        List<ActionInfo> list = new ArrayList<>(fsm.actionable());
+
+        if (actionRegistry != null) {
+            for (ActionDefinition<D> definition : actionRegistry.getActions(dto.getKind())) {
+                //an action never shadows an fsm event: programming error
+                if (fsm.events().contains(definition.name())) {
+                    throw new IllegalStateException(
+                        "action " +
+                            definition.name() +
+                            " collides with an event of the " +
+                            typeClass.getSimpleName() +
+                            " lifecycle"
+                    );
+                }
+
+                //declared states, empty for any state
+                list.add(
+                    new ActionInfo(
+                        definition.name(),
+                        definition.states().stream().sorted().toList(),
+                        definition.inputSchema(),
+                        EntityUtils.getEntityName(definition.outputType())
+                    )
+                );
+            }
+        }
+
+        return List.copyOf(list);
+    }
+
+    /*
+     * The events of the fsm and the actionable ones with the states they leave from, read from the definition
+     * of the graph: the same for every object
+     */
+    private FsmActions fsmActions() {
+        FsmActions current = fsmActions.get();
+        if (current != null) {
+            return current;
+        }
+
+        String entity = EntityUtils.getEntityName(typeClass);
+        Set<String> events = new HashSet<>();
+        Map<String, Set<String>> sources = new TreeMap<>();
+        if (fsmFactory != null) {
+            for (FsmState<String, String, D> state : fsmFactory.getStates()) {
+                for (Transition<String, String, D> tx : state.getTransitions()) {
+                    if (tx.getEvent() == null) {
+                        continue;
+                    }
+
+                    events.add(tx.getEvent());
+                    if (tx.isActionable()) {
+                        sources.computeIfAbsent(tx.getEvent(), k -> new TreeSet<>()).add(state.getState());
+                    }
+                }
+            }
+        }
+
+        //events take no input from callers: their declared input is passed by core
+        List<ActionInfo> actionable = sources
+            .entrySet()
+            .stream()
+            .map(e -> new ActionInfo(e.getKey(), List.copyOf(e.getValue()), null, entity))
+            .toList();
+
+        //immutable and the same for every caller: concurrent first calls may compute it more than once
+        current = new FsmActions(Set.copyOf(events), actionable);
+        fsmActions.compareAndSet(null, current);
+        return current;
+    }
+
+    /*
      * Perform: a LOGICAL action when registered, otherwise the transition matching the event
      * (single step). The caller asks for a specific action and must know its result type.
      */
@@ -361,6 +454,19 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
         if (!definition.states().isEmpty() && !definition.states().contains(state)) {
             throw new InvalidTransitionException(state, null, "Action " + name + " not allowed in state " + state);
+        }
+
+        //a payload (ex. from the API) is converted to the declared input type
+        if (input instanceof Map && !definition.inputType().isInstance(input)) {
+            try {
+                input = (I) JacksonMapper.CUSTOM_OBJECT_MAPPER.convertValue(input, definition.inputType());
+            } catch (IllegalArgumentException e) {
+                throw new InvalidTransitionException(
+                    state,
+                    null,
+                    "Invalid input for action " + name + ": " + e.getMessage()
+                );
+            }
         }
 
         if (input != null && !definition.inputType().isInstance(input)) {

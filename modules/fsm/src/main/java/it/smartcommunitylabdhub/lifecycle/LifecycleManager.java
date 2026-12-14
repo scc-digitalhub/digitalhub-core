@@ -16,11 +16,13 @@
 
 package it.smartcommunitylabdhub.lifecycle;
 
+import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
+import java.util.List;
 import java.util.function.BiConsumer;
 
 public interface LifecycleManager<D extends BaseDTO & StatusDTO> {
@@ -55,6 +57,13 @@ public interface LifecycleManager<D extends BaseDTO & StatusDTO> {
         @Nullable I input,
         @Nullable BiConsumer<D, R> effect
     );
+
+    /**
+     * The actions callers can invoke on objects of the kind of the given object: actionable events of the
+     * lifecycle and logical actions, each with the states it is available from. Depends only on the kind,
+     * never on the current state: callers resolve availability against the state of the object.
+     */
+    public List<ActionInfo> actions(@NotNull D dto);
 
     /*
      * Handle lifecycle events from state changes

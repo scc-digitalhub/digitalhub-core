@@ -46,6 +46,7 @@ public class TriggerStateCreated<
             //(RUN)->RUNNING
             new Transition.Builder<String, String, Trigger>()
                 .event(TriggerEvent.RUN.name())
+                .actionable()
                 .nextState(TriggerState.RUNNING.name())
                 .withInternalLogic((currentState, nextState, event, trigger, i) -> {
                     //runtime callback

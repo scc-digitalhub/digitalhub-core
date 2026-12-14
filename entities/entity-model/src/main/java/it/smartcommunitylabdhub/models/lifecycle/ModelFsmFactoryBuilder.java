@@ -37,6 +37,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class ModelFsmFactoryBuilder {
 
+    //events offered to callers as actions: the client reports the outcome of its uploads
+    private static final String[] ACTIONABLE = {
+        ModelEvents.UPLOAD.name(),
+        ModelEvents.READY.name(),
+        ModelEvents.ERROR.name(),
+    };
+
     private final BaseFsmFactoryBuilder<Model> builder;
 
     public ModelFsmFactoryBuilder() {
@@ -50,14 +57,14 @@ public class ModelFsmFactoryBuilder {
                     Pair.of(ModelEvents.READY.name(), ModelState.READY.name()),
                     Pair.of(ModelEvents.ERROR.name(), ModelState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Model>(
                 ModelState.UPLOADING.name(),
                 Set.of(
                     Pair.of(ModelEvents.READY.name(), ModelState.READY.name()),
                     Pair.of(ModelEvents.ERROR.name(), ModelState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Model>(
                 ModelState.READY.name(),
                 //upload again: add or replace files of a READY object
@@ -66,7 +73,7 @@ public class ModelFsmFactoryBuilder {
                     Pair.of(ModelEvents.READY.name(), ModelState.READY.name()),
                     Pair.of(ModelEvents.ERROR.name(), ModelState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Model>(
                 ModelState.ERROR.name(),
                 Set.of(
@@ -74,7 +81,7 @@ public class ModelFsmFactoryBuilder {
                     Pair.of(ModelEvents.READY.name(), ModelState.READY.name()),
                     Pair.of(ModelEvents.ERROR.name(), ModelState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             //cleanup (finalizers) runs as detached effects of DELETING, the caller concludes
             new BaseEntityStateBuilder<>(
                 ModelState.DELETING.name(),

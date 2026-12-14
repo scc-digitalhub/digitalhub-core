@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -44,6 +45,8 @@ public class TestFsm {
     private boolean deletingLoop = true;
     //declared input type by target state, decided when building the factory
     private final Map<String, Class<?>> inputs = new ConcurrentHashMap<>();
+    //events offered as actions, decided when building the factory
+    private final Set<String> actionable = ConcurrentHashMap.newKeySet();
 
     public List<String> calls() {
         return calls;
@@ -58,6 +61,13 @@ public class TestFsm {
      */
     public void input(String nextState, Class<?> type) {
         inputs.put(nextState, type);
+    }
+
+    /**
+     * Declare the given events as actionable, on all their transitions
+     */
+    public void actionable(String... events) {
+        actionable.addAll(List.of(events));
     }
 
     public void noDeletingLoop() {
@@ -106,6 +116,10 @@ public class TestFsm {
 
         if ("DELETING".equals(next)) {
             builder.detached();
+        }
+
+        if (event != null && actionable.contains(event)) {
+            builder.actionable();
         }
 
         if (inputs.containsKey(next)) {

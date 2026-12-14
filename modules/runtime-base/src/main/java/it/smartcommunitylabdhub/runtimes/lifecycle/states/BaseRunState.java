@@ -171,6 +171,7 @@ public class BaseRunState<
         //(RUN)->READY
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RUN.name())
+            .actionable()
             .nextState(RunState.READY.name())
             .input(runnableType)
             .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, i) -> {
@@ -286,6 +287,7 @@ public class BaseRunState<
         //(STOP)->STOP
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.STOP.name())
+            .actionable()
             .nextState(RunState.STOP.name())
             .input(runnableType)
             .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {
@@ -325,6 +327,7 @@ public class BaseRunState<
         //(RESUME)->RESUME
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.RESUME.name())
+            .actionable()
             .nextState(RunState.RESUME.name())
             .input(runnableType)
             .<R, RunnableOperation<R>>withInternalLogic((currentState, nextState, event, run, runnable) -> {

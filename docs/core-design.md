@@ -143,6 +143,14 @@ Logical actions are beans implementing `Action<D, I, O>` and annotated with `@Ac
 
 Actions use the services and lifecycle managers of what they produce (`runManager.create`, then `perform(RUN)`), never repositories. They compose: DEPLOY can create a function and then perform RUN on it. An extension module adds an action by providing a bean, for example DEPLOY for its own model kind.
 
+### What callers can invoke
+
+Core can perform every FSM event; callers (`POST /{id}/{action}`) only the **actions** of the kind: the logical actions, plus the FSM events declared **actionable** by the FSM author (`Transition.Builder.actionable()`, `BaseEntityStateBuilder.actionable(events)`, opt-in). The flag does not say who may send an event: it says the event is also offered as an action, like the logical ones. Events used by core protocols (`DELETE` through the delete service, trigger `FIRE`, `ERROR` on runs and triggers) stay internal. An event is actionable on all its transitions in an FSM or on none: support is checked by name.
+
+- `LifecycleManager.actions(dto)` lists the actions of the object's kind, all of them, each with the states it is available from (source states of the actionable transitions, declared states of logical actions, empty for any), the schema of its input (logical actions only: an event's declared input is passed by core, never by callers) and the entity of its result. It depends only on the kind, never on the current state: callers resolve availability against the state of the object. The actionable events are read once from the definition of the graph (`Fsm.Factory.getStates()`), without an object; logical actions come from the `ActionRegistry`, which generates the schema of their input when registering them.
+- `GET /{id}/actions` serves the list; `POST /{id}/{action}` refuses a name not in it (nothing written) and leaves the current state to `perform`: the FSM refuses invalid transitions, actions check their declared states.
+- The API payload of a logical action is converted to its input type `I` before dispatch; a payload that can not be converted is refused before calling the action.
+
 ## The step pipeline
 
 A lifecycle operation (`perform` or `handle`) runs on behalf of the owner, inside the object's turn. Each step:

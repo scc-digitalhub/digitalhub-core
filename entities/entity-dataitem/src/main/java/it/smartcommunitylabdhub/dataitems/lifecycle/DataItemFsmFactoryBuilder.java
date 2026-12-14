@@ -37,6 +37,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class DataItemFsmFactoryBuilder {
 
+    //events offered to callers as actions: the client reports the outcome of its uploads
+    private static final String[] ACTIONABLE = {
+        DataItemEvents.UPLOAD.name(),
+        DataItemEvents.READY.name(),
+        DataItemEvents.ERROR.name(),
+    };
+
     private final BaseFsmFactoryBuilder<DataItem> builder;
 
     public DataItemFsmFactoryBuilder() {
@@ -50,14 +57,14 @@ public class DataItemFsmFactoryBuilder {
                     Pair.of(DataItemEvents.READY.name(), DataItemState.READY.name()),
                     Pair.of(DataItemEvents.ERROR.name(), DataItemState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<DataItem>(
                 DataItemState.UPLOADING.name(),
                 Set.of(
                     Pair.of(DataItemEvents.READY.name(), DataItemState.READY.name()),
                     Pair.of(DataItemEvents.ERROR.name(), DataItemState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<DataItem>(
                 DataItemState.READY.name(),
                 //upload again: add or replace files of a READY object
@@ -66,7 +73,7 @@ public class DataItemFsmFactoryBuilder {
                     Pair.of(DataItemEvents.READY.name(), DataItemState.READY.name()),
                     Pair.of(DataItemEvents.ERROR.name(), DataItemState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<DataItem>(
                 DataItemState.ERROR.name(),
                 Set.of(
@@ -74,7 +81,7 @@ public class DataItemFsmFactoryBuilder {
                     Pair.of(DataItemEvents.READY.name(), DataItemState.READY.name()),
                     Pair.of(DataItemEvents.ERROR.name(), DataItemState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             //cleanup (finalizers) runs as detached effects of DELETING, the caller concludes
             new BaseEntityStateBuilder<>(
                 DataItemState.DELETING.name(),

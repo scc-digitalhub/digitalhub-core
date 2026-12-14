@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -118,5 +119,60 @@ class FsmInputTest {
         //checking never moves the fsm
         assertThat(fsm.getCurrentState()).isEqualTo("A");
         assertThat(calls).isEmpty();
+    }
+
+    /*
+     * Actionable transitions and the definition of the graph
+     */
+
+    @Test
+    void onlyTransitionsWithAnEventCanBeActionable() {
+        Transition.Builder<String, String, Object> builder = new Transition.Builder<String, String, Object>()
+            .nextState("B")
+            .actionable();
+
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalArgumentException.class);
+
+        Transition<String, String, Object> tx = new Transition.Builder<String, String, Object>()
+            .event("GO")
+            .nextState("B")
+            .actionable()
+            .build();
+        assertThat(tx.isActionable()).isTrue();
+        assertThat(new Transition.Builder<String, String, Object>().event("GO").nextState("B").build().isActionable())
+            .isFalse();
+    }
+
+    @Test
+    void factoryExposesTheDefinedStatesMergedAndReadOnly() {
+        Transition<String, String, Object> go = new Transition.Builder<String, String, Object>()
+            .event("GO")
+            .nextState("B")
+            .actionable()
+            .build();
+        Transition<String, String, Object> next = new Transition.Builder<String, String, Object>().nextState("C").build();
+
+        //two builders defining the same state: transitions are merged, as when creating an fsm
+        AbstractFsmFactory<String, String, Object> factory = new AbstractFsmFactory<>(
+            List.of(
+                () -> new FsmState<>("A", List.of(go)),
+                () -> new FsmState<>("A", List.of(next)),
+                () -> new FsmState<>("B", List.of())
+            )
+        ) {};
+
+        Collection<FsmState<String, String, Object>> states = factory.getStates();
+        assertThat(states).extracting(FsmState::getState).containsExactlyInAnyOrder("A", "B");
+
+        FsmState<String, String, Object> a = states.stream().filter(s -> "A".equals(s.getState())).findFirst().get();
+        assertThat(a.getTransitions()).containsExactlyInAnyOrder(go, next);
+        assertThat(a.getTransitionForEvent("GO").orElseThrow().isActionable()).isTrue();
+
+        //read only: neither the states nor their transitions can be changed
+        assertThatThrownBy(() -> states.clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> a.getTransitions().clear()).isInstanceOf(UnsupportedOperationException.class);
+
+        //the same graph the fsm instances are created with
+        assertThat(factory.create("A", new Object()).getState("A").getTransitions()).containsExactlyInAnyOrder(go, next);
     }
 }

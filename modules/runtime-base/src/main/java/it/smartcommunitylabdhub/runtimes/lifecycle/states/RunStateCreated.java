@@ -73,6 +73,7 @@ public class RunStateCreated<
         //(BUILD)->BUILT
         return new Transition.Builder<String, String, Run>()
             .event(RunEvent.BUILD.name())
+            .actionable()
             .nextState(RunState.BUILT.name())
             .input(runnableType)
             .<R, R>withInternalLogic((currentState, nextState, event, run, i) -> {

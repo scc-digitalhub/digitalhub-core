@@ -27,9 +27,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.services.EntityService;
+import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import jakarta.annotation.Nullable;
 import jakarta.validation.Valid;
@@ -37,9 +39,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -66,6 +70,27 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
      * Actions
      */
     @Operation(
+        summary = "List the actions supported on a specific dto",
+        description = "Return the actions callers can perform on the dto, each with the states it is available " +
+        "from (empty for any state), the schema of its input when it takes one and the entity of its result. " +
+        "The list depends on the kind, not on the current state: compare the states with the state of the dto."
+    )
+    @GetMapping(path = "/{id}/actions")
+    public List<ActionInfo> actions(
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
+    ) throws NoSuchEntityException, StoreException {
+        D dto = entityService.get(id);
+
+        //check for project  match
+        if (!dto.getProject().equals(project)) {
+            throw new IllegalArgumentException("invalid project");
+        }
+
+        return lifecycleManager.actions(dto);
+    }
+
+    @Operation(
         summary = "Perform action on a specific dto",
         description = "Perform an action with an optional payload as input. " +
         "Actions on the dto itself return the dto, other actions return what they produce (ex. a run): " +
@@ -85,10 +110,16 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
             throw new IllegalArgumentException("invalid project");
         }
 
+        //only supported actions: whether the action is valid in the current state is up to the lifecycle
+        String name = action.toUpperCase();
+        if (lifecycleManager.actions(dto).stream().noneMatch(a -> a.name().equals(name))) {
+            throw new InvalidTransitionException(null, null, "Action " + name + " not supported for " + dto.getKind());
+        }
+
         //an empty payload is no input
         HashMap<String, Serializable> input = payload != null && !payload.isEmpty() ? new HashMap<>(payload) : null;
 
         // via manager
-        return lifecycleManager.perform(dto, action.toUpperCase(), input);
+        return lifecycleManager.perform(dto, name, input);
     }
 }

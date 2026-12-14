@@ -41,6 +41,8 @@ public class BaseEntityStateBuilder<D extends BaseDTO & StatusDTO> implements Fs
     protected final String state;
     protected Set<Pair<String, String>> nextStates;
     protected List<Transition<String, String, D>> txs;
+    //events offered as actions to callers, for the transitions built from (event, next state) pairs
+    protected Set<String> actionable = Set.of();
 
     public BaseEntityStateBuilder(@NotNull String state) {
         this.state = state;
@@ -82,12 +84,14 @@ public class BaseEntityStateBuilder<D extends BaseDTO & StatusDTO> implements Fs
                                 t.getNextState().equals(pair.getSecond())
                         )
                 ) {
-                    txs.add(
-                        new Transition.Builder<String, String, D>()
-                            .event(pair.getFirst())
-                            .nextState(pair.getSecond())
-                            .build()
-                    );
+                    Transition.Builder<String, String, D> builder = new Transition.Builder<String, String, D>()
+                        .event(pair.getFirst())
+                        .nextState(pair.getSecond());
+                    if (actionable.contains(pair.getFirst())) {
+                        builder.actionable();
+                    }
+
+                    txs.add(builder.build());
                 }
             }
         }
@@ -100,6 +104,15 @@ public class BaseEntityStateBuilder<D extends BaseDTO & StatusDTO> implements Fs
             this.nextStates = new HashSet<>();
         }
         this.nextStates.add(nextState);
+        return this;
+    }
+
+    /**
+     * Declare events as actions callers can invoke, for the transitions built from (event, next state)
+     * pairs. Transitions given as such declare it themselves.
+     */
+    public BaseEntityStateBuilder<D> actionable(String... events) {
+        this.actionable = Set.of(events);
         return this;
     }
 

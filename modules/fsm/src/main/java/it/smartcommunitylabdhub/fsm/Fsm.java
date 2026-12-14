@@ -22,6 +22,7 @@ import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -351,10 +352,15 @@ public class Fsm<S, E, C> {
         }
     }
 
-    //factory
-    @FunctionalInterface
+    //factory: the definition of the graph, creating fsm instances bound to a state and a context
     public static interface Factory<S, E, C> {
         Fsm<S, E, C> create(S initialState, C context);
+
+        /**
+         * The states defined by the factory, with their transitions: the definition of the graph,
+         * without a current state nor a context. Read only.
+         */
+        Collection<FsmState<S, E, C>> getStates();
     }
 
     // Builder

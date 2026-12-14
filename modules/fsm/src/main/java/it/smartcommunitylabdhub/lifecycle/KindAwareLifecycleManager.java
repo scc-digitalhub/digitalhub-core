@@ -18,12 +18,14 @@ package it.smartcommunitylabdhub.lifecycle;
 
 import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
+import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import lombok.extern.slf4j.Slf4j;
@@ -132,6 +134,11 @@ public class KindAwareLifecycleManager<D extends BaseDTO & SpecDTO & StatusDTO> 
         BiConsumer<D, R> effect
     ) {
         return getManager(resolve(dto)).perform(dto, event, input, effect);
+    }
+
+    @Override
+    public List<ActionInfo> actions(@NotNull D dto) {
+        return getManager(resolve(dto)).actions(dto);
     }
 
     @Override

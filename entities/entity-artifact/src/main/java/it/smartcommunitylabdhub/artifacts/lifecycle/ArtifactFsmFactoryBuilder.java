@@ -37,6 +37,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class ArtifactFsmFactoryBuilder {
 
+    //events offered to callers as actions: the client reports the outcome of its uploads
+    private static final String[] ACTIONABLE = {
+        ArtifactEvents.UPLOAD.name(),
+        ArtifactEvents.READY.name(),
+        ArtifactEvents.ERROR.name(),
+    };
+
     private final BaseFsmFactoryBuilder<Artifact> builder;
 
     public ArtifactFsmFactoryBuilder() {
@@ -50,14 +57,14 @@ public class ArtifactFsmFactoryBuilder {
                     Pair.of(ArtifactEvents.READY.name(), ArtifactState.READY.name()),
                     Pair.of(ArtifactEvents.ERROR.name(), ArtifactState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Artifact>(
                 ArtifactState.UPLOADING.name(),
                 Set.of(
                     Pair.of(ArtifactEvents.READY.name(), ArtifactState.READY.name()),
                     Pair.of(ArtifactEvents.ERROR.name(), ArtifactState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Artifact>(
                 ArtifactState.READY.name(),
                 //upload again: add or replace files of a READY object
@@ -66,7 +73,7 @@ public class ArtifactFsmFactoryBuilder {
                     Pair.of(ArtifactEvents.READY.name(), ArtifactState.READY.name()),
                     Pair.of(ArtifactEvents.ERROR.name(), ArtifactState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             new BaseEntityStateBuilder<Artifact>(
                 ArtifactState.ERROR.name(),
                 Set.of(
@@ -74,7 +81,7 @@ public class ArtifactFsmFactoryBuilder {
                     Pair.of(ArtifactEvents.READY.name(), ArtifactState.READY.name()),
                     Pair.of(ArtifactEvents.ERROR.name(), ArtifactState.ERROR.name())
                 )
-            ).tx(toDeleting()),
+            ).actionable(ACTIONABLE).tx(toDeleting()),
             //cleanup (finalizers) runs as detached effects of DELETING, the caller concludes
             new BaseEntityStateBuilder<>(
                 ArtifactState.DELETING.name(),

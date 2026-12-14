@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.fsm;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,12 +57,39 @@ public abstract class AbstractFsmFactory<S, E, C> implements Fsm.Factory<S, E, C
         // Create a new StateMachine builder with the initial state and context
         Fsm.Builder<S, E, C> builder = new Fsm.Builder<>(initialState, context);
 
-        //build all states
-        //note: multiple builders can define the same state, we'll merge the transactions in the same state definition
+        //add states to builder
+        defineStates()
+            .values()
+            .forEach(state -> {
+                builder.withState(state.getState(), state);
+            });
+
+        //build to seal
+        return builder.build();
+    }
+
+    @Override
+    public Collection<FsmState<S, E, C>> getStates() {
+        return defineStates()
+            .values()
+            .stream()
+            .map(state ->
+                new FsmState<>(
+                    state.getState(),
+                    state.getTransitions() != null ? List.copyOf(state.getTransitions()) : List.of()
+                )
+            )
+            .toList();
+    }
+
+    /*
+     * Build all states: multiple builders can define the same state, transitions are merged in the same
+     * state definition
+     */
+    private Map<S, FsmState<S, E, C>> defineStates() {
         Map<S, FsmState<S, E, C>> definedStates = new HashMap<>();
         stateBuilders.forEach(sb -> {
             FsmState<S, E, C> state = sb.build();
-
             //merge with existing state definition if already present, otherwise add new
             Optional.ofNullable(definedStates.get(state.getState())).ifPresentOrElse(
                 existing -> {
@@ -76,14 +104,6 @@ public abstract class AbstractFsmFactory<S, E, C> implements Fsm.Factory<S, E, C
             );
         });
 
-        //add states to builder
-        definedStates
-            .values()
-            .forEach(state -> {
-                builder.withState(state.getState(), state);
-            });
-
-        //build to seal
-        return builder.build();
+        return definedStates;
     }
 }

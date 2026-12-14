@@ -37,6 +37,8 @@ CREATED | RUNNING | STOPPED -(ERROR)-> ERROR
 any                        -(DELETE)-> DELETED   actuator.stop
 ```
 
+Callers can invoke `RUN` and `STOP` (actionable); `FIRE`, `ERROR` and `DELETE` are performed by core only (see "What callers can invoke" in `docs/core-design.md`).
+
 There is no `DELETING`: stopping the actuator in the logic of the transition to `DELETED` is quick and idempotent, and a trigger owns nothing else.
 
 ## Firing

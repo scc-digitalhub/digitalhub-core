@@ -29,7 +29,9 @@ import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
+import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.metrics.ResourceMetrics;
 import it.smartcommunitylabdhub.metrics.ResourceMetricsService;
@@ -40,6 +42,7 @@ import jakarta.annotation.Nullable;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -126,6 +129,19 @@ public class RunController {
         return runManager.delete(run.getId());
     }
 
+    @Operation(
+        summary = "List the actions supported on a specific run",
+        description = "Return the actions callers can perform on the run, each with the states it is available " +
+        "from (empty for any state), the schema of its input when it takes one and the entity of its result. " +
+        "The list depends on the kind, not on the current state: compare the states with the state of the run."
+    )
+    @GetMapping(path = "/{id}/actions")
+    public List<ActionInfo> actionsOnRun(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id)
+        throws NoSuchEntityException, StoreException {
+        Run run = runManager.get(id);
+        return lifecycleManager.actions(run);
+    }
+
     @Operation(summary = "Perform action on a specific run")
     @PostMapping(path = "/{id}/{action}")
     public Run performOnRun(
@@ -134,8 +150,14 @@ public class RunController {
     ) throws NoSuchEntityException, StoreException {
         Run run = runManager.get(id);
 
+        //only supported actions: whether the action is valid in the current state is up to the lifecycle
+        String name = action.toUpperCase();
+        if (lifecycleManager.actions(run).stream().noneMatch(a -> a.name().equals(name))) {
+            throw new InvalidTransitionException(null, null, "Action " + name + " not supported for " + run.getKind());
+        }
+
         // via manager
-        return lifecycleManager.perform(run, action.toUpperCase());
+        return lifecycleManager.perform(run, name);
     }
 
     @Operation(summary = "Get resource metrics", description = "Get metrics for a run")

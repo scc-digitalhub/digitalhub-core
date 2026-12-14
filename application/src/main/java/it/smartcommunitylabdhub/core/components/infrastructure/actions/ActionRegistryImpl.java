@@ -6,15 +6,20 @@
 
 package it.smartcommunitylabdhub.core.components.infrastructure.actions;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.github.victools.jsonschema.generator.SchemaGenerator;
 import it.smartcommunitylabdhub.commons.annotations.common.ActionType;
 import it.smartcommunitylabdhub.commons.infrastructure.Action;
 import it.smartcommunitylabdhub.commons.infrastructure.ActionRegistry;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
+import it.smartcommunitylabdhub.commons.utils.SchemaUtils;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
@@ -61,6 +66,7 @@ public class ActionRegistryImpl<D extends BaseDTO>
     @SuppressWarnings("unchecked")
     public void afterSingletonsInstantiated() {
         Map<String, Map<String, ActionDefinition<D>>> staging = new HashMap<>();
+        SchemaGenerator generator = SchemaUtils.generator();
 
         applicationContext
             .getBeansWithAnnotation(ActionType.class)
@@ -80,6 +86,13 @@ public class ActionRegistryImpl<D extends BaseDTO>
                     .as(Action.class)
                     .getGeneric(1)
                     .resolve(Serializable.class);
+                //output type as well
+                Class<? extends BaseDTO> outputType = (Class<? extends BaseDTO>) ResolvableType.forClass(target)
+                    .as(Action.class)
+                    .getGeneric(2)
+                    .resolve(BaseDTO.class);
+                //schema of the input, generated once at registration
+                JsonNode inputSchema = inputType != Serializable.class ? generator.generateSchema(inputType) : null;
                 Set<String> states = Set.of(annotation.states());
                 String[] kinds = annotation.kinds().length > 0 ? annotation.kinds() : new String[] { ANY };
 
@@ -88,7 +101,9 @@ public class ActionRegistryImpl<D extends BaseDTO>
                         action,
                         (Action<D, ?, ?>) bean,
                         states,
-                        inputType
+                        inputType,
+                        inputSchema,
+                        outputType
                     );
                     Map<String, ActionDefinition<D>> byKind = staging.computeIfAbsent(action, k -> new HashMap<>());
                     for (String kind : kinds) {
@@ -125,5 +140,16 @@ public class ActionRegistryImpl<D extends BaseDTO>
         //kind specific wins over any kind
         ActionDefinition<D> definition = kind != null ? byKind.get(kind) : null;
         return definition != null ? definition : byKind.get(ANY);
+    }
+
+    @Override
+    public List<ActionDefinition<D>> getActions(@Nullable String kind) {
+        return actions
+            .keySet()
+            .stream()
+            .sorted()
+            .map(action -> getAction(action, kind))
+            .filter(Objects::nonNull)
+            .toList();
     }
 }

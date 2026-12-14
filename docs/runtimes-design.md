@@ -21,6 +21,8 @@ Kinds and relations are never derived from names (kind prefixes, `<task kind>:ru
 - **Commands**: `run`, `stop`, `resume`, `delete` produce the runnable for the framework. `delete` may return `null` when nothing is left to delete. `resume` is unsupported unless the runtime overrides it.
 - **Status**: callbacks (`onRunning`, `onComplete`, …) return the runtime status `Z` contributed to the run, from the observed runnable.
 
+The run FSM (`BaseRunState`) offers `BUILD`, `RUN`, `STOP` and `RESUME` to callers as actions; `DELETE` and `ERROR` stay internal (see "What callers can invoke" in `docs/core-design.md`). Runtimes building their own states keep the same marks.
+
 ## Credentials and configurations
 
 Runtimes never inject default credentials or platform configurations into runnables: the core post processors do it (`RunCredentialsPostProcessor`, `RunConfigurationPostProcessor`, see [core-design.md](core-design.md) "The step pipeline"). A runtime managing credentials itself (Hera, KFP pipelines, with restricted credentials) sets them on the runnable, and they are kept.

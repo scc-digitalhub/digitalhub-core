@@ -60,6 +60,7 @@ public class TriggerStateRunning<
             //(STOP)->STOPPED
             new Transition.Builder<String, String, Trigger>()
                 .event(TriggerEvent.STOP.name())
+                .actionable()
                 .nextState(TriggerState.STOPPED.name())
                 .withInternalLogic((currentState, nextState, event, trigger, i) -> {
                     //runtime callback
