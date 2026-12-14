@@ -29,13 +29,16 @@ import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.components.websocket.UserNotificationService;
+import it.smartcommunitylabdhub.core.websocket.WebSocketSessionExpiry;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -49,10 +52,12 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
@@ -65,6 +70,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.StompWebSocketEndpointRegistration;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -72,6 +78,9 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     public static final String WS_PATH = "/ws";
+
+    //session attribute set when CONNECT authenticated with the credentials in its header
+    private static final String SESSION_AUTHENTICATED = WebSocketConfig.class.getName() + ".AUTHENTICATED";
 
     //TODO completare configurazione (es. timeout)
     @Value("${security.api.cors.origins}")
@@ -93,9 +102,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         //endpoint for a client to connect for the handshake
         StompWebSocketEndpointRegistration endpoint = registry.addEndpoint(WS_PATH);
+        //same origins as the API CORS: patterns (ex. http://localhost:[*]), same origin only when unset
         if (StringUtils.hasText(corsOrigins)) {
             Set<String> origins = StringUtils.commaDelimitedListToSet(corsOrigins);
-            endpoint.setAllowedOrigins(origins.toArray(String[]::new));
+            endpoint.setAllowedOriginPatterns(origins.toArray(String[]::new));
         }
     }
 
@@ -104,10 +114,31 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         //make sure messages are delivered in-order
         config.setPreservePublishOrder(true);
 
-        //enable broker for calls and notifications
-        config.enableSimpleBroker(SecurityConfig.API_PREFIX, UserNotificationService.PREFIX);
-        config.setApplicationDestinationPrefixes(SecurityConfig.API_PREFIX);
+        //enable broker for notifications only: clients receive, they never publish
+        //(no application destinations: nothing handles client messages)
+        config.enableSimpleBroker(UserNotificationService.PREFIX);
         config.setUserDestinationPrefix(UserNotificationService.USER_PREFIX);
+    }
+
+    @Bean
+    public WebSocketSessionExpiry webSocketSessionExpiry() {
+        return new WebSocketSessionExpiry();
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        if (securityProperties.isRequired()) {
+            //track sessions to close them when their credentials expire
+            registration.addDecoratorFactory(webSocketSessionExpiry());
+        }
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        if (securityProperties.isRequired()) {
+            //drop messages to sessions whose credentials expired, until they are closed
+            registration.interceptors(webSocketSessionExpiry());
+        }
     }
 
     @Override
@@ -157,7 +188,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             }
 
             UserAuthenticationManager authManager = authenticationManagerBuilder.build(providers);
-            AuthInterceptor authInterceptor = new AuthInterceptor(authManager);
+            AuthInterceptor authInterceptor = new AuthInterceptor(authManager, webSocketSessionExpiry());
             authInterceptor.setConverters(converters);
             registration.interceptors(authInterceptor);
         }
@@ -169,9 +200,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
         private final AuthenticationManager authManager;
 
-        public AuthInterceptor(AuthenticationManager authManager) {
+        private final WebSocketSessionExpiry sessionExpiry;
+
+        public AuthInterceptor(AuthenticationManager authManager, WebSocketSessionExpiry sessionExpiry) {
             Assert.notNull(authManager, "authentication manager can not be null");
+            Assert.notNull(sessionExpiry, "session expiry can not be null");
             this.authManager = authManager;
+            this.sessionExpiry = sessionExpiry;
         }
 
         public void setConverters(List<AuthenticationConverter> converters) {
@@ -184,53 +219,112 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
             //inject auth token on connect, will be propagated to ws session
             if (StompCommand.CONNECT == accessor.getCommand()) {
-                // //figure out auth type, or anonymous
-                // AbstractAuthenticationToken token = new AnonymousAuthenticationToken(
-                //     "anonymous",
-                //     "anonymous",
-                //     Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))
-                // );
-
-                String header = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
-                if (header != null) {
-                    //mock request
-                    MockHttpServletRequest request = new MockHttpServletRequest();
-                    request.addHeader(HttpHeaders.AUTHORIZATION, header);
-
-                    //fetch token from converters
-                    Authentication auth = converters
-                        .stream()
-                        .map(c -> c.convert(request))
-                        .filter(t -> t != null)
-                        .findFirst()
-                        .orElse(null);
-
-                    if (auth != null) {
-                        //validate
-                        Authentication authentication = authManager.authenticate(auth);
-
-                        //inject
-                        accessor.setHeader("simpUser", authentication);
-                        accessor.setUser(authentication);
-                    }
-                    //     //basic
-                    //     token = basicAuthenticationConverter.convert(request);
-
-                    //     if (token == null) {
-                    //         //bearer
-                    //         String bearer = bearerTokenResolver.resolve(request);
-                    //         if (bearer != null) {
-                    //             token = new BearerTokenAuthenticationToken(bearer);
-                    //         }
-                    //     }
-                }
-                // accessor.setUser(token);
-
-                // write
-                // accessor.setHeader("simpUser", auth);
+                connect(accessor);
+            } else if (securityProperties.isRequired() && StompCommand.DISCONNECT != accessor.getCommand()) {
+                checkConnected(accessor);
             }
 
             return message;
+        }
+
+        private void connect(StompHeaderAccessor accessor) {
+            // //figure out auth type, or anonymous
+            // AbstractAuthenticationToken token = new AnonymousAuthenticationToken(
+            //     "anonymous",
+            //     "anonymous",
+            //     Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"))
+            // );
+
+            Authentication authentication = null;
+            String header = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
+            if (header != null) {
+                authentication = authenticate(accessor, header);
+            }
+
+            //credentials come only from the CONNECT header: the user Spring sets from the
+            //handshake (ex. an HTTP session cookie) is never trusted, it carries no expiry
+            if (securityProperties.isRequired()) {
+                if (authentication == null) {
+                    throw new AccessDeniedException("missing or invalid credentials");
+                }
+
+                markAuthenticated(accessor);
+            }
+            // accessor.setUser(token);
+
+            // write
+            // accessor.setHeader("simpUser", auth);
+        }
+
+        private Authentication authenticate(StompHeaderAccessor accessor, String header) {
+            //mock request
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader(HttpHeaders.AUTHORIZATION, header);
+
+            //fetch token from converters
+            Authentication auth = converters
+                .stream()
+                .map(c -> c.convert(request))
+                .filter(t -> t != null)
+                .findFirst()
+                .orElse(null);
+
+            if (auth == null) {
+                return null;
+            }
+
+            //validate
+            Authentication authentication = authManager.authenticate(auth);
+
+            //inject
+            accessor.setHeader("simpUser", authentication);
+            accessor.setUser(authentication);
+
+            //authorities are kept for the session: end it when the token expires
+            if (auth instanceof BearerTokenAuthenticationToken bearer && jwtTokenService != null) {
+                Jwt jwt = jwtTokenService.getDecoder().decode(bearer.getToken());
+                sessionExpiry.expireAt(accessor.getSessionId(), jwt.getExpiresAt());
+            }
+            //     //basic
+            //     token = basicAuthenticationConverter.convert(request);
+
+            //     if (token == null) {
+            //         //bearer
+            //         String bearer = bearerTokenResolver.resolve(request);
+            //         if (bearer != null) {
+            //             token = new BearerTokenAuthenticationToken(bearer);
+            //         }
+            //     }
+
+            return authentication;
+        }
+
+        private void checkConnected(StompHeaderAccessor accessor) {
+            //only sessions authenticated by a CONNECT header: any other user would be the
+            //handshake one. Spring already refuses frames before a successful CONNECT and
+            //closes the session when CONNECT fails: this does not rely on it
+            if (!isAuthenticated(accessor)) {
+                throw new AccessDeniedException("not connected");
+            }
+
+            //the session is about to be closed: refuse anything it sends meanwhile
+            if (sessionExpiry.isExpired(accessor.getSessionId())) {
+                throw new AccessDeniedException("credentials expired");
+            }
+        }
+
+        private void markAuthenticated(StompHeaderAccessor accessor) {
+            Map<String, Object> attributes = accessor.getSessionAttributes();
+            if (attributes == null) {
+                throw new AccessDeniedException("no session");
+            }
+
+            attributes.put(SESSION_AUTHENTICATED, Boolean.TRUE);
+        }
+
+        private boolean isAuthenticated(StompHeaderAccessor accessor) {
+            Map<String, Object> attributes = accessor.getSessionAttributes();
+            return attributes != null && Boolean.TRUE.equals(attributes.get(SESSION_AUTHENTICATED));
         }
     }
 }

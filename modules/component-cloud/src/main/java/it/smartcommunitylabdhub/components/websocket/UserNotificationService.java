@@ -31,6 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 @Slf4j
@@ -38,6 +39,12 @@ public class UserNotificationService {
 
     public static final String PREFIX = "/notifications";
     public static final String USER_PREFIX = "/user/";
+
+    /**
+     * Pattern of the project-scoped destinations, with the project as variable
+     */
+    public static final String PROJECT_VARIABLE = "project";
+    public static final String PROJECT_PATTERN = PREFIX + "/{" + PROJECT_VARIABLE + "}/**";
 
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -56,6 +63,13 @@ public class UserNotificationService {
             return;
         }
 
+        //broadcasts are scoped to the project: subscriptions are authorized per project
+        String project = notification.getDto().getProject();
+        if (!StringUtils.hasText(project)) {
+            log.warn("notification has no project");
+            return;
+        }
+
         Class<? extends BaseDTO> clazz = notification.getDto().getClass();
         String entityName = EntityUtils.getEntityName(clazz);
 
@@ -65,8 +79,8 @@ public class UserNotificationService {
         }
 
         //send whole event as payload
-        broadcast(buildDestination(entityName, notification.getDto().getId()), notification);
-        broadcast(buildDestination(entityName), notification);
+        broadcast(projectDestination(project, entityName, notification.getDto().getId()), notification);
+        broadcast(projectDestination(project, entityName), notification);
     }
 
     public void broadcast(String destination, Serializable payload) {
@@ -136,14 +150,26 @@ public class UserNotificationService {
         }
     }
 
-    private String buildDestination(String name) {
+    /**
+     * Destination of the changes to the entities of a kind in a project:
+     * /notifications/{project}/{entity}s. The first segment is always the project,
+     * also for the project itself (/notifications/{project}/projects/{project}).
+     */
+    public static String projectDestination(String project, String name) {
         //use simple name  (pluralized) as dest
-        return PREFIX + "/" + name.toLowerCase() + "s";
+        return PREFIX + "/" + project + "/" + name.toLowerCase() + "s";
     }
 
-    private String buildDestination(String name, String id) {
-        //use simple name  (pluralized) as dest
-        return buildDestination(name) + "/" + id;
+    /**
+     * Destination of the changes to one entity: /notifications/{project}/{entity}s/{id}.
+     */
+    public static String projectDestination(String project, String name, String id) {
+        return projectDestination(project, name) + "/" + id;
+    }
+
+    private String buildDestination(String name) {
+        //user destinations: /user/notifications/{entity}s, resolved per user by the broker
+        return PREFIX + "/" + name.toLowerCase() + "s";
     }
 
     private String buildDestination(Class<? extends BaseDTO> clazz) {
