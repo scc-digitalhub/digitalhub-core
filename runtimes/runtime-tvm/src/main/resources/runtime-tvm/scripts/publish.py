@@ -93,6 +93,12 @@ def core_request(method: str, path: str, *, timeout: int = 30, **kwargs) -> Any:
     return response.json() if response.content else None
 
 
+def retryable(error: requests.RequestException) -> bool:
+    if isinstance(error, (requests.ConnectionError, requests.Timeout)):
+        return True
+    return error.response is not None and error.response.status_code in RETRYABLE
+
+
 def send_file(info: dict, content: BinaryIO, filename: str) -> requests.Response:
     """Never forward CORE credentials or expose a signed URL in an upload error."""
     empty = content.seek(0, os.SEEK_END) == 0
@@ -103,9 +109,8 @@ def send_file(info: dict, content: BinaryIO, filename: str) -> requests.Response
             response.raise_for_status()
             return response
         except requests.RequestException as error:
-            status = error.response.status_code if error.response is not None else None
-            transient = isinstance(error, (requests.ConnectionError, requests.Timeout)) or status in RETRYABLE
-            if not transient or attempt == 2:
+            if attempt == 2 or not retryable(error):
+                status = error.response.status_code if error.response is not None else None
                 raise RuntimeError(f"Upload failed for {filename}: HTTP {status}" if status else
                                    f"Upload failed for {filename}: {type(error).__name__}") from None
         time.sleep(0.5 * (attempt + 1))
@@ -174,11 +179,8 @@ def register_model(collection: str, descriptor: dict, *, has_artifacts: bool = T
             if not path or path != descriptor["spec"].get("path", path):
                 raise RuntimeError("CORE did not confirm the model storage path")
             return model
-        except requests.HTTPError as error:
-            if error.response is None or error.response.status_code not in RETRYABLE or attempt == 2:
-                raise
-        except (requests.ConnectionError, requests.Timeout):
-            if attempt == 2:
+        except (requests.HTTPError, requests.ConnectionError, requests.Timeout) as error:
+            if attempt == 2 or not retryable(error):
                 raise
         time.sleep(0.5 * (attempt + 1))
 
@@ -186,6 +188,10 @@ def register_model(collection: str, descriptor: dict, *, has_artifacts: bool = T
 def update_model_status(api: str, model: dict, state: str, **fields) -> dict:
     model = {**model, "status": {**(model.get("status") or {}), **fields, "state": state}}
     return core_request("PUT", api, json=model)
+
+
+def run_output(run: dict, output: str) -> Any:
+    return ((run.get("status") or {}).get("outputs") or {}).get(output)
 
 
 def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str | None = None) -> str:
@@ -198,7 +204,7 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
     project_path = quote(project, safe="")
     run_path = f"{project_path}/runs/{quote(run_id, safe='')}"
     run = core_request("GET", run_path)
-    previous = ((run.get("status") or {}).get("outputs") or {}).get(output)
+    previous = run_output(run, output)
     collection = project_path + "/models"
     if previous is not None:
         # Keep the version already recorded by an older publisher.
@@ -274,7 +280,7 @@ def set_run_output(project: str, run_id: str, output: str, value: str) -> None:
     for attempt in range(3):
         try:
             run = core_request("GET", path, timeout=15)
-            previous = ((run.get("status") or {}).get("outputs") or {}).get(output)
+            previous = run_output(run, output)
             if previous == value:
                 return
             if previous is not None:
@@ -284,15 +290,12 @@ def set_run_output(project: str, run_id: str, output: str, value: str) -> None:
                 "status": {"outputs": {output: value}},
             }
             updated = core_request("PATCH", path, json=patch, timeout=15)
-            if ((updated.get("status") or {}).get("outputs") or {}).get(output) == value:
+            if run_output(updated, output) == value:
                 return
             if attempt == 2:
                 raise RuntimeError(f"CORE did not confirm run {run_id} output {output} = {value}")
-        except requests.HTTPError as error:
-            if error.response is None or error.response.status_code not in RETRYABLE or attempt == 2:
-                raise
-        except (requests.ConnectionError, requests.Timeout):
-            if attempt == 2:
+        except (requests.HTTPError, requests.ConnectionError, requests.Timeout) as error:
+            if attempt == 2 or not retryable(error):
                 raise
         time.sleep(0.5 * (attempt + 1))
 
