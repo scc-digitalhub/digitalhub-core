@@ -1,0 +1,121 @@
+{
+    "@context": {
+        "@language": "en",
+        "@vocab": "https://schema.org/",
+        "sc": "https://schema.org/",
+        "cr": "http://mlcommons.org/croissant/",
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "healthdcatap": "http://healthdataportal.eu/ns/health#",
+        "thf": "https://thf.fbk.eu/ns#",
+        "citeAs": "cr:citeAs",
+        "column": "cr:column",
+        "conformsTo": "dct:conformsTo",
+        "data": { "@id": "cr:data", "@type": "@json" },
+        "dataType": { "@id": "cr:dataType", "@type": "@vocab" },
+        "equivalentProperty": "cr:equivalentProperty",
+        "examples": { "@id": "cr:examples", "@type": "@json" },
+        "extract": "cr:extract",
+        "field": "cr:field",
+        "fileObject": "cr:fileObject",
+        "fileProperty": "cr:fileProperty",
+        "fileSet": "cr:fileSet",
+        "format": "cr:format",
+        "includes": "cr:includes",
+        "isLiveDataset": "cr:isLiveDataset",
+        "jsonPath": "cr:jsonPath",
+        "key": "cr:key",
+        "md5": "cr:md5",
+        "parentField": "cr:parentField",
+        "path": "cr:path",
+        "rai": "http://mlcommons.org/croissant/RAI/",
+        "recordSet": "cr:recordSet",
+        "references": "cr:references",
+        "regex": "cr:regex",
+        "repeated": "cr:repeated",
+        "replace": "cr:replace",
+        "samplingRate": "cr:samplingRate",
+        "separator": "cr:separator",
+        "source": "cr:source",
+        "subField": "cr:subField",
+        "transform": "cr:transform",
+        "theme": "dcat:theme",
+        "language": "dct:language",
+        "accessRights": "dct:accessRights",
+        "healthTheme": "healthdcatap:healthTheme"
+    },
+    "@id": "https://example.org/thf/minimal/observations",
+    "@type": ["sc:Dataset"],
+    "conformsTo": ["http://mlcommons.org/croissant/1.0"],
+    "name": "Synthetic observations",
+    "description": "A tiny synthetic table of participant ages.",
+    "license": ["https://creativecommons.org/publicdomain/zero/1.0/"],
+    "dct:license": [
+        { "@id": "https://creativecommons.org/publicdomain/zero/1.0/" }
+    ],
+    "url": "https://example.org/thf/minimal/observations",
+    "datePublished": "2026-11-12",
+    "version": "1.0.0",
+    "dcat:version": "1.0.0",
+    "publisher": {
+        "@type": "sc:Organization",
+        "@id": "https://example.org/organizations/thf",
+        "name": "Example research institute"
+    },
+    "dct:publisher": { "@id": "https://example.org/organizations/thf" },
+    "creator": [
+        {
+            "@type": "sc:Person",
+            "@id": "https://example.org/people/researcher",
+            "name": "Example researcher"
+        }
+    ],
+    "dct:creator": [{ "@id": "https://example.org/people/researcher" }],
+    "theme": ["https://example.org/themes/health"],
+    "language": ["eng"],
+    "accessRights": "public",
+    "healthTheme": ["https://example.org/health/cohort"],
+    "distribution": [
+        {
+            "@id": "https://example.org/thf/minimal/observations.csv",
+            "@type": ["cr:FileObject"],
+            "name": "observations.csv",
+            "contentUrl": "https://example.org/thf/minimal/observations.csv",
+            "encodingFormat": "text/csv",
+            "sha256": "1377f9b51821ef321aa3b124127aeccc96f19238120f4c41ee7ba97498a62eec"
+        }
+    ],
+    "recordSet": [
+        {
+            "@id": "observations",
+            "@type": "cr:RecordSet",
+            "name": "observations",
+            "field": [
+                {
+                    "@id": "observations/subject_id",
+                    "@type": "cr:Field",
+                    "name": "subject_id",
+                    "dataType": "sc:Text",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/minimal/observations.csv"
+                        },
+                        "extract": { "column": "subject_id" }
+                    }
+                },
+                {
+                    "@id": "observations/age",
+                    "@type": "cr:Field",
+                    "name": "age",
+                    "dataType": "sc:Integer",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/minimal/observations.csv"
+                        },
+                        "extract": { "column": "age" }
+                    }
+                }
+            ]
+        }
+    ]
+}

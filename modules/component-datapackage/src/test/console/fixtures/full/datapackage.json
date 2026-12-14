@@ -1,0 +1,210 @@
+{
+    "@context": {
+        "@vocab": "https://thf.fbk.eu/ns#",
+        "thf": "https://thf.fbk.eu/ns#",
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "sc": "https://schema.org/",
+        "dpv": "https://w3id.org/dpv#",
+        "identifier": "dct:identifier",
+        "title": "dct:title",
+        "description": "dct:description",
+        "version": "dcat:version",
+        "issued": "dct:issued",
+        "modified": "dct:modified",
+        "landingPage": "dcat:landingPage",
+        "language": "dct:language",
+        "keyword": "dcat:keyword",
+        "theme": "dcat:theme",
+        "publisher": "dct:publisher",
+        "creator": "dct:creator",
+        "contributor": "dct:contributor",
+        "contactPoint": "dcat:contactPoint",
+        "contentUrl": "dcat:contentUrl",
+        "hasPart": "dct:hasPart",
+        "hasLegalBasis": "dpv:hasLegalBasis",
+        "hasPurpose": "dpv:hasPurpose",
+        "hasProcessing": "dpv:hasProcessing",
+        "hasRecipient": "dpv:hasRecipient",
+        "hasDataSubject": "dpv:hasDataSubject"
+    },
+    "@id": "https://example.org/thf/full",
+    "@type": ["thf:DataPackage"],
+    "identifier": ["full-package", "doi:10.0000/example-package"],
+    "title": "Synthetic cohort and vital signs",
+    "description": "An illustrative research package containing synthetic participants and vital signs; it contains no real health records.",
+    "version": "1.1.0",
+    "issued": "2026-01-15",
+    "modified": "2026-11-12",
+    "landingPage": "https://example.org/catalogue/full",
+    "language": ["eng", "ita"],
+    "keyword": ["synthetic data", "cohort", "blood pressure"],
+    "theme": [
+        "https://example.org/themes/health",
+        "https://example.org/themes/research"
+    ],
+    "project": {
+        "@id": "https://example.org/projects/synthetic-cohort",
+        "projectId": "SYN-001",
+        "acronym": "SYNCOHORT",
+        "objective": "Demonstrate interoperable research data descriptions.",
+        "researchQuestion": [
+            "How can cohort and vital-sign metadata be linked?"
+        ],
+        "protocolReference": ["https://example.org/protocols/syn-001"],
+        "ethicsApproval": [
+            {
+                "committee": "Example review committee",
+                "referenceNumber": "EXAMPLE-001",
+                "decisionDate": "2026-01-10",
+                "documentURI": "https://example.org/documents/ethics-example"
+            }
+        ],
+        "startDate": "2026-01-01",
+        "endDate": "2027-12-31"
+    },
+    "publisher": {
+        "@id": "https://example.org/organizations/thf",
+        "name": "Example research institute"
+    },
+    "creator": [
+        {
+            "@id": "https://example.org/people/researcher",
+            "name": "Example researcher"
+        }
+    ],
+    "contributor": [
+        {
+            "@id": "https://example.org/people/steward",
+            "name": "Example data steward",
+            "role": "dataSteward"
+        }
+    ],
+    "dataController": {
+        "@id": "https://example.org/organizations/controller",
+        "name": "Example controller"
+    },
+    "dataProcessor": [
+        {
+            "@id": "https://example.org/organizations/processor",
+            "name": "Example processor"
+        }
+    ],
+    "dpo": { "@id": "https://example.org/people/dpo", "name": "Example DPO" },
+    "contactPoint": "mailto:research@example.org",
+    "dataSubjectsPopulation": {
+        "@id": "https://example.org/thf/full#population",
+        "populationType": "synthetic",
+        "inclusionCriteria": "Illustrative adults represented by synthetic records.",
+        "exclusionCriteria": "No real people were recruited.",
+        "ageRange": { "min": 37, "max": 62, "unit": "a" },
+        "sexAtBirthDistribution": { "female": 2, "male": 1 },
+        "genderDistribution": { "notRecorded": 3 },
+        "geographicCoverage": ["https://example.org/regions/trentino"],
+        "temporalCoverage": { "start": "2026-01-01", "end": "2026-01-31" },
+        "sampleSize": 3,
+        "recruitmentMethod": "synthetic-generation",
+        "vulnerableGroups": []
+    },
+    "contentUrl": "https://example.org/thf/full/",
+    "sensitivity": {
+        "dataCategory": ["synthetic", "non-personal"],
+        "specialCategories": ["health"],
+        "sensitivityLevel": "L0-public",
+        "reIdentificationRisk": "negligible",
+        "accessTier": "open",
+        "dataUseConditions": ["https://example.org/terms/research-use"]
+    },
+    "hasPart": [
+        {
+            "@id": "https://example.org/thf/full/participants",
+            "@type": ["sc:DataDownload", "sc:Dataset"],
+            "contentUrl": "participants.json"
+        },
+        {
+            "@id": "https://example.org/thf/full/observations",
+            "@type": ["sc:DataDownload", "sc:Dataset"],
+            "contentUrl": "observations.json"
+        }
+    ],
+    "datasetRelations": [
+        {
+            "source": "https://example.org/thf/full/observations",
+            "target": "https://example.org/thf/full/participants",
+            "relation": "linkedBy",
+            "joinKey": "subject_id"
+        }
+    ],
+    "participation": {
+        "principalInvestigator": "https://example.org/people/researcher",
+        "dataSteward": "https://example.org/people/steward"
+    },
+    "privacy": {
+        "hasLegalBasis": ["https://example.org/legal-basis/illustrative"],
+        "hasPurpose": ["https://example.org/purposes/research-demonstration"],
+        "hasProcessing": ["https://w3id.org/dpv#Analyse"],
+        "hasRecipient": ["https://example.org/recipients/researchers"],
+        "hasDataSubject": ["https://example.org/subjects/synthetic"],
+        "consent": {
+            "form": "Not applicable to synthetic data",
+            "mechanism": "none",
+            "scope": "Demonstration only",
+            "withdrawalProcedureURI": "https://example.org/policies/withdrawal",
+            "dynamicConsentSupported": false
+        },
+        "dpia": {
+            "documentURI": "https://example.org/documents/example-dpia",
+            "date": "2026-01-12",
+            "residualRisk": "negligible"
+        },
+        "reIdentificationRisk": {
+            "assessment": "synthetic illustrative records"
+        },
+        "transferOutsideEEA": false,
+        "dataMinimizationStatement": "Only illustrative variables needed for this example are included.",
+        "securityMeasures": ["access logging", "least privilege"],
+        "breachContact": "mailto:security@example.org"
+    },
+    "fairness": {
+        "protectedAttributes": [
+            {
+                "attribute": "sex_at_birth",
+                "rationale": "Illustrate group representation."
+            }
+        ],
+        "groupRepresentation": { "female": 2, "male": 1 },
+        "samplingBiasAssessment": {
+            "method": "illustrative only",
+            "result": "not representative"
+        },
+        "labelBiasAssessment": { "method": "not applicable" },
+        "measurementBiasAssessment": {
+            "method": "not applicable to fabricated measurements"
+        },
+        "fairnessMetrics": { "status": "not calculated for this example" },
+        "mitigationActions": [
+            {
+                "description": "Do not use for model training or clinical evaluation."
+            }
+        ],
+        "knownLimitations": "Only three fabricated records; no population is represented.",
+        "datasheet": "https://example.org/documents/datasheet",
+        "dataStatement": "https://example.org/documents/data-statement"
+    },
+    "compliance": {
+        "regulatoryFramework": ["illustrative-only"],
+        "standardsConformance": ["Croissant 1.0", "DCAT-AP"],
+        "certifications": ["example-not-a-certification"],
+        "auditTrailURI": "https://example.org/audit/example",
+        "dataAccessAgreement": "https://example.org/agreements/example",
+        "ehdsCategory": ["synthetic health data"],
+        "hdab": { "name": "Illustrative access body" },
+        "retention": {
+            "period": "P1Y",
+            "justification": "Example demonstration",
+            "basis": "Example policy"
+        },
+        "deletionEvidence": "https://example.org/documents/example-deletion",
+        "openStandardsAlignment": ["Croissant 1.0", "DCAT-AP 3"]
+    }
+}

@@ -1,0 +1,40 @@
+{
+    "@context": {
+        "@vocab": "https://thf.fbk.eu/ns#",
+        "thf": "https://thf.fbk.eu/ns#",
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "sc": "https://schema.org/",
+        "identifier": "dct:identifier",
+        "title": "dct:title",
+        "description": "dct:description",
+        "version": "dcat:version",
+        "issued": "dct:issued",
+        "language": "dct:language",
+        "theme": "dcat:theme",
+        "contentUrl": "dcat:contentUrl",
+        "hasPart": "dct:hasPart"
+    },
+    "@id": "https://example.org/thf/minimal",
+    "@type": ["thf:DataPackage"],
+    "identifier": ["minimal-package"],
+    "title": "Minimal synthetic cohort",
+    "description": "A small synthetic dataset for illustrating the THF package format.",
+    "version": "1.0.0",
+    "issued": "2026-11-12",
+    "language": ["eng"],
+    "theme": ["https://example.org/themes/health"],
+    "project": "https://example.org/projects/synthetic-cohort",
+    "contentUrl": "https://example.org/thf/minimal/",
+    "sensitivity": {
+        "dataCategory": ["synthetic", "non-personal"],
+        "sensitivityLevel": "L0-public"
+    },
+    "hasPart": [
+        {
+            "@id": "https://example.org/thf/minimal/observations",
+            "@type": ["sc:DataDownload", "sc:Dataset"],
+            "contentUrl": "observations.json"
+        }
+    ]
+}

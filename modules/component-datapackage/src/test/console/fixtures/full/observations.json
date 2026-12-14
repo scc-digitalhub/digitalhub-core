@@ -1,0 +1,268 @@
+{
+    "@context": {
+        "@language": "en",
+        "@vocab": "https://schema.org/",
+        "sc": "https://schema.org/",
+        "cr": "http://mlcommons.org/croissant/",
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "prov": "http://www.w3.org/ns/prov#",
+        "healthdcatap": "http://healthdataportal.eu/ns/health#",
+        "thf": "https://thf.fbk.eu/ns#",
+        "rai": "http://mlcommons.org/croissant/RAI/",
+        "citeAs": "cr:citeAs",
+        "column": "cr:column",
+        "conformsTo": "dct:conformsTo",
+        "data": { "@id": "cr:data", "@type": "@json" },
+        "dataType": { "@id": "cr:dataType", "@type": "@vocab" },
+        "equivalentProperty": "cr:equivalentProperty",
+        "examples": { "@id": "cr:examples", "@type": "@json" },
+        "extract": "cr:extract",
+        "field": "cr:field",
+        "fileObject": "cr:fileObject",
+        "fileProperty": "cr:fileProperty",
+        "fileSet": "cr:fileSet",
+        "format": "cr:format",
+        "includes": "cr:includes",
+        "isLiveDataset": "cr:isLiveDataset",
+        "jsonPath": "cr:jsonPath",
+        "key": "cr:key",
+        "md5": "cr:md5",
+        "parentField": "cr:parentField",
+        "path": "cr:path",
+        "recordSet": "cr:recordSet",
+        "references": "cr:references",
+        "regex": "cr:regex",
+        "repeated": "cr:repeated",
+        "replace": "cr:replace",
+        "samplingRate": "cr:samplingRate",
+        "separator": "cr:separator",
+        "source": "cr:source",
+        "subField": "cr:subField",
+        "transform": "cr:transform",
+        "identifier": "dct:identifier",
+        "issued": "dct:issued",
+        "modified": "dct:modified",
+        "theme": "dcat:theme",
+        "keyword": "dcat:keyword",
+        "language": "dct:language",
+        "spatial": "dct:spatial",
+        "temporal": "dct:temporal",
+        "accessRights": "dct:accessRights",
+        "byteSize": "dcat:byteSize",
+        "healthTheme": "healthdcatap:healthTheme",
+        "healthCategory": "healthdcatap:healthCategory",
+        "populationCoverage": "healthdcatap:populationCoverage",
+        "numberOfRecords": "healthdcatap:numberOfRecords",
+        "numberOfUniqueIndividuals": "healthdcatap:numberOfUniqueIndividuals",
+        "personalData": "healthdcatap:personalData",
+        "semanticDomain": "thf:semanticDomain",
+        "codeSystems": "thf:codeSystems",
+        "annotationLevel": "thf:annotationLevel",
+        "annotationMethod": "thf:annotationMethod",
+        "annotationConfidence": "thf:annotationConfidence",
+        "semantic": "thf:semantic",
+        "privacyClass": "thf:privacyClass",
+        "tabular": "thf:tabular",
+        "wasDerivedFrom": "prov:wasDerivedFrom",
+        "wasGeneratedBy": "prov:wasGeneratedBy",
+        "wasAttributedTo": "prov:wasAttributedTo",
+        "order": "thf:order",
+        "tool": "thf:tool",
+        "parameters": "thf:parameters",
+        "startedAtTime": "prov:startedAtTime",
+        "endedAtTime": "prov:endedAtTime",
+        "codeReference": "thf:codeReference",
+        "privacy": "thf:privacy",
+        "fairness": "thf:fairness",
+        "compliance": "thf:compliance"
+    },
+    "@id": "https://example.org/thf/full/observations",
+    "@type": ["sc:Dataset", "dcat:Dataset"],
+    "conformsTo": [
+        "http://mlcommons.org/croissant/1.0",
+        "https://specs.frictionlessdata.io/table-schema/"
+    ],
+    "name": "Synthetic systolic blood pressure observations",
+    "citeAs": "Example research institute, Synthetic vital signs, version 1.1.0 (fictional example).",
+    "title": "Synthetic vital signs",
+    "description": "Fabricated systolic blood pressure observations linked to fictional participants.",
+    "identifier": ["SYN-OBSERVATIONS"],
+    "license": ["https://creativecommons.org/publicdomain/zero/1.0/"],
+    "dct:license": [
+        { "@id": "https://creativecommons.org/publicdomain/zero/1.0/" }
+    ],
+    "url": "https://example.org/catalogue/observations",
+    "datePublished": "2026-01-15",
+    "issued": "2026-01-15",
+    "modified": "2026-11-12",
+    "version": "1.1.0",
+    "dcat:version": "1.1.0",
+    "publisher": {
+        "@type": "sc:Organization",
+        "@id": "https://example.org/organizations/thf",
+        "name": "Example research institute"
+    },
+    "dct:publisher": { "@id": "https://example.org/organizations/thf" },
+    "creator": [
+        {
+            "@type": "sc:Person",
+            "@id": "https://example.org/people/researcher",
+            "name": "Example researcher"
+        }
+    ],
+    "dct:creator": [{ "@id": "https://example.org/people/researcher" }],
+    "theme": ["https://example.org/themes/health"],
+    "keyword": ["synthetic", "blood pressure", "LOINC"],
+    "language": ["eng"],
+    "spatial": ["https://example.org/regions/trentino"],
+    "temporal": "2026-01-01/2026-01-31",
+    "accessRights": "public",
+    "healthTheme": ["https://example.org/health/vital-signs"],
+    "healthCategory": ["synthetic-vital-signs"],
+    "populationCoverage": "https://example.org/thf/full#population",
+    "numberOfRecords": 3,
+    "numberOfUniqueIndividuals": 3,
+    "personalData": false,
+    "semanticDomain": "cardiology",
+    "codeSystems": [
+        { "system": "LOINC", "version": "2.78", "url": "https://loinc.org/" }
+    ],
+    "annotationLevel": "field",
+    "annotationMethod": "manual",
+    "annotationConfidence": 1.0,
+    "wasDerivedFrom": [
+        { "@id": "https://example.org/thf/source/synthetic-generator" }
+    ],
+    "wasGeneratedBy": {
+        "@id": "https://example.org/activities/generate-observations",
+        "@type": ["thf:synthetic-tabular"],
+        "order": 1,
+        "description": "Generate three fictional vital-sign records.",
+        "tool": {
+            "name": "Example generator",
+            "version": "1.0.0",
+            "vendor": "Example institute",
+            "uri": "https://example.org/software/generator"
+        },
+        "parameters": { "seed": 42 },
+        "startedAtTime": "2026-01-15T10:01:00Z",
+        "endedAtTime": "2026-01-15T10:01:01Z",
+        "codeReference": "https://example.org/code/commit/abc123"
+    },
+    "wasAttributedTo": {
+        "@id": "https://example.org/agents/generator",
+        "@type": "prov:SoftwareAgent"
+    },
+    "privacy": { "dataMinimizationStatement": "Synthetic values only." },
+    "fairness": {
+        "knownLimitations": "The dataset does not represent clinical measurements."
+    },
+    "compliance": { "standardsConformance": ["Croissant 1.0"] },
+    "tabular": {
+        "tableSchema": "https://specs.frictionlessdata.io/table-schema/",
+        "primaryKey": ["observation_id"],
+        "foreignKeys": [
+            {
+                "fields": ["subject_id"],
+                "reference": {
+                    "resource": "participants",
+                    "fields": ["subject_id"]
+                }
+            }
+        ],
+        "missingValues": ["", "NA"]
+    },
+    "distribution": [
+        {
+            "@id": "https://example.org/thf/full/observations.csv",
+            "@type": ["cr:FileObject"],
+            "name": "observations.csv",
+            "description": "Synthetic vital-sign observations.",
+            "contentUrl": "https://example.org/thf/full/observations.csv",
+            "encodingFormat": "text/csv",
+            "mediaType": "text/csv",
+            "byteSize": 132,
+            "sha256": "87add604a558ae97df1ec62c9e628bde5e9184c1286bf53060d137e22aecd945",
+            "checksum": {
+                "algorithm": "sha256",
+                "value": "87add604a558ae97df1ec62c9e628bde5e9184c1286bf53060d137e22aecd945"
+            }
+        }
+    ],
+    "recordSet": [
+        {
+            "@id": "observations",
+            "@type": "cr:RecordSet",
+            "name": "observations",
+            "description": "One row per fictional observation.",
+            "key": { "@id": "observations/observation_id" },
+            "field": [
+                {
+                    "@id": "observations/observation_id",
+                    "@type": "cr:Field",
+                    "name": "observation_id",
+                    "dataType": "sc:Text",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/observations.csv"
+                        },
+                        "extract": { "column": "observation_id" }
+                    }
+                },
+                {
+                    "@id": "observations/subject_id",
+                    "@type": "cr:Field",
+                    "name": "subject_id",
+                    "dataType": "sc:Text",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/observations.csv"
+                        },
+                        "extract": { "column": "subject_id" }
+                    }
+                },
+                {
+                    "@id": "observations/loinc_code",
+                    "@type": "cr:Field",
+                    "name": "loinc_code",
+                    "dataType": "sc:Text",
+                    "semantic": "https://loinc.org/8480-6",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/observations.csv"
+                        },
+                        "extract": { "column": "loinc_code" }
+                    }
+                },
+                {
+                    "@id": "observations/value",
+                    "@type": "cr:Field",
+                    "name": "value",
+                    "dataType": "sc:Integer",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/observations.csv"
+                        },
+                        "extract": { "column": "value" }
+                    }
+                },
+                {
+                    "@id": "observations/unit",
+                    "@type": "cr:Field",
+                    "name": "unit",
+                    "dataType": "sc:Text",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/observations.csv"
+                        },
+                        "extract": { "column": "unit" }
+                    }
+                }
+            ]
+        }
+    ]
+}

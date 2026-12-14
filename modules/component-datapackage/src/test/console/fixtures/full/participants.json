@@ -1,0 +1,258 @@
+{
+    "@context": {
+        "@language": "en",
+        "@vocab": "https://schema.org/",
+        "sc": "https://schema.org/",
+        "cr": "http://mlcommons.org/croissant/",
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "prov": "http://www.w3.org/ns/prov#",
+        "healthdcatap": "http://healthdataportal.eu/ns/health#",
+        "thf": "https://thf.fbk.eu/ns#",
+        "rai": "http://mlcommons.org/croissant/RAI/",
+        "citeAs": "cr:citeAs",
+        "column": "cr:column",
+        "conformsTo": "dct:conformsTo",
+        "data": { "@id": "cr:data", "@type": "@json" },
+        "dataType": { "@id": "cr:dataType", "@type": "@vocab" },
+        "equivalentProperty": "cr:equivalentProperty",
+        "examples": { "@id": "cr:examples", "@type": "@json" },
+        "extract": "cr:extract",
+        "field": "cr:field",
+        "fileObject": "cr:fileObject",
+        "fileProperty": "cr:fileProperty",
+        "fileSet": "cr:fileSet",
+        "format": "cr:format",
+        "includes": "cr:includes",
+        "isLiveDataset": "cr:isLiveDataset",
+        "jsonPath": "cr:jsonPath",
+        "key": "cr:key",
+        "md5": "cr:md5",
+        "parentField": "cr:parentField",
+        "path": "cr:path",
+        "recordSet": "cr:recordSet",
+        "references": "cr:references",
+        "regex": "cr:regex",
+        "repeated": "cr:repeated",
+        "replace": "cr:replace",
+        "samplingRate": "cr:samplingRate",
+        "separator": "cr:separator",
+        "source": "cr:source",
+        "subField": "cr:subField",
+        "transform": "cr:transform",
+        "identifier": "dct:identifier",
+        "issued": "dct:issued",
+        "modified": "dct:modified",
+        "theme": "dcat:theme",
+        "keyword": "dcat:keyword",
+        "language": "dct:language",
+        "spatial": "dct:spatial",
+        "temporal": "dct:temporal",
+        "accessRights": "dct:accessRights",
+        "byteSize": "dcat:byteSize",
+        "healthTheme": "healthdcatap:healthTheme",
+        "healthCategory": "healthdcatap:healthCategory",
+        "populationCoverage": "healthdcatap:populationCoverage",
+        "minimumTypicalAge": "healthdcatap:minimumTypicalAge",
+        "maximumTypicalAge": "healthdcatap:maximumTypicalAge",
+        "numberOfRecords": "healthdcatap:numberOfRecords",
+        "numberOfUniqueIndividuals": "healthdcatap:numberOfUniqueIndividuals",
+        "personalData": "healthdcatap:personalData",
+        "semanticDomain": "thf:semanticDomain",
+        "codeSystems": "thf:codeSystems",
+        "ontologyAlignment": "thf:ontologyAlignment",
+        "valueSet": "thf:valueSet",
+        "annotationLevel": "thf:annotationLevel",
+        "annotationMethod": "thf:annotationMethod",
+        "annotationConfidence": "thf:annotationConfidence",
+        "semantic": "thf:semantic",
+        "privacyClass": "thf:privacyClass",
+        "tabular": "thf:tabular",
+        "wasDerivedFrom": "prov:wasDerivedFrom",
+        "wasGeneratedBy": "prov:wasGeneratedBy",
+        "wasAttributedTo": "prov:wasAttributedTo",
+        "order": "thf:order",
+        "tool": "thf:tool",
+        "parameters": "thf:parameters",
+        "startedAtTime": "prov:startedAtTime",
+        "endedAtTime": "prov:endedAtTime",
+        "codeReference": "thf:codeReference",
+        "privacy": "thf:privacy",
+        "fairness": "thf:fairness",
+        "compliance": "thf:compliance"
+    },
+    "@id": "https://example.org/thf/full/participants",
+    "@type": ["sc:Dataset", "dcat:Dataset"],
+    "conformsTo": [
+        "http://mlcommons.org/croissant/1.0",
+        "https://specs.frictionlessdata.io/table-schema/"
+    ],
+    "name": "Synthetic participants",
+    "citeAs": "Example research institute, Synthetic participants, version 1.1.0 (fictional example).",
+    "title": "Synthetic participants",
+    "description": "A fabricated cohort with demographic variables.",
+    "identifier": ["SYN-PARTICIPANTS"],
+    "license": ["https://creativecommons.org/publicdomain/zero/1.0/"],
+    "dct:license": [
+        { "@id": "https://creativecommons.org/publicdomain/zero/1.0/" }
+    ],
+    "url": "https://example.org/catalogue/participants",
+    "datePublished": "2026-01-15",
+    "issued": "2026-01-15",
+    "modified": "2026-11-12",
+    "version": "1.1.0",
+    "dcat:version": "1.1.0",
+    "publisher": {
+        "@type": "sc:Organization",
+        "@id": "https://example.org/organizations/thf",
+        "name": "Example research institute"
+    },
+    "dct:publisher": { "@id": "https://example.org/organizations/thf" },
+    "creator": [
+        {
+            "@type": "sc:Person",
+            "@id": "https://example.org/people/researcher",
+            "name": "Example researcher"
+        }
+    ],
+    "dct:creator": [{ "@id": "https://example.org/people/researcher" }],
+    "contributor": [
+        {
+            "@type": "sc:Person",
+            "@id": "https://example.org/people/steward",
+            "name": "Example data steward"
+        }
+    ],
+    "theme": ["https://example.org/themes/health"],
+    "keyword": ["synthetic", "cohort"],
+    "language": ["eng"],
+    "spatial": ["https://example.org/regions/trentino"],
+    "temporal": "2026-01-01/2026-01-31",
+    "accessRights": "public",
+    "healthTheme": ["https://example.org/health/cohort"],
+    "healthCategory": ["synthetic-demographics"],
+    "populationCoverage": "https://example.org/thf/full#population",
+    "minimumTypicalAge": 37,
+    "maximumTypicalAge": 62,
+    "numberOfRecords": 3,
+    "numberOfUniqueIndividuals": 3,
+    "personalData": false,
+    "semanticDomain": "demographics",
+    "codeSystems": [
+        {
+            "system": "HL7 administrative gender",
+            "version": "example",
+            "profile": "example",
+            "url": "https://example.org/codes/sex"
+        }
+    ],
+    "ontologyAlignment": ["https://schema.org/"],
+    "valueSet": ["https://example.org/value-sets/sex"],
+    "annotationLevel": "field",
+    "annotationMethod": "manual",
+    "annotationConfidence": 1.0,
+    "wasDerivedFrom": [
+        { "@id": "https://example.org/thf/source/synthetic-generator" }
+    ],
+    "wasGeneratedBy": {
+        "@id": "https://example.org/activities/generate-participants",
+        "@type": ["thf:synthetic-tabular"],
+        "order": 1,
+        "description": "Generate three fictional participant records.",
+        "tool": {
+            "name": "Example generator",
+            "version": "1.0.0",
+            "vendor": "Example institute",
+            "uri": "https://example.org/software/generator"
+        },
+        "parameters": { "seed": 42 },
+        "startedAtTime": "2026-01-15T10:00:00Z",
+        "endedAtTime": "2026-01-15T10:00:01Z",
+        "codeReference": "https://example.org/code/commit/abc123"
+    },
+    "wasAttributedTo": {
+        "@id": "https://example.org/agents/generator",
+        "@type": "prov:SoftwareAgent"
+    },
+    "privacy": { "dataMinimizationStatement": "Synthetic variables only." },
+    "fairness": {
+        "knownLimitations": "The dataset does not represent a population."
+    },
+    "compliance": { "standardsConformance": ["Croissant 1.0"] },
+    "tabular": {
+        "tableSchema": "https://specs.frictionlessdata.io/table-schema/",
+        "primaryKey": ["subject_id"],
+        "missingValues": ["", "NA"]
+    },
+    "distribution": [
+        {
+            "@id": "https://example.org/thf/full/participants.csv",
+            "@type": ["cr:FileObject"],
+            "name": "participants.csv",
+            "description": "Synthetic participant table.",
+            "contentUrl": "https://example.org/thf/full/participants.csv",
+            "encodingFormat": "text/csv",
+            "mediaType": "text/csv",
+            "byteSize": 58,
+            "sha256": "dcbe3785d7758a1a68a53a9b41e1fc94d76e5df48f1c6739105609b8c3b96a8f",
+            "checksum": {
+                "algorithm": "sha256",
+                "value": "dcbe3785d7758a1a68a53a9b41e1fc94d76e5df48f1c6739105609b8c3b96a8f"
+            }
+        }
+    ],
+    "recordSet": [
+        {
+            "@id": "participants",
+            "@type": "cr:RecordSet",
+            "name": "participants",
+            "description": "One row per fictional participant.",
+            "key": { "@id": "participants/subject_id" },
+            "field": [
+                {
+                    "@id": "participants/subject_id",
+                    "@type": "cr:Field",
+                    "name": "subject_id",
+                    "description": "Fictional subject identifier.",
+                    "dataType": "sc:Text",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/participants.csv"
+                        },
+                        "extract": { "column": "subject_id" }
+                    }
+                },
+                {
+                    "@id": "participants/age",
+                    "@type": "cr:Field",
+                    "name": "age",
+                    "description": "Fictional age in years.",
+                    "dataType": "sc:Integer",
+                    "semantic": "http://snomed.info/id/424144002",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/participants.csv"
+                        },
+                        "extract": { "column": "age" }
+                    }
+                },
+                {
+                    "@id": "participants/sex_at_birth",
+                    "@type": "cr:Field",
+                    "name": "sex_at_birth",
+                    "description": "Fictional sex-at-birth code.",
+                    "dataType": "sc:Text",
+                    "privacyClass": "non-sensitive",
+                    "source": {
+                        "fileObject": {
+                            "@id": "https://example.org/thf/full/participants.csv"
+                        },
+                        "extract": { "column": "sex_at_birth" }
+                    }
+                }
+            ]
+        }
+    ]
+}

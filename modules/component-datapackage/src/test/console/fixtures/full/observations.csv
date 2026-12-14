@@ -1,0 +1,4 @@
+observation_id,subject_id,loinc_code,value,unit
+O001,P001,8480-6,120,mm[Hg]
+O002,P002,8480-6,135,mm[Hg]
+O003,P003,8480-6,110,mm[Hg]
