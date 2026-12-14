@@ -350,7 +350,7 @@ public class JwtTokenService implements InitializingBean {
 
     public SignedJWT generateAccessToken(@NotNull UserAuthentication authentication, List<String> audiences)
         throws JwtTokenServiceException {
-        return generateAccessToken(authentication, List.of(audience), accessTokenDuration);
+        return generateAccessToken(authentication, audiences, accessTokenDuration);
     }
 
     public SignedJWT generateAccessToken(
