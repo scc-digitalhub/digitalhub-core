@@ -24,35 +24,21 @@
 package it.smartcommunitylabdhub.authorization.utils;
 
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+/**
+ * Read the core identity of the current context. Read only: the identity is built only by the identity builder
+ * ({@code UserAuthenticationManager}), never here.
+ */
 public class UserAuthenticationHelper {
 
+    /**
+     * @return the core identity of the current context, null when there is none (ex. anonymous)
+     */
     public static UserAuthentication getUserAuthentication() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-
-        if (auth == null) {
-            return null;
-        }
-
-        if (auth instanceof UserAuthentication) {
-            return (UserAuthentication) auth;
-        }
-
-        //fallback for contexts set without the identity builder (ex. tests): no roles, no attributes
-        //NOTE: the identity builder is the only full source, this flow does not restore roles
-        if (auth instanceof UsernamePasswordAuthenticationToken) {
-            UserAuthentication user = new UserAuthentication(auth.getName(), auth.getAuthorities());
-
-            //update context
-            SecurityContextHolder.getContext().setAuthentication(user);
-
-            return user;
-        }
-
-        return null;
+        return auth instanceof UserAuthentication user ? user : null;
     }
 
     private UserAuthenticationHelper() {}

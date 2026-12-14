@@ -18,6 +18,7 @@ import it.smartcommunitylabdhub.artifacts.Artifact;
 import it.smartcommunitylabdhub.authorization.model.PersonalAccessToken;
 import it.smartcommunitylabdhub.authorization.model.RefreshToken;
 import it.smartcommunitylabdhub.authorization.model.ResourceShareEntity;
+import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.ResourceSharingService;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -114,7 +115,7 @@ class MyUserManagerTest {
         manager.setFinalizers(List.of(projects, entities, shares, record, tokens));
 
         SecurityContextHolder.getContext()
-            .setAuthentication(new UsernamePasswordAuthenticationToken(USER, null, List.of()));
+            .setAuthentication(new UserAuthentication(USER, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
     }
 
     @AfterEach

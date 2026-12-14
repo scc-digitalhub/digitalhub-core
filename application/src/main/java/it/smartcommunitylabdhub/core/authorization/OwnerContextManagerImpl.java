@@ -27,11 +27,8 @@ import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.core.security.BaseOwnerContextManager;
 import jakarta.validation.constraints.NotNull;
-import java.util.Collections;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 /**
@@ -51,12 +48,9 @@ public class OwnerContextManagerImpl extends BaseOwnerContextManager {
     @Override
     protected Authentication authenticate(@NotNull String owner) {
         //restore the full user identity
-        return authenticationManager != null
-            ? authenticationManager.build(owner)
-            : new UsernamePasswordAuthenticationToken(
-                  owner,
-                  null,
-                  Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-              );
+        if (authenticationManager == null) {
+            throw new IllegalStateException("identity builder is required");
+        }
+        return authenticationManager.build(owner);
     }
 }

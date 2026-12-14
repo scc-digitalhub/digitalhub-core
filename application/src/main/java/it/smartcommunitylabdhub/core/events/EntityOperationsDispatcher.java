@@ -29,7 +29,6 @@ import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvid
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.events.EntityOperation;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,9 +38,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ResolvableTypeProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.TransientSecurityContext;
@@ -127,13 +124,10 @@ public class EntityOperationsDispatcher {
         String user = op.getDto().getUser();
         if (user != null) {
             //restore the full user identity
-            Authentication auth = authenticationManager != null
-                ? authenticationManager.build(user)
-                : new UsernamePasswordAuthenticationToken(
-                      user,
-                      null,
-                      Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-                  );
+            if (authenticationManager == null) {
+                throw new IllegalStateException("identity builder is required");
+            }
+            Authentication auth = authenticationManager.build(user);
 
             SecurityContext ctx = new TransientSecurityContext(auth);
             SecurityContextHolder.setContext(ctx);

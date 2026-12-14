@@ -15,6 +15,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
 import it.smartcommunitylabdhub.core.runs.lifecycle.KindAwareRunLifecycleManager;
@@ -23,6 +26,7 @@ import it.smartcommunitylabdhub.runs.RunManager;
 import it.smartcommunitylabdhub.runtimes.events.RunnableChangedEvent;
 import java.io.Serializable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
  * Runnable events never complete a run delete: a DELETED runnable (ex. cleanup of a completed run)
@@ -50,8 +56,17 @@ class RunnableEventListenerTest {
         scheduler = new ThreadPoolTaskScheduler();
         scheduler.initialize();
 
+        //the identity of the run owner, from the identity builder
+        UserAuthenticationManager authenticationManager = mock(UserAuthenticationManager.class);
+        when(authenticationManager.build("alice")).thenReturn(
+            new UserAuthentication("alice", List.of(new SimpleGrantedAuthority("ROLE_USER")))
+        );
+        UserAuthenticationManagerBuilder authenticationManagerBuilder = mock(UserAuthenticationManagerBuilder.class);
+        when(authenticationManagerBuilder.build(any(AuthenticationProvider.class))).thenReturn(authenticationManager);
+
         listener = new RunnableEventListener(runService, runManager);
         listener.setTaskScheduler(scheduler);
+        listener.setAuthenticationManagerBuilder(authenticationManagerBuilder);
     }
 
     @AfterEach

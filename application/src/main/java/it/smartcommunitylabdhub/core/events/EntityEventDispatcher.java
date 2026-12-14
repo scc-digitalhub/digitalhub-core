@@ -28,16 +28,13 @@ import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.core.persistence.BaseEntity;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.TransientSecurityContext;
@@ -106,13 +103,10 @@ public class EntityEventDispatcher {
         String user = event.getEntity().getCreatedBy();
         if (user != null) {
             //restore the full user identity
-            Authentication auth = authenticationManager != null
-                ? authenticationManager.build(user)
-                : new UsernamePasswordAuthenticationToken(
-                      user,
-                      null,
-                      Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-                  );
+            if (authenticationManager == null) {
+                throw new IllegalStateException("identity builder is required");
+            }
+            Authentication auth = authenticationManager.build(user);
 
             SecurityContext ctx = new TransientSecurityContext(auth);
             SecurityContextHolder.setContext(ctx);
