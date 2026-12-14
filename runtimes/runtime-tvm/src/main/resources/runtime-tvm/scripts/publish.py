@@ -213,9 +213,12 @@ def publish_model(kind: str, name: str, folder: Path, spec: dict, consumes: str 
 
     model_id = uuid.uuid5(uuid.NAMESPACE_URL, f"store://{run_path}/outputs/{output}").hex
     api = collection + "/" + model_id
+    relationships = [{"type": "consumes", "dest": consumes}] if consumes else []
+    if kind == "tvm-so" and run.get("key"):
+        relationships.append({"type": "produced_by", "dest": run["key"]})
     descriptor = {
         "id": model_id, "project": project, "name": name, "kind": kind, "spec": dict(spec),
-        "metadata": {"relationships": [{"type": "CONSUMES", "dest": consumes}]} if consumes else {},
+        "metadata": {"relationships": relationships} if relationships else {},
     }
     files = sorted(path for path in folder.rglob("*") if path.is_file())
     model = register_model(collection, descriptor, has_artifacts=bool(files))

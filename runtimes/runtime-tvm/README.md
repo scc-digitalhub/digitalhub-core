@@ -124,6 +124,10 @@ with `tuning_runner: rpc`; that mode ignores the local runner timeout.
 
 Build saves the published IR key in `function.spec.ir_model`. Compile uses that IR or a Run's explicit `ir_model_path`. Each Compile publishes its versioned key in `run.status.outputs.compiled_so`. The completion callback adds an entry to `function.status.compiled_models`, keyed by Compile Run ID, with the input IR, effective target, compiled Model key and request time.
 
+Deleting a Compile Run removes its entry from `function.status.compiled_models`. The published `tvm-so` Model remains available by key. If the Run no longer identifies the exact Function version, deletion skips the Function update.
+
+New `tvm-so` Models link to their Compile Run through `produced_by`. Deleting the Model removes the corresponding entry when the Run output and the Function both reference that Model version. The Run keeps its output history. Neither operation changes other compilations or the Function's IR. Older Models without this link can leave a stale entry until the Compile Run is deleted.
+
 Each new entry stores the target as a JSON object. Serve also accepts older entries containing the same target as JSON text. A stale or invalid entry is skipped when choosing a Model. For a single YOLO IR, the index can hold all four of these targets:
 
 | Destination | LLVM host | GPU architecture | Serving preset |
@@ -357,19 +361,19 @@ family still needs its LLVM backend, linker/sysroot, runtime build and tests.
 | CORE environment variable | Default |
 | --- | --- |
 | `SPRING_CONFIG_ADDITIONAL_LOCATION` | No additional TVM file; bundled YAML supplies the catalogue |
-| `RUNTIME_TVM_BUILDER_ONNX`, `RUNTIME_TVM_BUILDER_TFLITE`, `RUNTIME_TVM_COMPILER` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.2-tvm0.26.0` |
-| `RUNTIME_TVM_SERVE` | `ghcr.io/scc-digitalhub/tvm-runtime-go:0.16.2-tvm0.26.0` |
-| `RUNTIME_TVM_COMPILER_CUDA` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.2-tvm0.26.0-cuda13.2.1` |
-| `RUNTIME_TVM_SERVE_CUDA` | `ghcr.io/scc-digitalhub/tvm-runtime-go-cuda:0.16.2-tvm0.26.0-cuda13.2.1` |
+| `RUNTIME_TVM_BUILDER_ONNX`, `RUNTIME_TVM_BUILDER_TFLITE`, `RUNTIME_TVM_COMPILER` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.3-tvm0.26.0` |
+| `RUNTIME_TVM_SERVE` | `ghcr.io/scc-digitalhub/tvm-runtime-go:0.16.3-tvm0.26.0` |
+| `RUNTIME_TVM_COMPILER_CUDA` | `ghcr.io/scc-digitalhub/tvm-toolkit:0.16.3-tvm0.26.0-cuda13.2.1` |
+| `RUNTIME_TVM_SERVE_CUDA` | `ghcr.io/scc-digitalhub/tvm-runtime-go-cuda:0.16.3-tvm0.26.0-cuda13.2.1` |
 | `RUNTIME_TVM_HOME_DIR` | `/shared` |
 | `RUNTIME_TVM_VOLUME_SIZE` | `4Gi` |
 | `RUNTIME_TVM_USER_ID`, `RUNTIME_TVM_GROUP_ID` | Platform Kubernetes user/group |
 
-Each Run can override its image. Set `RUNTIME_TVM_SERVE` to
-`ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.2-tvm0.26.0` to use Rust globally.
+Each Run can override its image. To use Rust by default, set
+`RUNTIME_TVM_SERVE` to `ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.3-tvm0.26.0`
+and `RUNTIME_TVM_SERVE_CUDA` to `ghcr.io/scc-digitalhub/tvm-runtime-rust:0.16.3-tvm0.26.0-cuda13.2.1`.
 These images bundle Apache TVM 0.26.0. Tags include the codebase version and
-the TVM version; CUDA images also include the CUDA version. The Go development
-tag identifies source commit `d029e960cab3` after release `0.16.1`.
+the TVM version. CUDA images also include the CUDA version.
 The default toolkit and serving tags include Linux AMD64 and ARM64 images.
 The CPU serving tag also includes ARMv7. The node selected by the profile pulls
 the variant for its own CPU. A compile Job on AMD64 targeting Orin therefore
@@ -381,7 +385,8 @@ Storage uses the platform's default store; there is no TVM bucket setting.
 
 | Location | Responsibility |
 | --- | --- |
-| `TvmRuntime` | Run lifecycle and Function reference updates |
+| `TvmRuntime` | Run lifecycle callbacks |
+| `TvmModelReferences`, `TvmCompiledModelFinalizer` | Record, select and remove compiled Model references |
 | `runners/` | Build/compile Jobs and serve Deployment/Service |
 | `specs/`, `src/main/resources/runtime-tvm/*/uiSchema.json` | Function, Task, Run and Model schemas |
 | `config/` | YAML catalogue loading and binding |
