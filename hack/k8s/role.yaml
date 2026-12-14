@@ -43,7 +43,6 @@ rules:
 - apiGroups:
   - "metrics.k8s.io"
   resources:
-  - nodes
   - pods
   verbs:
   - get
@@ -81,3 +80,50 @@ rules:
   - update
   - delete
   - patch
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - gateway.envoyproxy.io
+  resources:
+  - backends
+  - envoyextensionpolicies
+  verbs:
+  - get
+  - list
+  - create
+  - delete
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - httproutes
+  verbs:
+  - get
+  - list
+  - create
+  - delete
+- apiGroups:
+  - aigateway.envoyproxy.io
+  resources:
+  - aigatewayroutes
+  - aiservicebackends
+  verbs:
+  - get
+  - list
+  - create
+  - delete
+- apiGroups:
+  - ray.io
+  resources:
+  - rayjobs
+  - rayservices
+  - rayclusters
+  verbs:
+  - get
+  - list
+  - create
+  - delete
