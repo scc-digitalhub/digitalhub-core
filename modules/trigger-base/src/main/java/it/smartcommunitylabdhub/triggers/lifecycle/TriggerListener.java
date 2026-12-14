@@ -31,7 +31,6 @@ import it.smartcommunitylabdhub.triggers.TriggerManager;
 import it.smartcommunitylabdhub.triggers.infrastructure.TriggerRun;
 import it.smartcommunitylabdhub.triggers.lifecycle.TriggerExecutionEvent;
 import it.smartcommunitylabdhub.triggers.lifecycle.TriggerJob;
-import java.util.Collections;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.function.BiConsumer;
 import lombok.extern.slf4j.Slf4j;
@@ -39,10 +38,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.TransientSecurityContext;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
@@ -85,13 +82,7 @@ public class TriggerListener {
         log.trace("wrap trigger callback for user {}", String.valueOf(user));
         if (user != null) {
             //restore the full user identity
-            Authentication auth = authenticationManager != null
-                ? authenticationManager.build(user)
-                : new UsernamePasswordAuthenticationToken(
-                      user,
-                      null,
-                      Collections.singleton(new SimpleGrantedAuthority("ROLE_USER"))
-                  );
+            Authentication auth = authenticationManager.build(user);
 
             Runnable wrapped = DelegatingSecurityContextRunnable.create(
                 () -> lambda.accept(trigger, run),
