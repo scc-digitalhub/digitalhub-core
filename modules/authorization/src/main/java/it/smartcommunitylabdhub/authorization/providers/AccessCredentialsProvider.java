@@ -72,14 +72,15 @@ public class AccessCredentialsProvider implements ConfigurationProvider, Credent
                 builder.realm(baseUrl);
             }
 
-            //oauth2
+            //oauth2: core token server is always active, client id is needed by every grant
+            builder.clientId(jwtTokenService.getClientId());
+
             if (security.isJwtAuthEnabled()) {
                 authMethods.add("jwt");
             }
 
             if (security.isOidcAuthEnabled()) {
                 authMethods.add("oidc");
-                builder.clientId(jwtTokenService.getClientId());
             }
 
             builder.authenticationMethods(authMethods);

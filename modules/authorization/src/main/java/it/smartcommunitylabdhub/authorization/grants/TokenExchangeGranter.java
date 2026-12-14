@@ -248,14 +248,10 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             throw new IllegalArgumentException("invalid or missing subject_token_type");
         }
 
+        //exchange issues only access tokens: personal access tokens are created via API, never derived
         String tokenType = parameters.getOrDefault("requested_token_type", ACCESS_TOKEN_TYPE);
-        if (!ACCESS_TOKEN_TYPE.equals(tokenType) && !PAT_TYPE.equals(tokenType)) {
+        if (!ACCESS_TOKEN_TYPE.equals(tokenType)) {
             throw new IllegalArgumentException("invalid or missing requested_token_type");
-        }
-
-        //sanity check: disable refresh token for PAT
-        if (PAT_TYPE.equals(tokenType) && withRefresh) {
-            throw new IllegalArgumentException("offline_access scope not allowed for PAT");
         }
 
         log.debug("exchange token request for {}", tokenType);
@@ -277,49 +273,28 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             //internal access token, if any
             Jwt coreJwt = auth instanceof JwtAuthenticationToken jwtAuth &&
                 jwtTokenService != null &&
-                jwtTokenService.getIssuer().equals(String.valueOf(jwtAuth.getToken().getClaim(JwtClaimNames.ISS)))
+                jwtTokenService.getIssuer().equals(jwtAuth.getToken().getClaimAsString(JwtClaimNames.ISS))
                 ? jwtAuth.getToken()
                 : null;
 
-            if (ACCESS_TOKEN_TYPE.equals(tokenType)) {
-                //check subject token in detail
-                if (PAT_TYPE.equals(subjectTokenType)) {
-                    //no refresh token for PAT
-                    withRefresh = false;
-                }
-
-                if (coreJwt != null) {
-                    //no exchange for internal token
-                    throw new IllegalArgumentException("invalid subject token");
-                }
-
-                //token is valid, resolve the identity (login) as context for generation
-                UserAuthentication user = authenticationManager.authenticate(auth);
-
-                //full credentials + refresh
-                TokenResponse response = tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
-                response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
-
-                return response;
+            //no refresh token for PAT
+            if (PAT_TYPE.equals(subjectTokenType)) {
+                withRefresh = false;
             }
-            if (PAT_TYPE.equals(tokenType)) {
-                //authorize only internal token with explicit audience
-                if (coreJwt != null) {
-                    if (!coreJwt.getAudience().contains(jwtTokenService.getExchangeAudience())) {
-                        throw new IllegalArgumentException("invalid subject token");
-                    }
 
-                    //token is valid, resolve the identity as context for generation
-                    UserAuthentication user = authenticationManager.authenticate(auth);
-
-                    //PAT only
-                    TokenResponse response = tokenService.generatePersonalAccessToken(user, List.copyOf(scopes));
-                    response.setIssuedTokenType(PAT_TYPE);
-
-                    return response;
-                }
+            //no exchange for internal token
+            if (coreJwt != null) {
+                throw new IllegalArgumentException("invalid subject token");
             }
-            throw new IllegalArgumentException("invalid or missing subject_token_type");
+
+            //token is valid, resolve the identity (login) as context for generation
+            UserAuthentication user = authenticationManager.authenticate(auth);
+
+            //full credentials + refresh
+            TokenResponse response = tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
+            response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
+
+            return response;
         } catch (AuthenticationException ae1) {
             throw new IllegalArgumentException("invalid or missing subject_token");
         }

@@ -221,7 +221,7 @@ public class AuthorizationCodeGranter implements TokenGranter {
             }
 
             //generate full credentials + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, true);
+            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
         } catch (AuthenticationException ae) {
             throw new IllegalArgumentException("invalid request");
         }

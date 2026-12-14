@@ -103,13 +103,13 @@ Access tokens carry the user, the authorities and the claims produced by the cre
 | `password` | `username`, `password`, `client_id` | basic only |
 | `refresh_token` | refresh token, `client_id` | a new access and refresh token |
 | `client_credentials` | client id and secret (`jwt.client-id`, `jwt.client-secret`) | acts as the client user (`ROLE_ADMIN`, assigned at startup) |
-| `token-exchange` | `subject_token` + `subject_token_type` | upstream access token or PAT → access token; core access token (with the exchange audience) → PAT |
+| `token-exchange` | `subject_token` + `subject_token_type` | upstream access token or PAT → access token; never issues a PAT, core access tokens are refused |
 
-Scopes: `credentials` adds the user's credentials to the response, `offline_access` adds a refresh token (never for PATs).
+Scopes: `credentials` adds the user's credentials to the response, `offline_access` adds a refresh token (never when exchanging a PAT).
 
 ### Personal access tokens
 
-Managed by the user on the API: `POST/GET /api/v1/tokens/personal`, `GET/DELETE /api/v1/tokens/personal/{id}`; refresh tokens can be listed and revoked under `/api/v1/tokens/refresh`.
+Created **only** by the user on the API, never derived from another token (a short lived token must not turn into a persistent one): `POST/GET /api/v1/tokens/personal`, `GET/DELETE /api/v1/tokens/personal/{id}`; refresh tokens can be listed and revoked under `/api/v1/tokens/refresh`.
 
 ### Where tokens are accepted
 

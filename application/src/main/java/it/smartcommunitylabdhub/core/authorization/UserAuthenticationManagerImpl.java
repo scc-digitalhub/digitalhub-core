@@ -277,8 +277,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
      */
 
     private boolean isCoreToken(JwtAuthenticationToken jwt) {
-        Object iss = jwt.getToken().getClaim(JwtClaimNames.ISS);
-        return issuer != null && iss != null && issuer.equals(String.valueOf(iss));
+        String iss = jwt.getToken().getClaimAsString(JwtClaimNames.ISS);
+        return issuer != null && issuer.equals(iss);
     }
 
     @Nullable
