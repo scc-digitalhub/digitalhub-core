@@ -31,7 +31,7 @@ The design is documented in `docs/`: core (`modules/`, `application/`) in `docs/
 | Credentials and configuration providers | `docs/providers.md` |
 | Files, stores, paths, uploads, ownership of folders | `docs/core-design.md` "Files and ownership" |
 | On whose behalf operations run (owner context) | `docs/core-design.md` "Identity and ownership" |
-| Authentication, tokens, user record, credentials | `docs/core-design.md` "Authentication and core identity", `docs/auth.md` |
+| Authentication, tokens, user record, credentials, authorization rules (`@PreAuthorize`) | `docs/core-design.md` "Authentication and core identity", `docs/auth.md` |
 | Entity metrics | `docs/metrics.md` |
 | Console build and extensions | `docs/CONSOLE.md`, `docs/CONSOLE_EXTENSIONS.md` |
 

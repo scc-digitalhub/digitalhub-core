@@ -46,6 +46,7 @@ import org.springframework.data.domain.Sort.Direction;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.SortDefault;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -58,6 +59,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Slf4j
+@PreAuthorize(Keys.CONCRETE_CLASS_RULE)
 public abstract class BaseEntityController<D extends BaseDTO, F extends EntityFilter<D>> {
 
     public static final int DEFAULT_PAGE_SIZE = 25;

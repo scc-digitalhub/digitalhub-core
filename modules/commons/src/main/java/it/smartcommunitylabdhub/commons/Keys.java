@@ -51,5 +51,13 @@ public class Keys {
         "^[a-zA-Z][a-zA-Z0-9+.-]*:(//([a-zA-Z0-9._~!$&'()*+,;=:%-]*@)?[a-zA-Z0-9._~!$&'()*+,;=:%-]*(:[0-9]*)?)?(/[a-zA-Z0-9._~!$&'()*+,;=:@%-]*)*(\\?[a-zA-Z0-9._~!$&'()*+,;=:@/?%-]*)?(#[a-zA-Z0-9._~!$&'()*+,;=:@/?%-]*)?$";
     public static final String LOCAL_PATH_PATTERN = "^(/|/?[\\w.-]+(/[\\w.-]+)*)$";
 
+    /**
+     * Authorization: the {@code @PreAuthorize} rule of base (parent) classes, which carry no rule of their own. It
+     * evaluates the rule of the concrete class serving the call, so inherited methods get the rule of the final class.
+     * The variable is set by core's method security expression handler.
+     */
+    public static final String CONCRETE_CLASS_RULE_VARIABLE = "concreteClassRule";
+    public static final String CONCRETE_CLASS_RULE = "#" + CONCRETE_CLASS_RULE_VARIABLE + ".evaluate()";
+
     private Keys() {}
 }

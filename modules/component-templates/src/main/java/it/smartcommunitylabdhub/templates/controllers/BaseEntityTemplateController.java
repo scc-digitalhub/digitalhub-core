@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.templates.controllers;
 
 import io.swagger.v3.oas.annotations.Operation;
+import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.template.Template;
 import it.smartcommunitylabdhub.templates.TemplateService;
@@ -38,9 +39,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.data.web.SortDefault;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
+@PreAuthorize(Keys.CONCRETE_CLASS_RULE)
 public abstract class BaseEntityTemplateController<D extends BaseDTO> {
 
     public static final int DEFAULT_PAGE_SIZE = 25;

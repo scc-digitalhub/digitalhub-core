@@ -399,6 +399,13 @@ Scopes say what a token may be used for on top of the identity: they never add r
 
 Upstream tokens are never passed through to other services: a provider needing a token uses one issued by core.
 
+Authorization rules on endpoints (`@PreAuthorize`) belong to the module serving them: its developer puts the rule on the final, concrete class (or on its methods). Base classes never carry a rule of their own: they carry `@PreAuthorize(Keys.CONCRETE_CLASS_RULE)`, which means "the rule of the concrete class". The convention is on the code writers, there is no check at startup:
+
+- base (parent) classes, at any depth, carry only `Keys.CONCRETE_CLASS_RULE` at class level; a method rule on a base method is allowed and wins as usual;
+- only the final class carries a real class-level rule.
+
+Spring resolves and evaluates `@PreAuthorize` as usual: the rule on the method (or on the methods it overrides) first, then the closest class-level rule from the class declaring the method. For a method inherited from a base class that is the delegation, which evaluates the closest class-level rule starting from the class of the bean serving the call, in the same context (arguments, beans, authentication), through the variable set by core's expression handler (`ConcreteClassRuleExpressionHandler`). Inherited methods therefore get the rule of the final class; a final class without a rule gets a denial. A concrete class extending another concrete class with a real rule breaks the convention: methods declared in the parent keep the parent's rule.
+
 ## Caching
 
 Repositories cache **detached entities** programmatically (no `@Cacheable`), and build a new DTO on every read. Callers can modify the DTOs they get without affecting anybody else, and a cache hit costs a conversion instead of a database round trip.

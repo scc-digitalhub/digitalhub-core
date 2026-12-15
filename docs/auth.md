@@ -153,6 +153,10 @@ The token management API requires the `tokens` scope, granted only by interactiv
 
 Discovery: `/.well-known/openid-configuration` (and `/.well-known/oauth-authorization-server`) lists the endpoints and the grants enabled by the configuration.
 
+### Authorization on the API
+
+Past authentication, each endpoint is guarded by the `@PreAuthorize` rule its module puts on the concrete controller: project endpoints (`/api/v1/-/{project}/**`) require `ROLE_ADMIN` or a role on the project (`<project>:ROLE_USER`, `<project>:ROLE_ADMIN`). Base controllers carry no rule of their own but delegate to the rule of the concrete one, so inherited endpoints get it too ([core-design.md](core-design.md) "Authentication and core identity").
+
 ## Logins and identity builds
 
 Every verified credential resolves to a `UserAuthentication`, either by a **login** or by a **build**:

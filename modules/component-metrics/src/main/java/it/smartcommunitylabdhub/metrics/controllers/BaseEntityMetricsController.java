@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,6 +59,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * the rest of the path, so names may contain slashes: {@code /metrics/loss/train} is the metric {@code loss/train}.
  */
 @Slf4j
+@PreAuthorize(Keys.CONCRETE_CLASS_RULE)
 public class BaseEntityMetricsController<D extends BaseDTO> {
 
     protected EntityService<D> entityService;

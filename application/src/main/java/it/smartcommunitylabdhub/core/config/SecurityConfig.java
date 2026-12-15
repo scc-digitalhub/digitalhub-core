@@ -30,6 +30,7 @@ import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties.OidcAuthenticationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
+import it.smartcommunitylabdhub.core.authorization.ConcreteClassRuleExpressionHandler;
 import it.smartcommunitylabdhub.core.security.OwnerContextManager;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.AuditorAware;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -121,6 +123,15 @@ public class SecurityConfig {
 
     @Autowired
     UserAuthenticationManagerBuilder authenticationManagerBuilder;
+
+    /**
+     * Method security expressions: Spring's, plus the rule of the concrete class for base classes
+     * ({@code Keys.CONCRETE_CLASS_RULE}). Static, as infrastructure created before the other beans.
+     */
+    @Bean
+    static MethodSecurityExpressionHandler methodSecurityExpressionHandler() {
+        return new ConcreteClassRuleExpressionHandler();
+    }
 
     @Bean("apiSecurityFilterChain")
     @Order(SecurityConfig.SECURITY_ORDER)

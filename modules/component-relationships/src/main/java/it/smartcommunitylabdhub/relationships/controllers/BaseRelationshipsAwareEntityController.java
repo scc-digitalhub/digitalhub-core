@@ -36,9 +36,11 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
+@PreAuthorize(Keys.CONCRETE_CLASS_RULE)
 public abstract class BaseRelationshipsAwareEntityController<D extends BaseDTO> {
 
     protected EntityService<D> entityService;
