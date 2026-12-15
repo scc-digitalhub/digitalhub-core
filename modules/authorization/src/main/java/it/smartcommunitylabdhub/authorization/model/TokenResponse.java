@@ -67,6 +67,10 @@ public class TokenResponse {
     @JsonProperty("issued_token_type")
     private String issuedTokenType;
 
+    //granted scopes, space separated (RFC 6749 §5.1)
+    @JsonProperty("scope")
+    private String scope;
+
     public void setIssuedTokenType(String issuedTokenType) {
         this.issuedTokenType = issuedTokenType;
     }

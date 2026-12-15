@@ -62,11 +62,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ApiVersion("v1")
 @RequestMapping("tokens")
-@PreAuthorize("hasAuthority('ROLE_USER')")
+//token management only with the scope granted to interactive logins: never with personal access tokens
+@PreAuthorize("hasAuthority('ROLE_USER') and hasAuthority('SCOPE_tokens')")
 @Validated
 @Slf4j
 @Tag(name = "Tokens base API")
 public class UserTokensController {
+
+    //scopes a personal access token may carry: never token management, never refresh
+    private static final Set<String> PERSONAL_TOKEN_SCOPES = Set.of(
+        TokenService.SCOPE_OPENID,
+        TokenService.SCOPE_PROFILE,
+        TokenService.SCOPE_CREDENTIALS
+    );
 
     @Autowired
     private TokenService tokenService;
@@ -133,9 +141,18 @@ public class UserTokensController {
         }
 
         String name = dto != null ? dto.getName() : "";
-        List<String> scopes = dto != null && dto.getScopes() != null
-            ? List.copyOf(dto.getScopes())
-            : List.of("openid", "profile", "credentials");
+        //all the allowed scopes when none given, the given ones only when all allowed
+        List<String> scopes = List.copyOf(PERSONAL_TOKEN_SCOPES);
+        if (dto != null && dto.getScopes() != null) {
+            scopes = List.copyOf(dto.getScopes());
+            scopes
+                .stream()
+                .filter(s -> !PERSONAL_TOKEN_SCOPES.contains(s))
+                .findFirst()
+                .ifPresent(s -> {
+                    throw new IllegalArgumentException("invalid scope for personal access token: " + s);
+                });
+        }
 
         return tokenService.generatePersonalAccessToken((UserAuthentication) auth, name, scopes);
     }

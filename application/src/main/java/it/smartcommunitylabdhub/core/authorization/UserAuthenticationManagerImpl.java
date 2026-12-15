@@ -32,6 +32,7 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntityService;
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
+import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import it.smartcommunitylabdhub.projects.Project;
 import jakarta.annotation.Nullable;
@@ -56,8 +57,11 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
 import org.springframework.util.StringUtils;
 
 /**
@@ -78,7 +82,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private static final TypeReference<Map<String, Object>> CLAIMS_TYPE = new TypeReference<>() {};
     private static final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
-    private List<CredentialsProvider> providers = Collections.emptyList();
+    private List<CredentialsProvider<?>> providers = Collections.emptyList();
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private UserRepository userRepository;
 
@@ -96,7 +100,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         super(providers, null);
     }
 
-    public void setProviders(List<CredentialsProvider> providers) {
+    public void setProviders(List<CredentialsProvider<?>> providers) {
         if (providers != null) {
             this.providers = providers;
         }
@@ -115,9 +119,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     }
 
     public void setRolesClaims(Collection<String> rolesClaims) {
-        this.rolesClaims = rolesClaims != null
-            ? rolesClaims.stream().filter(StringUtils::hasText).collect(Collectors.toUnmodifiableSet())
-            : Collections.emptySet();
+        this.rolesClaims =
+            rolesClaims != null
+                ? rolesClaims.stream().filter(StringUtils::hasText).collect(Collectors.toUnmodifiableSet())
+                : Collections.emptySet();
     }
 
     /*
@@ -137,15 +142,35 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             throw new AuthenticationServiceException("invalid auth");
         }
 
+        //scopes come only from the verified credential: core tokens carry the granted ones, personal access tokens
+        //the stored ones (never the tokens scope), anything else none
         String username = auth.getName();
         UserAuthentication user;
         if (auth instanceof JwtAuthenticationToken jwt) {
-            user = isCoreToken(jwt) ? build(username) : login(username, jwt.getToken().getClaims());
+            if (isCoreToken(jwt)) {
+                //space separated (RFC 9068), only supported ones
+                String scope = jwt.getToken().getClaimAsString(OAuth2TokenIntrospectionClaimNames.SCOPE);
+                Set<String> scopes = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(scope, " ")));
+                scopes.retainAll(TokenService.SUPPORTED_SCOPES);
+                user = build(username, scopes);
+            } else {
+                user = login(username, jwt.getToken().getClaims(), null);
+            }
         } else if (auth instanceof OAuth2AuthenticationToken oauth) {
-            user = login(username, oauth.getPrincipal().getAttributes());
+            user = login(username, oauth.getPrincipal().getAttributes(), null);
+        } else if (
+            auth instanceof BearerTokenAuthentication pat &&
+            pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
+            isCorePersonalToken(principal)
+        ) {
+            //personal access tokens issued by core: stored scopes, only supported ones, never tokens
+            Set<String> scopes = new LinkedHashSet<>(principal.getScopes() != null ? principal.getScopes() : List.of());
+            scopes.retainAll(TokenService.SUPPORTED_SCOPES);
+            scopes.remove(TokenService.SCOPE_TOKENS);
+            user = login(username, null, scopes);
         } else {
-            //personal access tokens, basic
-            user = login(username, null);
+            //basic, any other verified credential: no scopes
+            user = login(username);
         }
 
         user.setDetails(auth.getDetails());
@@ -153,12 +178,28 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     }
 
     @Override
-    public UserAuthentication login(@NotNull String username, @Nullable Map<String, Object> upstreamClaims) {
+    public UserAuthentication login(@NotNull String username) {
+        return login(username, null, null);
+    }
+
+    @Override
+    public UserAuthentication build(@NotNull String username) {
+        return build(username, null);
+    }
+
+    /*
+     * Boundary only: upstream claims and scopes come from the credential verified by authenticate
+     */
+
+    private UserAuthentication login(
+        String username,
+        @Nullable Map<String, Object> upstreamClaims,
+        @Nullable Collection<String> scopes
+    ) {
         log.debug("login user {}", username);
         User stored = find(username);
-        Map<String, Map<String, Object>> before = stored != null && stored.getAttributes() != null
-            ? stored.getAttributes()
-            : Collections.emptyMap();
+        Map<String, Map<String, Object>> before =
+            stored != null && stored.getAttributes() != null ? stored.getAttributes() : Collections.emptyMap();
 
         //upstream claims replace the upstream namespace
         Map<String, Map<String, Object>> attributes = new HashMap<>(before);
@@ -166,7 +207,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             attributes.put(UPSTREAM_NAMESPACE, normalize(upstreamClaims));
         }
 
-        UserAuthentication user = create(username, stored != null ? stored.getRoles() : null, attributes);
+        UserAuthentication user = create(username, stored != null ? stored.getRoles() : null, attributes, scopes);
         process(user);
 
         //store changes, creating the user at the first login
@@ -183,15 +224,15 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         return user;
     }
 
-    @Override
-    public UserAuthentication build(@NotNull String username) {
+    private UserAuthentication build(String username, @Nullable Collection<String> scopes) {
         log.debug("build identity for user {}", username);
         User stored = find(username);
 
         UserAuthentication user = create(
             username,
             stored != null ? stored.getRoles() : null,
-            stored != null ? stored.getAttributes() : null
+            stored != null ? stored.getAttributes() : null,
+            scopes
         );
         process(user);
 
@@ -205,18 +246,28 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private UserAuthentication create(
         String username,
         @Nullable String[] assigned,
-        @Nullable Map<String, Map<String, Object>> attributes
+        @Nullable Map<String, Map<String, Object>> attributes,
+        @Nullable Collection<String> scopes
     ) {
-        //roles: assigned plus mapped from upstream
+        //roles: assigned plus mapped from upstream, never a scope
         Set<String> roles = new LinkedHashSet<>();
         if (assigned != null) {
             roles.addAll(Arrays.asList(assigned));
         }
         roles.addAll(upstreamRoles(attributes != null ? attributes.get(UPSTREAM_NAMESPACE) : null));
+        roles.removeIf(r -> r == null || r.startsWith(UserAuthentication.SCOPE_PREFIX));
 
         Set<GrantedAuthority> authorities = new HashSet<>();
         authorities.add(new SimpleGrantedAuthority(ROLE_USER));
         roles.forEach(r -> authorities.add(new SimpleGrantedAuthority(r)));
+
+        //scopes of the verified credential
+        if (scopes != null) {
+            scopes
+                .stream()
+                .filter(StringUtils::hasText)
+                .forEach(sc -> authorities.add(new SimpleGrantedAuthority(UserAuthentication.SCOPE_PREFIX + sc)));
+        }
 
         //project authorities, always recomputed
         if (projectAuthHelper != null) {
@@ -258,9 +309,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
         for (String claim : rolesClaims) {
             Object value = claims.get(claim);
-            Collection<?> values = value instanceof Collection<?> c
-                ? c
-                : value != null ? List.of(value) : Collections.emptyList();
+            Collection<?> values =
+                value instanceof Collection<?> c ? c : value != null ? List.of(value) : Collections.emptyList();
             values
                 .stream()
                 .filter(Objects::nonNull)
@@ -279,6 +329,11 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private boolean isCoreToken(JwtAuthenticationToken jwt) {
         String iss = jwt.getToken().getClaimAsString(JwtClaimNames.ISS);
         return issuer != null && issuer.equals(iss);
+    }
+
+    //opaque tokens are personal access tokens only when issued by core: never by the token type alone
+    private boolean isCorePersonalToken(OAuth2IntrospectionAuthenticatedPrincipal pat) {
+        return issuer != null && issuer.equals(pat.getClaimAsString(OAuth2TokenIntrospectionClaimNames.ISS));
     }
 
     @Nullable

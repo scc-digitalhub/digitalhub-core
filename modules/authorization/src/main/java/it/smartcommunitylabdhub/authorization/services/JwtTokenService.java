@@ -55,9 +55,11 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import java.sql.SQLTimeoutException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,7 +74,6 @@ import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
-import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
@@ -87,6 +88,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
@@ -274,17 +276,21 @@ public class JwtTokenService implements InitializingBean {
                     Instant now = Instant.now();
 
                     Map<String, Object> attributes = new HashMap<>();
-                    attributes.put("sub", user);
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.SUB, user);
                     attributes.put("preferred_username", user);
-                    attributes.put("client_id", clientId);
-                    attributes.put("aud", audience);
-                    attributes.put("iss", issuer);
-                    attributes.put("iat", now);
-                    attributes.put("exp", now.plusSeconds(accessTokenDuration));
-                    attributes.put("scope", StringUtils.collectionToCommaDelimitedString(pat.getScopes()));
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.CLIENT_ID, clientId);
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.AUD, audience);
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.ISS, issuer);
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.IAT, now);
+                    attributes.put(OAuth2TokenIntrospectionClaimNames.EXP, now.plusSeconds(accessTokenDuration));
+                    //scopes as a list, read back with getScopes()
+                    attributes.put(
+                        OAuth2TokenIntrospectionClaimNames.SCOPE,
+                        pat.getScopes() != null ? List.copyOf(pat.getScopes()) : List.of()
+                    );
 
                     //authorities are resolved by the identity builder
-                    DefaultOAuth2AuthenticatedPrincipal principal = new DefaultOAuth2AuthenticatedPrincipal(
+                    OAuth2IntrospectionAuthenticatedPrincipal principal = new OAuth2IntrospectionAuthenticatedPrincipal(
                         user,
                         attributes,
                         List.of(new SimpleGrantedAuthority("ROLE_USER"))
@@ -343,8 +349,7 @@ public class JwtTokenService implements InitializingBean {
         return jwtToken;
     }
 
-    public SignedJWT generateAccessToken(@NotNull UserAuthentication authentication)
-        throws JwtTokenServiceException {
+    public SignedJWT generateAccessToken(@NotNull UserAuthentication authentication) throws JwtTokenServiceException {
         return generateAccessToken(authentication, List.of(audience));
     }
 
@@ -361,11 +366,27 @@ public class JwtTokenService implements InitializingBean {
         return generateAccessToken(authentication, audiences, duration, true);
     }
 
+    /**
+     * Access token without scopes: the scopes of the identity (from the caller's credential) are never copied
+     */
     public SignedJWT generateAccessToken(
         @NotNull UserAuthentication authentication,
         List<String> audiences,
         int duration,
         boolean includeCredentials
+    ) throws JwtTokenServiceException {
+        return generateAccessToken(authentication, audiences, duration, includeCredentials, null);
+    }
+
+    /**
+     * Access token with the given scopes, granted by the caller (a grant), in the `scope` claim
+     */
+    public SignedJWT generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        List<String> audiences,
+        int duration,
+        boolean includeCredentials,
+        @Nullable Collection<String> scopes
     ) throws JwtTokenServiceException {
         if (signer == null) {
             throw new UnsupportedOperationException("signer not available");
@@ -386,14 +407,20 @@ public class JwtTokenService implements InitializingBean {
                 .expirationTime(Date.from(now.plusSeconds(duration)));
             claims.claim(StandardClaimNames.PREFERRED_USERNAME, authentication.getUsername());
 
-            //define authorities as claims
+            //define authorities as claims: scopes of the identity are never authorities of the token
             List<String> authorities = authentication
                 .getAuthorities()
                 .stream()
                 .map(GrantedAuthority::getAuthority)
+                .filter(a -> a != null && !a.startsWith(UserAuthentication.SCOPE_PREFIX))
                 .toList();
 
             claims.claim(CLAIM_AUTHORITIES, authorities);
+
+            //granted scopes, space separated (RFC 9068)
+            if (scopes != null && !scopes.isEmpty()) {
+                claims.claim(OAuth2TokenIntrospectionClaimNames.SCOPE, String.join(" ", scopes));
+            }
 
             //add client if set
             if (StringUtils.hasText(clientId)) {
@@ -435,8 +462,22 @@ public class JwtTokenService implements InitializingBean {
     /*
      * Refresh tokens
      */
+    /**
+     * Refresh token without stored scopes: refreshed with the requested ones, never token management
+     */
     public String generateRefreshToken(@NotNull UserAuthentication authentication, @NotNull SignedJWT accessToken)
         throws JwtTokenServiceException {
+        return generateRefreshToken(authentication, accessToken, null);
+    }
+
+    /**
+     * Refresh token storing the scopes granted with the access token: refresh is capped at them
+     */
+    public String generateRefreshToken(
+        @NotNull UserAuthentication authentication,
+        @NotNull SignedJWT accessToken,
+        @Nullable Collection<String> scopes
+    ) throws JwtTokenServiceException {
         log.debug("generate refresh token for {}", authentication.getName());
         if (log.isTraceEnabled()) {
             log.trace("access token: {}", accessToken.serialize());
@@ -455,7 +496,7 @@ public class JwtTokenService implements InitializingBean {
             ipAddress = ((WebAuthenticationDetails) details).getRemoteAddress();
         }
 
-        //store only the user: the identity is rebuilt from the user record
+        //store only the user and the granted scopes: the identity is rebuilt from the user record
         try {
             log.debug("store refresh token for {} with id {}", authentication.getName(), jti);
 
@@ -466,6 +507,7 @@ public class JwtTokenService implements InitializingBean {
                 .user(authentication.getName())
                 .issuedAt(Date.from(now))
                 .expiresAt(Date.from(now.plusSeconds(refreshTokenDuration)))
+                .scopes(scopes != null ? new LinkedHashSet<>(scopes) : null)
                 .ipAddress(ipAddress)
                 .build();
 
@@ -479,7 +521,7 @@ public class JwtTokenService implements InitializingBean {
     }
 
     @Transactional(dontRollbackOn = { PessimisticLockingFailureException.class, SQLTimeoutException.class })
-    public @NotNull String consume(String refreshToken) {
+    public @NotNull RefreshToken consume(String refreshToken) {
         // try {
         if (verifier == null) {
             throw new UnsupportedOperationException("verifier not available");
@@ -511,7 +553,10 @@ public class JwtTokenService implements InitializingBean {
             }
 
             log.debug("Refresh token successfully consumed and removed from repository");
-            return user;
+
+            //erase token
+            token.setToken(null);
+            return token;
             // } catch (ParseException e) {
             //     throw new JwtTokenServiceException("error parsing token", e);
             // } catch (JOSEException e) {

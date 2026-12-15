@@ -45,7 +45,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationManagerBuilder {
 
-    private List<CredentialsProvider> credentialsProviders = Collections.emptyList();
+    private List<CredentialsProvider<?>> credentialsProviders = Collections.emptyList();
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private AuthenticationEventPublisher eventPublisher;
     private MessageSource messageSource;
@@ -88,7 +88,7 @@ public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationM
     }
 
     @Autowired
-    public void setCredentialsProviders(List<CredentialsProvider> providers) {
+    public void setCredentialsProviders(List<CredentialsProvider<?>> providers) {
         if (providers != null) {
             this.credentialsProviders = providers;
         }

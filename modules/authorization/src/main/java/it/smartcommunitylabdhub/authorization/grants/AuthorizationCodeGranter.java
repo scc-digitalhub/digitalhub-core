@@ -32,10 +32,10 @@ import jakarta.validation.constraints.NotNull;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -196,15 +196,14 @@ public class AuthorizationCodeGranter implements TokenGranter {
             throw new IllegalArgumentException("invalid code verifier");
         }
 
-        Set<String> scopes = Set.of(
-            StringUtils.delimitedListToStringArray(
-                Optional.ofNullable(request.getScope()).orElse("openid profile"),
-                " "
-            )
-        );
+        //space separated (RFC 6749 §3.3)
+        List<String> requested = Arrays.asList(StringUtils.tokenizeToStringArray(request.getScope(), " "));
+        boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
+        boolean withRefresh = requested.contains(TokenService.SCOPE_OFFLINE_ACCESS);
 
-        boolean withCredentials = scopes != null && scopes.contains("credentials");
-        boolean withRefresh = scopes != null && scopes.contains("offline_access");
+        //interactive login: always with token management
+        //TODO re-evaluate to let upstream decide when token management is available
+        boolean withTokens = true;
 
         //valid request, consume
         UserAuthentication user = requestStore.consume(tokenRequest);
@@ -221,7 +220,7 @@ public class AuthorizationCodeGranter implements TokenGranter {
             }
 
             //generate full credentials + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
+            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens);
         } catch (AuthenticationException ae) {
             throw new IllegalArgumentException("invalid request");
         }

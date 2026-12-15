@@ -35,6 +35,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -109,7 +110,7 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withCredentials,
         boolean withRefresh
     ) {
-        //by default tokens are  invalid for exchange
+        //by default tokens are invalid for exchange
         return generateAccessToken(authentication, withCredentials, withRefresh, false);
     }
 
@@ -120,7 +121,32 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withRefresh,
         boolean withExchange
     ) {
+        //by default no token management
+        return generateAccessToken(authentication, withCredentials, withRefresh, withExchange, false);
+    }
+
+    @Override
+    public TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens
+    ) {
         log.info("generate credentials for user {}", authentication.getName());
+
+        //scopes derived from the logical request, never read from the identity
+        Set<String> scopes = new LinkedHashSet<>(List.of(SCOPE_OPENID, SCOPE_PROFILE));
+        if (withCredentials) {
+            scopes.add(SCOPE_CREDENTIALS);
+        }
+        if (withRefresh) {
+            scopes.add(SCOPE_OFFLINE_ACCESS);
+        }
+        if (withTokens) {
+            scopes.add(SCOPE_TOKENS);
+        }
+        Set<String> granted = Collections.unmodifiableSet(scopes);
 
         List<CredentialsProvider<? extends Credentials>> credentialsProviders = providers
             .stream()
@@ -145,7 +171,13 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
             List<String> audiences = withExchange
                 ? List.of(jwtTokenService.getAudience(), jwtTokenService.getExchangeAudience())
                 : List.of(jwtTokenService.getAudience());
-            SignedJWT accessToken = jwtTokenService.generateAccessToken(authentication, audiences);
+            SignedJWT accessToken = jwtTokenService.generateAccessToken(
+                authentication,
+                audiences,
+                jwtTokenService.getAccessTokenDuration(),
+                true,
+                granted
+            );
 
             //build token response
             response.accessToken(accessToken.serialize());
@@ -153,9 +185,10 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
             response.clientId(jwtTokenService.getClientId());
             response.expiration(jwtTokenService.getAccessTokenDuration());
             response.issuer(jwtTokenService.getIssuer());
+            response.scope(String.join(" ", granted));
 
             if (withRefresh) {
-                String refreshToken = jwtTokenService.generateRefreshToken(authentication, accessToken);
+                String refreshToken = jwtTokenService.generateRefreshToken(authentication, accessToken, granted);
                 response.refreshToken(refreshToken);
             }
         }

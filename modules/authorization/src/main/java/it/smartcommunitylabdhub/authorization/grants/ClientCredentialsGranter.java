@@ -29,8 +29,9 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import jakarta.validation.constraints.NotNull;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -112,22 +113,20 @@ public class ClientCredentialsGranter implements TokenGranter {
             throw new IllegalArgumentException("invalid grant type");
         }
 
-        Set<String> scopes = Set.of(
-            StringUtils.delimitedListToStringArray(
-                parameters.getOrDefault(OAuth2ParameterNames.SCOPE, "openid profile"),
-                " "
-            )
+        //space separated (RFC 6749 §3.3)
+        List<String> requested = Arrays.asList(
+            StringUtils.tokenizeToStringArray(parameters.get(OAuth2ParameterNames.SCOPE), " ")
         );
-
-        boolean withCredentials = scopes != null && scopes.contains("credentials");
+        boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
 
         log.debug("client token request for {}", authentication.getName());
 
         //generate as client user: roles (admin) assigned to the client by the startup configuration
-        UserAuthentication user = authenticationManager.login(clientId, null);
+        UserAuthentication user = authenticationManager.login(clientId);
 
         //full credentials without refresh
-        return tokenService.generateAccessToken(user, withCredentials, false, false);
+        //not an interactive login: no token management
+        return tokenService.generateAccessToken(user, withCredentials, false, false, false);
     }
 
     @Override

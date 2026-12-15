@@ -93,7 +93,7 @@ Core signs its tokens with the key in `jwt.keystore` (published at `/auth/jwks`)
 
 Refresh tokens and PATs are stored (`refresh_tokens`, `personal_access_tokens`) with **only the user and the scopes**: when they are used, the identity is rebuilt from the user record, so roles and attributes are always current.
 
-Access tokens carry the user, the authorities and the claims produced by the credentials providers (ex. `dh_projects`, the DB role, the S3 policy), used by services that trust core tokens. Core itself ignores the authorities claim and rebuilds the identity from the user record on every request.
+Access tokens carry the user, the granted scopes (`scope` claim, space separated), the authorities and the claims produced by the credentials providers (ex. `dh_projects`, the DB role, the S3 policy), used by services that trust core tokens. Core itself ignores the authorities claim and rebuilds the identity from the user record on every request.
 
 ### Grants (`/auth/token`)
 
@@ -105,17 +105,48 @@ Access tokens carry the user, the authorities and the claims produced by the cre
 | `client_credentials` | client id and secret (`jwt.client-id`, `jwt.client-secret`) | acts as the client user (`ROLE_ADMIN`, assigned at startup) |
 | `token-exchange` | `subject_token` + `subject_token_type` | upstream access token or PAT → access token; never issues a PAT, core access tokens are refused |
 
-Scopes: `credentials` adds the user's credentials to the response, `offline_access` adds a refresh token (never when exchanging a PAT).
+The token response carries the granted scopes (`scope`): they may differ from the requested ones.
+
+### Scopes
+
+Scopes say what a token may be used for, on top of the identity: they never add roles, and a token without scopes gets nothing beyond the default access. Grants act only on the scopes they know: any other requested scope is ignored, and the identity keeps only the supported ones.
+
+| Scope | Effect |
+|---|---|
+| `openid`, `profile` | none beyond the default |
+| `credentials` | the user's credentials in the token response |
+| `offline_access` | a refresh token |
+| `tokens` | the token management API (`/api/v1/tokens/**`) |
+
+Each grant maps the request to what the token is for (credentials, refresh, token management); the token service derives the scopes from that: always `openid` and `profile`, plus `credentials`, `offline_access` and `tokens` when granted. What each grant grants:
+
+| Grant | Scopes |
+|---|---|
+| `authorization_code`, `password` | `credentials`, `offline_access` when requested; always `tokens` |
+| `refresh_token` | without `scope`: the stored ones (RFC 6749 §6); with `scope`: the requested ones within the stored ones, `tokens` kept when stored; always `offline_access` |
+| `token-exchange`, PAT | `credentials` when requested and stored in the PAT; never `tokens`, never `offline_access` |
+| `token-exchange`, upstream token | `credentials`, `offline_access` when requested; never `tokens` |
+| `token-exchange`, core access token | refused |
+| `client_credentials` | `credentials` when requested; never `tokens`, never `offline_access` |
+
+Refresh tokens issued before scopes were stored, and those issued with the tokens minted for runs, have no stored scopes: they are refreshed with the requested ones, never `tokens`.
+
+A client that logged in with `credentials` gets them again at every refresh without `scope`: every such refresh runs the credentials providers.
+
+Tokens issued outside a grant (userinfo, the tokens minted for runs by the credentials providers) carry no scopes. On the API, the scopes come from the credential: a core access token its `scope` claim, a PAT (an opaque token issued by core, checked by issuer) its stored scopes, any other credential none.
 
 ### Personal access tokens
 
 Created **only** by the user on the API, never derived from another token (a short lived token must not turn into a persistent one): `POST/GET /api/v1/tokens/personal`, `GET/DELETE /api/v1/tokens/personal/{id}`; refresh tokens can be listed and revoked under `/api/v1/tokens/refresh`.
+
+The token management API requires the `tokens` scope, granted only by interactive logins: a PAT, or a token obtained by exchanging one, can not create, list or revoke tokens. A PAT carries `openid`, `profile`, `credentials` (the default when none are given); any other scope is refused at creation.
 
 ### Where tokens are accepted
 
 | Endpoint | Accepts |
 |---|---|
 | `/api/**` | core access token, PAT, basic |
+| `/api/v1/tokens/**` | core access token with the `tokens` scope |
 | WebSocket (`/ws`) | core access token, basic (no PAT: exchange it for an access token) |
 | `/auth/userinfo` | core access token |
 | `/auth/s3/sts` | core access token with the S3 audience |
@@ -154,3 +185,11 @@ Attribute writes merge per namespace and key under a row lock. A role coming fro
 ## Credentials providers
 
 `CredentialsProvider` works only on the core identity, in two phases (`process` on every identity build, `get` read only): see [providers.md](providers.md). Upstream tokens are never passed to other services: a provider needing a token uses one issued by core.
+
+## Follow-ups
+
+- Open mode (no authentication method): the anonymous user has no scopes, so the token management API is not reachable. Granting scopes to the anonymous user needs its own design.
+- Token issuance takes one flag per logical request (`withCredentials`, `withRefresh`, `withExchange`, `withTokens`): replace the flags with a list of logical scopes declared by services (an annotation on the services, collected by the credentials module), used to issue, enumerate and manage tokens; `SCOPE_*` authorities stay internal to verification.
+- Every access token embeds the identity's processed credentials as claims (`JwtTokenService.generateAccessToken`, `includeCredentials`, always `true`), whatever the `credentials` scope: the flag name suggests the scope but means "embed the non-secret credential claims", and `eraseCredentials()` is applied to the identity's own credential objects, not to copies. Revisit with the logical scopes: what each token embeds, and for which consumers (ex. S3 STS reading claims).
+- PAT lifetime is server-wide (`jwt.personal-token.duration`): an expiry on creation, capped at it.
+- PATs and refresh tokens are stored as plain values: store a hash, with a migration for existing rows.

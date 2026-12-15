@@ -33,6 +33,7 @@ import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties.JwtAuthenticationProperties;
 import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -60,10 +62,12 @@ import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -228,15 +232,15 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             throw new IllegalArgumentException("invalid or missing client_id");
         }
 
-        Set<String> scopes = Set.of(
-            StringUtils.delimitedListToStringArray(
-                parameters.getOrDefault(OAuth2ParameterNames.SCOPE, "openid profile"),
-                " "
-            )
+        //space separated, RFC 6749 §3.3
+        List<String> requested = Arrays.asList(
+            StringUtils.tokenizeToStringArray(parameters.get(OAuth2ParameterNames.SCOPE), " ")
         );
+        boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
+        boolean withRefresh = requested.contains(TokenService.SCOPE_OFFLINE_ACCESS);
 
-        boolean withCredentials = scopes != null && scopes.contains("credentials");
-        boolean withRefresh = scopes != null && scopes.contains("offline_access");
+        // never token management: not an interactive login
+        boolean withTokens = false;
 
         //validate token
         String token = parameters.get("subject_token");
@@ -271,16 +275,12 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             log.debug("exchange token request resolved for {} via provider", auth.getName());
 
             //internal access token, if any
-            Jwt coreJwt = auth instanceof JwtAuthenticationToken jwtAuth &&
+            Jwt coreJwt =
+                auth instanceof JwtAuthenticationToken jwtAuth &&
                 jwtTokenService != null &&
                 jwtTokenService.getIssuer().equals(jwtAuth.getToken().getClaimAsString(JwtClaimNames.ISS))
-                ? jwtAuth.getToken()
-                : null;
-
-            //no refresh token for PAT
-            if (PAT_TYPE.equals(subjectTokenType)) {
-                withRefresh = false;
-            }
+                    ? jwtAuth.getToken()
+                    : null;
 
             //no exchange for internal token
             if (coreJwt != null) {
@@ -290,8 +290,26 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             //token is valid, resolve the identity (login) as context for generation
             UserAuthentication user = authenticationManager.authenticate(auth);
 
-            //full credentials + refresh
-            TokenResponse response = tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
+            //personal access token, as verified (opaque, issued by core) whatever the declared type: never wider than
+            //its stored scopes, read from the verified token, no refresh token
+            if (
+                auth instanceof BearerTokenAuthentication pat &&
+                pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
+                jwtTokenService != null &&
+                jwtTokenService.getIssuer().equals(principal.getClaimAsString(OAuth2TokenIntrospectionClaimNames.ISS))
+            ) {
+                List<String> stored = principal.getScopes();
+                withCredentials = withCredentials && stored != null && stored.contains(TokenService.SCOPE_CREDENTIALS);
+                withRefresh = false;
+            }
+
+            TokenResponse response = tokenService.generateAccessToken(
+                user,
+                withCredentials,
+                withRefresh,
+                false,
+                withTokens
+            );
             response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
 
             return response;

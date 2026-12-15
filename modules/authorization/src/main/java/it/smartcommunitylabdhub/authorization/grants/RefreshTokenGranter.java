@@ -24,12 +24,16 @@ package it.smartcommunitylabdhub.authorization.grants;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.model.RefreshToken;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -100,16 +104,6 @@ public class RefreshTokenGranter implements TokenGranter {
             throw new IllegalArgumentException("invalid or missing client_id");
         }
 
-        //TODO evaluate if scopes are valid against originally requested
-        Set<String> scopes = Set.of(
-            StringUtils.delimitedListToStringArray(
-                parameters.getOrDefault(OAuth2ParameterNames.SCOPE, "openid profile"),
-                " "
-            )
-        );
-
-        boolean withCredentials = scopes != null && scopes.contains("credentials");
-
         log.debug("refresh token request for {}", cid);
         if (log.isTraceEnabled()) {
             log.trace("refresh token {}", token);
@@ -117,16 +111,22 @@ public class RefreshTokenGranter implements TokenGranter {
 
         try {
             // Consume refresh token
-            String username = jwtTokenService.consume(token);
+            RefreshToken refreshToken = jwtTokenService.consume(token);
+            String username = refreshToken.getUser();
             if (!StringUtils.hasText(username)) {
                 throw new IllegalArgumentException("invalid token");
             }
 
-            //refresh is a login: rebuild the identity from the user record
-            UserAuthentication user = authenticationManager.login(username, null);
+            //never wider than the stored scopes (RFC 6749 §6)
+            Set<String> scopes = scopes(refreshToken.getScopes(), parameters.get(OAuth2ParameterNames.SCOPE));
+            boolean withCredentials = scopes.contains(TokenService.SCOPE_CREDENTIALS);
+            boolean withTokens = scopes.contains(TokenService.SCOPE_TOKENS);
 
-            //generate full credentials + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, true, false);
+            //refresh is a login: rebuild the identity from the user record
+            UserAuthentication user = authenticationManager.login(username);
+
+            //new access token + new refresh
+            return tokenService.generateAccessToken(user, withCredentials, true, false, withTokens);
         } catch (AuthenticationException ae) {
             throw new IllegalArgumentException("invalid or missing refresh_token");
         }
@@ -135,5 +135,27 @@ public class RefreshTokenGranter implements TokenGranter {
     @Override
     public AuthorizationGrantType type() {
         return AuthorizationGrantType.REFRESH_TOKEN;
+    }
+
+    private static Set<String> scopes(@Nullable Set<String> stored, @Nullable String requested) {
+        Set<String> granted;
+        if (stored == null || stored.isEmpty()) {
+            //issued before scopes were stored: the requested ones as before, never the token management one
+            granted = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(requested, " ")));
+            granted.remove(TokenService.SCOPE_TOKENS);
+        } else if (requested == null) {
+            //no scope requested: all the stored ones
+            granted = new LinkedHashSet<>(stored);
+        } else {
+            //requested ones (space separated, RFC 6749 §3.3) within the stored ones, token management kept when
+            //granted at login
+            granted = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(requested, " ")));
+            granted.retainAll(stored);
+            if (stored.contains(TokenService.SCOPE_TOKENS)) {
+                granted.add(TokenService.SCOPE_TOKENS);
+            }
+        }
+
+        return granted;
     }
 }

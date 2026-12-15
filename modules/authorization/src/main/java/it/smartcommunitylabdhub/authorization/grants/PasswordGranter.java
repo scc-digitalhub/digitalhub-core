@@ -14,8 +14,9 @@ import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvid
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import jakarta.validation.constraints.NotNull;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -127,15 +128,14 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
             throw new IllegalArgumentException("invalid or missing username or password");
         }
 
-        Set<String> scopes = Set.of(
-            StringUtils.delimitedListToStringArray(
-                parameters.getOrDefault(OAuth2ParameterNames.SCOPE, "openid profile"),
-                " "
-            )
+        //space separated (RFC 6749 §3.3)
+        List<String> requested = Arrays.asList(
+            StringUtils.tokenizeToStringArray(parameters.get(OAuth2ParameterNames.SCOPE), " ")
         );
-
-        boolean withCredentials = scopes.contains("credentials");
-        boolean withRefresh = scopes.contains("offline_access");
+        boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
+        boolean withRefresh = requested.contains(TokenService.SCOPE_OFFLINE_ACCESS);
+        //interactive login: always with token management
+        boolean withTokens = true;
 
         log.debug("password token request for {}", username);
 
@@ -148,7 +148,7 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
             //login: resolve the identity from the user record
             UserAuthentication user = authenticationManager.authenticate(auth);
 
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false);
+            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens);
         } catch (AuthenticationException e) {
             throw new IllegalArgumentException("invalid username or password");
         }

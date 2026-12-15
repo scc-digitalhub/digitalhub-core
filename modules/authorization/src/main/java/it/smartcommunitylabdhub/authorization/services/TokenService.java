@@ -29,8 +29,28 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.Set;
 
 public interface TokenService {
+    /*
+     * Scopes: what a token issued by core may be used for, on top of the identity. A token without scopes gets
+     * nothing beyond the default access. Checked only at request boundaries (filter chains, controllers).
+     */
+    public static final String SCOPE_OPENID = "openid";
+    public static final String SCOPE_PROFILE = "profile";
+    public static final String SCOPE_CREDENTIALS = "credentials";
+    public static final String SCOPE_OFFLINE_ACCESS = "offline_access";
+    //token management API, only for interactive logins
+    public static final String SCOPE_TOKENS = "tokens";
+
+    public static final Set<String> SUPPORTED_SCOPES = Set.of(
+        SCOPE_OPENID,
+        SCOPE_PROFILE,
+        SCOPE_CREDENTIALS,
+        SCOPE_OFFLINE_ACCESS,
+        SCOPE_TOKENS
+    );
+
     TokenResponse generatePersonalAccessToken(
         @NotNull UserAuthentication authentication,
         @Nullable List<String> scopes
@@ -41,17 +61,37 @@ public interface TokenService {
         @Nullable List<String> scopes
     );
 
+    /**
+     * Issue an access token for the given logical request: the service derives the scopes from it (never read from
+     * the identity), writes them in the `scope` claim and stores them in the refresh token. Not for exchange, no token
+     * management.
+     */
     TokenResponse generateAccessToken(
         @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh
     );
 
+    /**
+     * As above, optionally valid for exchange. No token management.
+     */
     TokenResponse generateAccessToken(
         @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh,
         boolean withExchange
+    );
+
+    /**
+     * As above, optionally with token management (`withTokens`): only interactive logins and their refreshes ask for
+     * it.
+     */
+    TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens
     );
 
     //TODO evaluate common interface for all token types

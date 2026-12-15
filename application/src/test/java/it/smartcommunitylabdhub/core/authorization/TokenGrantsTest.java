@@ -308,6 +308,8 @@ class TokenGrantsTest {
         assertThat(response.accessToken()).isNotBlank();
         assertThat(response.refreshToken()).isNotBlank();
         assertThat(response.clientId()).isEqualTo(CLIENT_ID);
+        //interactive login: refresh as requested, always token management, openid profile always
+        assertThat(response.scope()).isEqualTo("openid profile offline_access tokens");
 
         //login: user record created, processed attributes stored
         User stored = userRepository.find(BASIC_USER);
@@ -319,6 +321,7 @@ class TokenGrantsTest {
         UserAuthentication user = api(response.accessToken());
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER");
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens");
         verify(userRepository, never()).merge(anyString(), any());
     }
 
@@ -382,6 +385,7 @@ class TokenGrantsTest {
         UserAuthentication user = api(response.accessToken());
         assertThat(user.getName()).isEqualTo(CLIENT_ID);
         assertThat(authorities(user)).contains("ROLE_USER", "ROLE_ADMIN");
+        assertThat(user.getScopes()).doesNotContain("tokens");
     }
 
     @Test
@@ -414,8 +418,8 @@ class TokenGrantsTest {
     void refreshTokenRebuildsTheIdentityAndIsSingleUse() {
         Tokens first = passwordLogin("openid offline_access");
 
-        //roles assigned after the first login are picked up at refresh
-        userRepository.setRoles(BASIC_USER, new String[] { "ops" });
+        //roles assigned after the first login are picked up at refresh, never as scopes
+        userRepository.setRoles(BASIC_USER, new String[] { "ops", "SCOPE_credentials" });
 
         Map<String, String> params = Map.of(
             "grant_type",
@@ -433,6 +437,8 @@ class TokenGrantsTest {
         UserAuthentication user = api(second.accessToken());
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER", "ops");
+        //no scope requested: all the stored ones
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens");
 
         //consumed
         assertThrows(JwtTokenServiceException.class, () -> token(params, publicClient()));
@@ -557,6 +563,7 @@ class TokenGrantsTest {
         UserAuthentication user = api(response.accessToken());
         assertThat(user.getName()).isEqualTo("erin");
         assertThat(authorities(user)).contains("ROLE_USER", "ROLE_ADMIN", "p1:ROLE_USER");
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "credentials");
     }
 
     @Test
@@ -592,18 +599,24 @@ class TokenGrantsTest {
 
     @Test
     void tokenExchangePatForAccessHasNoRefresh() {
-        UserAuthentication frank = loginManager.login("frank", null);
+        UserAuthentication frank = loginManager.login("frank");
         String pat = tokens(tokenService.generatePersonalAccessToken(frank, List.of("openid"))).accessToken();
 
+        //used directly: the stored scopes
+        assertThat(api(pat).getScopes()).containsExactly("openid");
+
         Tokens response = token(
-            exchangeParams(pat, PAT_TYPE, ACCESS_TOKEN_TYPE, "openid offline_access"),
+            exchangeParams(pat, PAT_TYPE, ACCESS_TOKEN_TYPE, "openid credentials offline_access tokens"),
             publicClient()
         );
 
         assertThat(response.accessToken()).isNotBlank();
         assertThat(response.issuedTokenType()).isEqualTo(ACCESS_TOKEN_TYPE);
         assertThat(response.refreshToken()).isNull();
+        //never wider than the stored scopes: no credentials, no refresh, no token management
+        assertThat(response.scope()).isEqualTo("openid profile");
         assertThat(api(response.accessToken()).getName()).isEqualTo("frank");
+        assertThat(api(response.accessToken()).getScopes()).containsExactlyInAnyOrder("openid", "profile");
     }
 
     @Test
@@ -668,6 +681,10 @@ class TokenGrantsTest {
         String issuedTokenType() {
             return (String) raw.get("issued_token_type");
         }
+
+        String scope() {
+            return (String) raw.get("scope");
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -716,7 +733,7 @@ class TokenGrantsTest {
 
     private void authorize(String username, String code, String challenge, String scope) {
         //as the authorization endpoint does after the user login
-        UserAuthentication user = loginManager.login(username, null);
+        UserAuthentication user = loginManager.login(username);
         AuthorizationRequest request = AuthorizationRequest.builder()
             .clientId(CLIENT_ID)
             .redirectUri(REDIRECT_URI)

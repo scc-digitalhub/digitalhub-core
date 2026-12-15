@@ -23,9 +23,7 @@
 package it.smartcommunitylabdhub.authorization;
 
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
-import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
-import java.util.Map;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -45,14 +43,15 @@ public interface UserAuthenticationManager extends AuthenticationManager {
     public UserAuthentication authenticate(Authentication authentication) throws AuthenticationException;
 
     /**
-     * Login of an already verified user: copy the upstream claims (when given) under the "oidc" namespace, build the
-     * identity and store the attribute changes. Creates the user record at the first login.
+     * Login of an already verified user, with no upstream claims: build the identity and store the attribute changes.
+     * Creates the user record at the first login. No scopes: upstream claims and scopes are taken only by
+     * {@link #authenticate(Authentication)}, from the credential it verified.
      */
-    public UserAuthentication login(@NotNull String username, @Nullable Map<String, Object> upstreamClaims);
+    public UserAuthentication login(@NotNull String username);
 
     /**
      * Build the identity of the given user from the user record, storing nothing (ex. async work on behalf of the
-     * owner).
+     * owner). No scopes.
      */
     public UserAuthentication build(@NotNull String username);
 }

@@ -30,6 +30,8 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.util.Assert;
@@ -49,6 +51,12 @@ public class UserAuthentication extends AbstractAuthenticationToken {
      * Namespace of the upstream claims, copied as they are at login
      */
     public static final String UPSTREAM_NAMESPACE = "oidc";
+
+    /**
+     * Prefix of the authorities holding the scopes of the verified credential, added only by the identity builder at
+     * the boundary: never a role
+     */
+    public static final String SCOPE_PREFIX = "SCOPE_";
 
     private final String username;
     private final String[] roles;
@@ -112,6 +120,19 @@ public class UserAuthentication extends AbstractAuthenticationToken {
      */
     public String[] getRoles() {
         return roles.clone();
+    }
+
+    /**
+     * Scopes of the credential verified at the boundary (empty for identities built for async work): read only,
+     * checked at request boundaries, never copied into issued tokens
+     */
+    public Set<String> getScopes() {
+        return getAuthorities()
+            .stream()
+            .map(GrantedAuthority::getAuthority)
+            .filter(a -> a != null && a.startsWith(SCOPE_PREFIX))
+            .map(a -> a.substring(SCOPE_PREFIX.length()))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     /**
