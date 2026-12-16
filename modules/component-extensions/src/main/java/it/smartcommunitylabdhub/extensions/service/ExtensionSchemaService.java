@@ -7,10 +7,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
-import com.networknt.schema.JsonSchema;
-import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SchemaRegistryConfig;
+import com.networknt.schema.SpecificationVersion;
+import com.networknt.schema.path.PathType;
 import it.smartcommunitylabdhub.commons.annotations.common.SpecType;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.SpecFactory;
@@ -57,7 +58,11 @@ public class ExtensionSchemaService extends SpecRegistryImpl<Extension> {
     private static final ObjectMapper objectMapper = JacksonMapper.CUSTOM_OBJECT_MAPPER;
     private static final TypeReference<HashMap<String, Serializable>> typeRef = new TypeReference<>() {};
 
-    private static final JsonSchemaFactory factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
+    //legacy paths ($.a.b) as in the previous validator: field names of errors are unchanged
+    private static final SchemaRegistry registry = SchemaRegistry.withDefaultDialect(
+        SpecificationVersion.DRAFT_2020_12,
+        builder -> builder.schemaRegistryConfig(SchemaRegistryConfig.builder().pathType(PathType.LEGACY).build())
+    );
     private static final String KIND = "kind";
     private static final String SCHEMA = "schema";
     private static final String UI_SCHEMA = "uiSchema";
@@ -155,7 +160,7 @@ public class ExtensionSchemaService extends SpecRegistryImpl<Extension> {
         return SchemaImpl.builder().entity(getEntityName(Extension.class)).kind(ext.getId()).schema(schemaNode).build();
     }
 
-    public Set<ValidationMessage> validateSchema(@NotNull String kind, @Nullable Map<String, Serializable> map)
+    public List<Error> validateSchema(@NotNull String kind, @Nullable Map<String, Serializable> map)
         throws IOException {
         log.debug("validate for kind {}", kind);
         if (log.isTraceEnabled()) {
@@ -168,12 +173,12 @@ public class ExtensionSchemaService extends SpecRegistryImpl<Extension> {
         }
 
         if (map == null) {
-            return Set.of();
+            return List.of();
         }
 
         // convert schema and build validator
         Schema schema = getSchema(kind);
-        JsonSchema jsonSchema = factory.getSchema(schema.schema());
+        com.networknt.schema.Schema jsonSchema = registry.getSchema(schema.schema());
 
         // convert data and validate
         JsonNode node = objectMapper.valueToTree(map);

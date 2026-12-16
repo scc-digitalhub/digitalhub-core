@@ -23,7 +23,7 @@
 
 package it.smartcommunitylabdhub.extensions.service;
 
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
@@ -460,12 +460,14 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
             try {
                 // Parse and validate spec
                 Map<String, Serializable> data = schemaService.buildSpec(dto.getKind(), dto.getSpec());
-                Set<ValidationMessage> errors = schemaService.validateSchema(dto.getKind(), data);
+                List<Error> errors = schemaService.validateSchema(dto.getKind(), data);
                 if (!errors.isEmpty()) {
                     BindException bindException = new BindException(dto, "Extension");
-                    for (ValidationMessage vm : errors) {
-                        String field = vm.getPath().isEmpty() ? "spec" : "spec." + vm.getPath();
-                        bindException.rejectValue(field, "invalid", vm.getMessage());
+                    for (Error vm : errors) {
+                        String path = vm.getInstanceLocation() != null ? vm.getInstanceLocation().toString() : "";
+                        String field = path.isEmpty() ? "spec" : "spec." + path;
+                        //message with the path, as the previous validator
+                        bindException.rejectValue(field, "invalid", vm.toString());
                     }
                     throw bindException;
                 }
@@ -505,12 +507,14 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
             try {
                 // Parse and validate spec
                 Map<String, Serializable> data = schemaService.buildSpec(dto.getKind(), dto.getSpec());
-                Set<ValidationMessage> errors = schemaService.validateSchema(dto.getKind(), data);
+                List<Error> errors = schemaService.validateSchema(dto.getKind(), data);
                 if (!errors.isEmpty()) {
                     BindException bindException = new BindException(dto, "Extension");
-                    for (ValidationMessage vm : errors) {
-                        String field = vm.getPath().isEmpty() ? "spec" : "spec." + vm.getPath();
-                        bindException.rejectValue(field, "invalid", vm.getMessage());
+                    for (Error vm : errors) {
+                        String path = vm.getInstanceLocation() != null ? vm.getInstanceLocation().toString() : "";
+                        String field = path.isEmpty() ? "spec" : "spec." + path;
+                        //message with the path, as the previous validator
+                        bindException.rejectValue(field, "invalid", vm.toString());
                     }
                     throw bindException;
                 }

@@ -2,13 +2,14 @@ package it.smartcommunitylabdhub.extensions;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.networknt.schema.JsonSchema;
-import com.networknt.schema.JsonSchemaFactory;
-import com.networknt.schema.SpecVersion;
-import com.networknt.schema.ValidationMessage;
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import java.io.IOException;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Assertions;
@@ -36,7 +37,7 @@ class ExtensionTests {
      * @throws IOException if the schema cannot be loaded
      * @throws IllegalArgumentException if validation fails
      */
-    public Set<ValidationMessage> validateMapAgainstSchema(
+    public List<Error> validateMapAgainstSchema(
         String schemaResourcePath,
         Map<String, Serializable> dataToValidate
     ) throws IOException {
@@ -51,8 +52,8 @@ class ExtensionTests {
         JsonNode schemaNode = objectMapper.readTree(schemaContent);
 
         // Create JSON schema validator
-        JsonSchemaFactory factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
-        JsonSchema jsonSchema = factory.getSchema(schemaNode);
+        SchemaRegistry registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+        Schema jsonSchema = registry.getSchema(schemaNode);
 
         // Convert data map to JsonNode for validation
         JsonNode dataNode = objectMapper.valueToTree(dataToValidate);
@@ -66,7 +67,7 @@ class ExtensionTests {
         // Example: validate data against the artifact schema
         Map<String, Serializable> sampleData = Map.of("name", "test-artifact", "kind", "model");
 
-        Set<ValidationMessage> messages = validateMapAgainstSchema("classpath:artifact.json", sampleData);
+        List<Error> messages = validateMapAgainstSchema("classpath:artifact.json", sampleData);
 
         // If validation failed, print the messages
         if (!messages.isEmpty()) {
