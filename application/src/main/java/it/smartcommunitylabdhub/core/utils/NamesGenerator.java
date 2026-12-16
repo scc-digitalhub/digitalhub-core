@@ -16,15 +16,13 @@
 
 package it.smartcommunitylabdhub.core.utils;
 
-import com.google.common.io.Files;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ResourceLoader;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.stereotype.Component;
 
@@ -32,11 +30,10 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class NamesGenerator implements StringKeyGenerator, InitializingBean {
 
+    private final DefaultResourceLoader loader = new DefaultResourceLoader();
+
     private List<String> adjectives = Collections.emptyList();
     private List<String> names = Collections.emptyList();
-
-    @Autowired
-    ResourceLoader resourceLoader;
 
     @Override
     public void afterPropertiesSet() throws Exception {
@@ -45,22 +42,11 @@ public class NamesGenerator implements StringKeyGenerator, InitializingBean {
         log.debug("Loading wordlists...");
 
         this.adjectives =
-            Collections.unmodifiableList(
-                Files.readLines(
-                    resourceLoader.getResource("classpath:wordlist/adj.txt").getFile(),
-                    StandardCharsets.UTF_8
-                )
-            );
-
+            loader.getResource("classpath:wordlist/adj.txt").getContentAsString(StandardCharsets.UTF_8).lines().toList();
         log.debug("Loaded {} adjectives", this.adjectives.size());
 
         this.names =
-            Collections.unmodifiableList(
-                Files.readLines(
-                    resourceLoader.getResource("classpath:wordlist/animals.txt").getFile(),
-                    StandardCharsets.UTF_8
-                )
-            );
+            loader.getResource("classpath:wordlist/animals.txt").getContentAsString(StandardCharsets.UTF_8).lines().toList();
         log.debug("Loaded {} names", this.names.size());
     }
 
