@@ -28,6 +28,7 @@ import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
+import it.smartcommunitylabdhub.commons.models.actions.StateInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.services.EntityService;
@@ -90,6 +91,30 @@ public abstract class BaseLifecycleEntityController<D extends BaseDTO & StatusDT
         }
 
         return lifecycleManager.actions(dto);
+    }
+
+    /*
+     * States
+     */
+    @Operation(
+        summary = "List the states a specific dto can take",
+        description = "Return the states of the lifecycle of the dto, each with its properties: transient when " +
+        "core leaves the state on its own (the object is still progressing). " +
+        "The list depends on the kind, not on the current state: compare it with the state of the dto."
+    )
+    @GetMapping(path = "/{id}/states")
+    public List<StateInfo> states(
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String project,
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
+    ) throws NoSuchEntityException, StoreException {
+        D dto = entityService.get(id);
+
+        //check for project  match
+        if (!dto.getProject().equals(project)) {
+            throw new IllegalArgumentException("invalid project");
+        }
+
+        return lifecycleManager.states(dto);
     }
 
     @Operation(

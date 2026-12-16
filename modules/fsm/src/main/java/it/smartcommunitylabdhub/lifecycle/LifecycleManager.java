@@ -17,6 +17,7 @@
 package it.smartcommunitylabdhub.lifecycle;
 
 import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
+import it.smartcommunitylabdhub.commons.models.actions.StateInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import jakarta.annotation.Nullable;
@@ -64,6 +65,12 @@ public interface LifecycleManager<D extends BaseDTO & StatusDTO> {
      * never on the current state: callers resolve availability against the state of the object.
      */
     public List<ActionInfo> actions(@NotNull D dto);
+
+    /**
+     * The states objects of the kind of the given object can take, each with its properties (transient: core
+     * leaves it on its own). Depends only on the kind, never on the current state; the transitions stay internal.
+     */
+    public List<StateInfo> states(@NotNull D dto);
 
     /*
      * Handle lifecycle events from state changes

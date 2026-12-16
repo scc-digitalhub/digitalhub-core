@@ -30,6 +30,7 @@ import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
+import it.smartcommunitylabdhub.commons.models.actions.StateInfo;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
@@ -140,6 +141,19 @@ public class RunController {
         throws NoSuchEntityException, StoreException {
         Run run = runManager.get(id);
         return lifecycleManager.actions(run);
+    }
+
+    @Operation(
+        summary = "List the states a specific run can take",
+        description = "Return the states of the lifecycle of the run, each with its properties: transient when " +
+        "core leaves the state on its own (the run is still progressing). " +
+        "The list depends on the kind, not on the current state: compare it with the state of the run."
+    )
+    @GetMapping(path = "/{id}/states")
+    public List<StateInfo> statesOfRun(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id)
+        throws NoSuchEntityException, StoreException {
+        Run run = runManager.get(id);
+        return lifecycleManager.states(run);
     }
 
     @Operation(summary = "Perform action on a specific run")

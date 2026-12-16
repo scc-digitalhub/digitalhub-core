@@ -37,6 +37,7 @@ import it.smartcommunitylabdhub.commons.infrastructure.ProcessorRegistry;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.commons.lifecycle.LifecycleEvent;
 import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
+import it.smartcommunitylabdhub.commons.models.actions.StateInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.metadata.Metadata;
 import it.smartcommunitylabdhub.commons.models.metadata.MetadataDTO;
@@ -184,10 +185,8 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     //fallback resolved lazily: wired managers never create the shared instance
     private DetachedOperations detachedOperations;
 
-    //events of the fsm and the actionable ones, read lazily from its definition (reset with the factory)
+    //events of the fsm, the actionable ones and the states, read lazily from its definition (reset with the factory)
     private final AtomicReference<FsmActions> fsmActions = new AtomicReference<>();
-
-    private record FsmActions(Set<String> events, List<ActionInfo> actionable) {}
 
     @SuppressWarnings("unchecked")
     protected BaseLifecycleManager() {
@@ -353,8 +352,20 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     /*
-     * The events of the fsm and the actionable ones with the states they leave from, read from the definition
-     * of the graph: the same for every object
+     * States objects can take, from the definition of the fsm: transient when core leaves them on its own
+     */
+    @Override
+    public List<StateInfo> states(@NotNull D dto) {
+        Assert.notNull(dto, "dto can not be null");
+
+        return fsmActions().states();
+    }
+
+    /*
+     * The events of the fsm, the actionable ones with the states they leave from and the states, read from the
+     * definition of the graph: the same for every object.
+     * An event is a request (actionable when offered to callers), a transition without an event is a callback,
+     * reached only via handle when core observes something: a state with a callback is transient.
      */
     private FsmActions fsmActions() {
         FsmActions current = fsmActions.get();
@@ -365,10 +376,14 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         String entity = EntityUtils.getEntityName(typeClass);
         Set<String> events = new HashSet<>();
         Map<String, Set<String>> sources = new TreeMap<>();
+        Map<String, Boolean> states = new TreeMap<>();
         if (fsmFactory != null) {
             for (FsmState<String, String, D> state : fsmFactory.getStates()) {
+                states.putIfAbsent(state.getState(), false);
                 for (Transition<String, String, D> tx : state.getTransitions()) {
                     if (tx.getEvent() == null) {
+                        //callback: core leaves the state on its own
+                        states.put(state.getState(), true);
                         continue;
                     }
 
@@ -388,7 +403,13 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
             .toList();
 
         //immutable and the same for every caller: concurrent first calls may compute it more than once
-        current = new FsmActions(Set.copyOf(events), actionable);
+        List<StateInfo> stateInfos = states
+            .entrySet()
+            .stream()
+            .map(e -> new StateInfo(e.getKey(), e.getValue()))
+            .toList();
+
+        current = new FsmActions(Set.copyOf(events), actionable, stateInfos);
         fsmActions.compareAndSet(null, current);
         return current;
     }
@@ -514,12 +535,7 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
     }
 
     @Override
-    public <I extends Serializable> D handle(
-        @NotNull D dto,
-        String nextState,
-        @Nullable I input,
-        boolean traverse
-    ) {
+    public <I extends Serializable> D handle(@NotNull D dto, String nextState, @Nullable I input, boolean traverse) {
         return handle(dto, nextState, input, null, traverse);
     }
 
@@ -1269,4 +1285,6 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
             this.dto = dto;
         }
     }
+
+    private record FsmActions(Set<String> events, List<ActionInfo> actionable, List<StateInfo> states) {}
 }

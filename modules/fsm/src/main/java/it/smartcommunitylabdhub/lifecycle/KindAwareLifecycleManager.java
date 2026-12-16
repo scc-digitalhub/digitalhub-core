@@ -19,6 +19,7 @@ package it.smartcommunitylabdhub.lifecycle;
 import it.smartcommunitylabdhub.commons.annotations.common.LifecycleManagerType;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.models.actions.ActionInfo;
+import it.smartcommunitylabdhub.commons.models.actions.StateInfo;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.specs.SpecDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
@@ -139,6 +140,11 @@ public class KindAwareLifecycleManager<D extends BaseDTO & SpecDTO & StatusDTO> 
     @Override
     public List<ActionInfo> actions(@NotNull D dto) {
         return getManager(resolve(dto)).actions(dto);
+    }
+
+    @Override
+    public List<StateInfo> states(@NotNull D dto) {
+        return getManager(resolve(dto)).states(dto);
     }
 
     @Override
