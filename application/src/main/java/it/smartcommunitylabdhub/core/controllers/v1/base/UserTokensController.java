@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.authorization.model.RefreshToken;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
@@ -63,17 +64,29 @@ import org.springframework.web.bind.annotation.RestController;
 @ApiVersion("v1")
 @RequestMapping("tokens")
 //token management only with the scope granted to interactive logins: never with personal access tokens
-@PreAuthorize("hasAuthority('ROLE_USER') and hasAuthority('SCOPE_tokens')")
+@PreAuthorize("hasScope('tokens') and hasAuthority('ROLE_USER')")
 @Validated
 @Slf4j
 @Tag(name = "Tokens base API")
 public class UserTokensController {
 
-    //scopes a personal access token may carry: never token management, never refresh
+    //scopes a personal access token carries when none are given
     private static final Set<String> PERSONAL_TOKEN_SCOPES = Set.of(
         TokenService.SCOPE_OPENID,
         TokenService.SCOPE_PROFILE,
         TokenService.SCOPE_CREDENTIALS
+    );
+
+    //scopes a personal access token may carry, besides the default ones: the api, restricted or not, and the
+    //projects, restricted to one (`project:<name>`) or not; never token management, never refresh
+    private static final Set<String> PERSONAL_TOKEN_RESTRICTIONS = Set.of(
+        TokenService.SCOPE_API,
+        TokenService.SCOPE_API + ScopeUtils.SEPARATOR + ScopeUtils.READ,
+        TokenService.SCOPE_API + ScopeUtils.SEPARATOR + ScopeUtils.WRITE,
+        TokenService.SCOPE_PROJECT
+    );
+    private static final java.util.regex.Pattern PERSONAL_TOKEN_PROJECT = java.util.regex.Pattern.compile(
+        "^" + TokenService.SCOPE_PROJECT + ScopeUtils.SEPARATOR + Keys.SLUG_PATTERN.substring(1)
     );
 
     @Autowired
@@ -147,7 +160,7 @@ public class UserTokensController {
             scopes = List.copyOf(dto.getScopes());
             scopes
                 .stream()
-                .filter(s -> !PERSONAL_TOKEN_SCOPES.contains(s))
+                .filter(s -> !isPersonalTokenScope(s))
                 .findFirst()
                 .ifPresent(s -> {
                     throw new IllegalArgumentException("invalid scope for personal access token: " + s);
@@ -155,6 +168,15 @@ public class UserTokensController {
         }
 
         return tokenService.generatePersonalAccessToken((UserAuthentication) auth, name, scopes);
+    }
+
+    private static boolean isPersonalTokenScope(String scope) {
+        return (
+            scope != null &&
+            (PERSONAL_TOKEN_SCOPES.contains(scope) ||
+                PERSONAL_TOKEN_RESTRICTIONS.contains(scope) ||
+                PERSONAL_TOKEN_PROJECT.matcher(scope).matches())
+        );
     }
 
     @Operation(summary = "List personal access tokens")

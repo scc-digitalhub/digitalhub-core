@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/workflows")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Workflow base API", description = "Endpoints related to workflows management out of the Context")
@@ -49,7 +49,7 @@ public class WorkflowController {
     /*
      * Search apis
      */
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Reindex all workflow", description = "Reindex workflows")
     @PostMapping(value = "/search/reindex", produces = "application/json; charset=UTF-8")
     public void reindexWorkflows() {

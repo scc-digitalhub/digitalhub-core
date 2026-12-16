@@ -64,7 +64,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ApiVersion("v1")
 @RequestMapping("/-/{project}/secrets")
 @PreAuthorize(
-    "hasAuthority('ROLE_ADMIN') or (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN'))"
+    "hasScope('api') and (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))"
 )
 @Validated
 @Slf4j

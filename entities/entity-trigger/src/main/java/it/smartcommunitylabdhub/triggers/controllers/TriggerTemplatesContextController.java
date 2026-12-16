@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/triggers")
-@PreAuthorize("hasAuthority('ROLE_USER')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
 @Validated
 @Slf4j
 @Tag(name = "Trigger templates context API", description = "Endpoints related to triggers management in project")

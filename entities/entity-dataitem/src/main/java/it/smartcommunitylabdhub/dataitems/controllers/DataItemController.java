@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/dataitems")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "DataItem base API", description = "Endpoints related to data items management out of the Context")
@@ -49,7 +49,7 @@ public class DataItemController {
     /*
      * Search apis
      */
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Reindex all data items", description = "Reindex data items")
     @PostMapping(value = "/search/reindex", produces = "application/json; charset=UTF-8")
     public void reindexDataItems() {

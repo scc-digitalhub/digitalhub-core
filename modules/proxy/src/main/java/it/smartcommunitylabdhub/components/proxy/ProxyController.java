@@ -52,7 +52,7 @@ public class ProxyController {
     @Autowired
     RunManager runManager;
 
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @RequestMapping(value = "/proxy/**")
     public ResponseEntity<String> handleProxyRequest(HttpServletRequest request) throws IOException {
         //custom header for request url forwarding
@@ -70,7 +70,7 @@ public class ProxyController {
     }
 
     @PreAuthorize(
-        "hasAuthority('ROLE_ADMIN') or (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN'))"
+        "hasScope('api') and (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))"
     )
     @RequestMapping(value = "/-/{project}/runs/{id}/proxy")
     public ResponseEntity<String> proxyRequest(

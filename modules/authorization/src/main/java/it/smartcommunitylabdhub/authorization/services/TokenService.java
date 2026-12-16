@@ -28,6 +28,7 @@ import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -42,14 +43,24 @@ public interface TokenService {
     public static final String SCOPE_OFFLINE_ACCESS = "offline_access";
     //token management API, only for interactive logins
     public static final String SCOPE_TOKENS = "tokens";
+    //the API (`/api/**`): no api scope means the full API, `api:read` / `api:write` restrict it
+    public static final String SCOPE_API = "api";
+    //projects: no project scope (or `project`) means all the projects of the user, `project:<name>` restricts to it
+    public static final String SCOPE_PROJECT = "project";
 
+    //base scopes: a scope is supported when its base is (ex. `api:read`, `project:foo`)
     public static final Set<String> SUPPORTED_SCOPES = Set.of(
         SCOPE_OPENID,
         SCOPE_PROFILE,
         SCOPE_CREDENTIALS,
         SCOPE_OFFLINE_ACCESS,
-        SCOPE_TOKENS
+        SCOPE_TOKENS,
+        SCOPE_API,
+        SCOPE_PROJECT
     );
+
+    //base scopes whose derived scopes restrict a token (ex. `api:read`, `project:foo`)
+    public static final Set<String> RESTRICTABLE_SCOPES = Set.of(SCOPE_API, SCOPE_PROJECT);
 
     TokenResponse generatePersonalAccessToken(
         @NotNull UserAuthentication authentication,
@@ -92,6 +103,20 @@ public interface TokenService {
         boolean withRefresh,
         boolean withExchange,
         boolean withTokens
+    );
+
+    /**
+     * As above, carrying the restrictions of the given scopes (ex. the stored scopes of the personal access token being
+     * exchanged): only the scopes derived from a restrictable base (`api:read`, `project:foo`) are applied, anything
+     * else is decided by the flags.
+     */
+    TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens,
+        @Nullable Collection<String> scopes
     );
 
     //TODO evaluate common interface for all token types

@@ -43,7 +43,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1")
-@PreAuthorize("hasAuthority('ROLE_USER')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
 @Validated
 @Slf4j
 @Tag(name = "Resource Metrics API", description = "Endpoints related to resource metrics")
@@ -72,7 +72,7 @@ public class ResourceMetricsController {
         description = "Get metrics for a specific project, including all resources"
     )
     @PreAuthorize(
-        "hasAuthority('ROLE_ADMIN') or (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN'))"
+        "hasScope('api') and (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))"
     )
     @GetMapping(
         path = { "/resource_metrics/projects/{project}", "/-/{project}/resource_metrics" },
@@ -88,7 +88,7 @@ public class ResourceMetricsController {
 
     @Operation(summary = "Get run metrics", description = "Get metrics for a specific run, including all resources")
     @PreAuthorize(
-        "hasAuthority('ROLE_ADMIN') or (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN'))"
+        "hasScope('api') and (hasAuthority(#project+':ROLE_USER') or hasAuthority(#project+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))"
     )
     @GetMapping(path = "/-/{project}/resource_metrics/runs/{runId}", produces = "application/json; charset=UTF-8")
     public List<ResourceMetrics> getMetricsByRun(

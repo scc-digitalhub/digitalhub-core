@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/functions")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Function base API", description = "Endpoints related to functions management out of the Context")
@@ -49,7 +49,7 @@ public class FunctionController {
     /*
      * Search apis
      */
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Reindex all function", description = "Reindex functions")
     @PostMapping(value = "/search/reindex", produces = "application/json; charset=UTF-8")
     public void reindexFunctions() {

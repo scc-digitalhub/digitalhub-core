@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/models")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Model base API", description = "Endpoints related to models management out of the Context")
@@ -49,7 +49,7 @@ public class ModelController {
     /*
      * Search apis
      */
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Reindex all model", description = "Reindex models")
     @PostMapping(value = "/search/reindex", produces = "application/json; charset=UTF-8")
     public void reindexModels() {

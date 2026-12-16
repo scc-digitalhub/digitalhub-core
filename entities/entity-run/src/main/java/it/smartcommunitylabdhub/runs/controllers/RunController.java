@@ -67,7 +67,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/runs")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Run base API", description = "Endpoints related to runs management out of the Context")

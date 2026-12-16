@@ -383,7 +383,8 @@ The three layers:
    - authorities: `ROLE_USER`, the roles, project authorities always recomputed (ownership, shares, public shares);
    - attributes, nested by namespace;
    - credentials, from the providers' `process`;
-   - scopes, as `SCOPE_*` authorities: only those of the credential verified at the boundary (a core access token: its `scope` claim; a personal access token, an opaque token issued by core (never recognized by the token type alone): its stored scopes, never `tokens`; anything else: none). A role named `SCOPE_*` is dropped. Identities built for async work, owner context and triggers carry no scopes.
+   - scopes, as `SCOPE_*` authorities: only those of the credential verified at the boundary (a core access token: its `scope` claim; a personal access token, an opaque token issued by core (never recognized by the token type alone): its stored scopes, never `tokens`; anything else: none), kept when their base is supported (`api:read`, `project:foo`), plus the defaults of a credential: `api` when it has no api scope. A role named `SCOPE_*` is dropped. Identities built for async work, owner context and triggers carry no scopes and are never restricted.
+   - project restriction: with `project:<name>` scopes, project authorities and scoped roles (`<project>:<role>`) are kept only for those projects; without them (or with `project`), all of them. `ROLE_ADMIN` is never removed: it stays a superuser.
 
    Upstream claims and scopes are taken only inside `authenticate`, from the credential it verified: the public `login` / `build` take only the user name, so no caller can supply upstream attributes (and the roles mapped from them) or scopes.
 3. **Credentials gathering**: `CredentialsProvider` works only on the core identity: `process` on every identity build, `get` read only ([providers.md](providers.md)).
@@ -397,9 +398,10 @@ Tokens issued by core carry only the user and the scopes: personal access tokens
 
 Scopes say what a token may be used for on top of the identity: they never add roles, and a token without scopes gets nothing beyond the default access. Rules:
 
-- **What a token may do is decided by the grant issuing it**, never read from the identity: each grant maps the request to a logical one (credentials, refresh, exchange, token management) and the issuance (`TokenService.generateAccessToken`) derives the scopes from it, writes the `scope` claim and stores them in the refresh token. Callers never pass scopes. Tokens issued outside a grant (userinfo, the tokens credentials providers mint for runs) carry no scopes, whatever the caller's token had. `SCOPE_*` never appears in the `authorities` claim.
+- **What a token may do is decided by the grant issuing it**, never read from the identity: each grant maps the request to a logical one (credentials, refresh, exchange, token management) and the issuance (`TokenService.generateAccessToken`) derives the scopes from it, writes the `scope` claim and stores them in the refresh token. Callers never pass scopes, except the restrictions carried by token exchange of a personal access token (its `api:*`, `project:*` scopes: the token service applies only those). Tokens issued outside a grant (userinfo, the tokens credentials providers mint for runs) carry no scopes, whatever the caller's token had. `SCOPE_*` never appears in the `authorities` claim.
 - **A token is never wider than the token it comes from**: token exchange of a personal access token is capped at its stored scopes, a refresh at the scopes stored with the refresh token. `tokens` (the token management API) is granted only by interactive logins (`authorization_code`, `password`) and kept by their refreshes.
-- **Scopes are checked only at request boundaries**: filter chains and controllers (`/api/v1/tokens/**` today). Never in services, managers or anything reached on behalf of an owner: those identities carry no scopes, so a check there would fail work done for the owner.
+- **Scopes restrict, hierarchically**: a base scope covers its derived ones (`api` covers `api:read`, `api:write`), `<base>:write` covers `<base>:read`. `api` and `project` are restrictions: without them a token keeps its access, only their derived scopes limit it.
+- **Scopes are checked only at request boundaries**: filter chains and controllers, with `hasScope` in `@PreAuthorize` rules (never `hasAuthority('SCOPE_*')`), and the project restriction applied to the identity at the boundary. Never in services, managers or anything reached on behalf of an owner: those identities carry no scopes, so a check there would fail work done for the owner.
 
 Upstream tokens are never passed through to other services: a provider needing a token uses one issued by core.
 
@@ -409,6 +411,8 @@ Authorization rules on endpoints (`@PreAuthorize`) belong to the module serving 
 - only the final class carries a real class-level rule.
 
 Spring resolves and evaluates `@PreAuthorize` as usual: the rule on the method (or on the methods it overrides) first, then the closest class-level rule from the class declaring the method. For a method inherited from a base class that is the delegation, which evaluates the closest class-level rule starting from the class of the bean serving the call, in the same context (arguments, beans, authentication), through the variable set by core's expression handler (`ConcreteClassRuleExpressionHandler`). Inherited methods therefore get the rule of the final class; a final class without a rule gets a denial. A concrete class extending another concrete class with a real rule breaks the convention: methods declared in the parent keep the parent's rule.
+
+Rules are written `hasScope(...) and (role or ROLE_ADMIN)`: the scope part is never bypassed by admins. The root of the expressions is core's (`CoreMethodSecurityExpressionRoot`, installed by the same handler): Spring's functions plus `hasScope('<base>')`, which requires `<base>:read` when the method serving the call (the most specific of the concrete class) is mapped only to safe HTTP methods (GET, HEAD, OPTIONS), `<base>:write` otherwise, accepting any scope covering it (`ScopeUtils`). Read or write comes from the mapping Spring already has: no annotation to add, base classes unchanged.
 
 ## Caching
 

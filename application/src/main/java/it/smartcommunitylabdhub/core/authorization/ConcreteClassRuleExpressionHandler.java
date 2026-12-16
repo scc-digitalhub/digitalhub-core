@@ -16,6 +16,7 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -31,6 +32,8 @@ import org.springframework.util.ClassUtils;
  * concrete class serving the call, in the same context (arguments, beans, authentication). Lookup and evaluation stay
  * Spring's: the delegated rule returns a Boolean or an AuthorizationResult as any other expression. A concrete class
  * without a rule of its own gets a denial.
+ *
+ * The root of expressions is {@link CoreMethodSecurityExpressionRoot}: Spring's functions plus {@code hasScope}.
  */
 public class ConcreteClassRuleExpressionHandler extends DefaultMethodSecurityExpressionHandler {
 
@@ -39,6 +42,15 @@ public class ConcreteClassRuleExpressionHandler extends DefaultMethodSecurityExp
     @Override
     public EvaluationContext createEvaluationContext(Supplier<Authentication> authentication, MethodInvocation mi) {
         EvaluationContext ctx = super.createEvaluationContext(authentication, mi);
+
+        //replace Spring's root (built privately) with ours, configured the same way
+        CoreMethodSecurityExpressionRoot root = new CoreMethodSecurityExpressionRoot(authentication, mi);
+        root.setPermissionEvaluator(getPermissionEvaluator());
+        root.setTrustResolver(getTrustResolver());
+        root.setRoleHierarchy(getRoleHierarchy());
+        root.setDefaultRolePrefix(getDefaultRolePrefix());
+        ((StandardEvaluationContext) ctx).setRootObject(root);
+
         ctx.setVariable(Keys.CONCRETE_CLASS_RULE_VARIABLE, new ConcreteClassRule(ctx, mi));
         return ctx;
     }

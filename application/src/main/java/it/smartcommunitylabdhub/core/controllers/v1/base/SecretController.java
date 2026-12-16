@@ -54,7 +54,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ApiVersion("v1")
 @RequestMapping("/secrets")
 //TODO evaluate permissions for project via lookup in dto
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Secret base API", description = "Endpoints related to secret management out of the Context")

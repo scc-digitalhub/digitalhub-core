@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/artifacts")
-@PreAuthorize("hasAuthority('ROLE_ADMIN')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "Artifact base API", description = "Endpoints related to artifacts management out of the Context")
@@ -49,7 +49,7 @@ public class ArtifactController {
     /*
      * Search apis
      */
-    @PreAuthorize("hasAuthority('ROLE_ADMIN')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
     @Operation(summary = "Reindex all artifact", description = "Reindex artifacts")
     @PostMapping(value = "/search/reindex", produces = "application/json; charset=UTF-8")
     public void reindexArtifacts() {

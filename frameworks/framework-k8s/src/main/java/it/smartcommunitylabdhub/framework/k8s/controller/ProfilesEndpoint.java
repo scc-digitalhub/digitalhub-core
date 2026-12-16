@@ -83,7 +83,7 @@ public class ProfilesEndpoint implements InitializingBean {
         });
     }
 
-    @PreAuthorize("hasAuthority('ROLE_USER')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
     @GetMapping(value = { "/api/v1/k8s-profiles/{id}/usage" })
     public ResourceMetrics getUsage(@PathVariable String id) throws SystemException {
         if (k8sMetricsService == null) {
@@ -130,7 +130,7 @@ public class ProfilesEndpoint implements InitializingBean {
         }
     }
 
-    @PreAuthorize("hasAuthority('ROLE_USER')")
+    @PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
     @GetMapping(value = { "/api/v1/k8s-profiles/{id}/metrics" })
     public ResourceMetrics getResourceMetrics(@PathVariable String id) throws SystemException {
         if (k8sMetricsService == null) {

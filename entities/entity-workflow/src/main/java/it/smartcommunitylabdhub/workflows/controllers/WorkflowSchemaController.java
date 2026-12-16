@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/workflows")
-@PreAuthorize("hasAuthority('ROLE_USER')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
 @Validated
 @Slf4j
 @Tag(name = "Workflow extensible context API", description = "Endpoints related to workflows management in project")

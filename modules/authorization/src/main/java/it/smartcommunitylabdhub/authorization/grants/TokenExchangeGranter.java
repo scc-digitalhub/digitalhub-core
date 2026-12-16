@@ -291,15 +291,17 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             UserAuthentication user = authenticationManager.authenticate(auth);
 
             //personal access token, as verified (opaque, issued by core) whatever the declared type: never wider than
-            //its stored scopes, read from the verified token, no refresh token
+            //its stored scopes, read from the verified token, no refresh token; its restrictions (`api:read`,
+            //`project:foo`) are carried to the access token
+            List<String> stored = null;
             if (
                 auth instanceof BearerTokenAuthentication pat &&
                 pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
                 jwtTokenService != null &&
                 jwtTokenService.getIssuer().equals(principal.getClaimAsString(OAuth2TokenIntrospectionClaimNames.ISS))
             ) {
-                List<String> stored = principal.getScopes();
-                withCredentials = withCredentials && stored != null && stored.contains(TokenService.SCOPE_CREDENTIALS);
+                stored = principal.getScopes() != null ? principal.getScopes() : List.of();
+                withCredentials = withCredentials && stored.contains(TokenService.SCOPE_CREDENTIALS);
                 withRefresh = false;
             }
 
@@ -308,7 +310,8 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
                 withCredentials,
                 withRefresh,
                 false,
-                withTokens
+                withTokens,
+                stored
             );
             response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
 

@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse.TokenResponseBuilder;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.AccessCredentialsProvider;
+import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
@@ -133,20 +134,39 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withExchange,
         boolean withTokens
     ) {
+        //no restrictions
+        return generateAccessToken(authentication, withCredentials, withRefresh, withExchange, withTokens, null);
+    }
+
+    @Override
+    public TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens,
+        @Nullable Collection<String> scopes
+    ) {
         log.info("generate credentials for user {}", authentication.getName());
 
         //scopes derived from the logical request, never read from the identity
-        Set<String> scopes = new LinkedHashSet<>(List.of(SCOPE_OPENID, SCOPE_PROFILE));
+        Set<String> granted = new LinkedHashSet<>(List.of(SCOPE_OPENID, SCOPE_PROFILE));
         if (withCredentials) {
-            scopes.add(SCOPE_CREDENTIALS);
+            granted.add(SCOPE_CREDENTIALS);
         }
         if (withRefresh) {
-            scopes.add(SCOPE_OFFLINE_ACCESS);
+            granted.add(SCOPE_OFFLINE_ACCESS);
         }
         if (withTokens) {
-            scopes.add(SCOPE_TOKENS);
+            granted.add(SCOPE_TOKENS);
         }
-        Set<String> granted = Collections.unmodifiableSet(scopes);
+        //restrictions carried from the given scopes, only those: anything else is decided by the flags
+        if (scopes != null) {
+            scopes
+                .stream()
+                .filter(s -> s != null && ScopeUtils.isDerived(s) && RESTRICTABLE_SCOPES.contains(ScopeUtils.base(s)))
+                .forEach(granted::add);
+        }
 
         List<CredentialsProvider<? extends Credentials>> credentialsProviders = providers
             .stream()

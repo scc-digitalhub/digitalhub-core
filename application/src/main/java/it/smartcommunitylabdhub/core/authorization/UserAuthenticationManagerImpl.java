@@ -33,6 +33,7 @@ import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntityService;
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import it.smartcommunitylabdhub.projects.Project;
 import jakarta.annotation.Nullable;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -143,7 +145,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         }
 
         //scopes come only from the verified credential: core tokens carry the granted ones, personal access tokens
-        //the stored ones (never the tokens scope), anything else none
+        //the stored ones (never the tokens scope), anything else none; a scope is kept when its base is supported
+        //(`api:read`, `project:foo`)
         String username = auth.getName();
         UserAuthentication user;
         if (auth instanceof JwtAuthenticationToken jwt) {
@@ -151,13 +154,13 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 //space separated (RFC 9068), only supported ones
                 String scope = jwt.getToken().getClaimAsString(OAuth2TokenIntrospectionClaimNames.SCOPE);
                 Set<String> scopes = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(scope, " ")));
-                scopes.retainAll(TokenService.SUPPORTED_SCOPES);
+                scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
                 user = build(username, scopes);
             } else {
-                user = login(username, jwt.getToken().getClaims(), null);
+                user = login(username, jwt.getToken().getClaims(), Set.of());
             }
         } else if (auth instanceof OAuth2AuthenticationToken oauth) {
-            user = login(username, oauth.getPrincipal().getAttributes(), null);
+            user = login(username, oauth.getPrincipal().getAttributes(), Set.of());
         } else if (
             auth instanceof BearerTokenAuthentication pat &&
             pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
@@ -165,12 +168,12 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         ) {
             //personal access tokens issued by core: stored scopes, only supported ones, never tokens
             Set<String> scopes = new LinkedHashSet<>(principal.getScopes() != null ? principal.getScopes() : List.of());
-            scopes.retainAll(TokenService.SUPPORTED_SCOPES);
-            scopes.remove(TokenService.SCOPE_TOKENS);
+            scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
+            scopes.removeIf(s -> ScopeUtils.covers(TokenService.SCOPE_TOKENS, s));
             user = login(username, null, scopes);
         } else {
             //basic, any other verified credential: no scopes
-            user = login(username);
+            user = login(username, null, Set.of());
         }
 
         user.setDetails(auth.getDetails());
@@ -257,9 +260,26 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         roles.addAll(upstreamRoles(attributes != null ? attributes.get(UPSTREAM_NAMESPACE) : null));
         roles.removeIf(r -> r == null || r.startsWith(UserAuthentication.SCOPE_PREFIX));
 
+        //projects the credential is restricted to (`project:<name>`): none means all the projects of the user.
+        //Identities without a credential (null scopes: async work, owner context) are never restricted
+        Set<String> projectScopes = scopes == null
+            ? Set.of()
+            : scopes
+                .stream()
+                .filter(sc -> sc != null && ScopeUtils.isDerived(sc))
+                .filter(sc -> TokenService.SCOPE_PROJECT.equals(ScopeUtils.base(sc)))
+                .collect(Collectors.toSet());
+        Predicate<String> allowed = p ->
+            projectScopes.isEmpty() ||
+            ScopeUtils.covers(projectScopes, TokenService.SCOPE_PROJECT + ScopeUtils.SEPARATOR + p);
+
         Set<GrantedAuthority> authorities = new HashSet<>();
         authorities.add(new SimpleGrantedAuthority(ROLE_USER));
-        roles.forEach(r -> authorities.add(new SimpleGrantedAuthority(r)));
+        //roles: scoped roles (`<project>:<role>`) only for the allowed projects, global ones (ROLE_ADMIN) always
+        roles
+            .stream()
+            .filter(r -> !r.contains(":") || allowed.test(r.substring(0, r.indexOf(':'))))
+            .forEach(r -> authorities.add(new SimpleGrantedAuthority(r)));
 
         //scopes of the verified credential
         if (scopes != null) {
@@ -267,22 +287,33 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 .stream()
                 .filter(StringUtils::hasText)
                 .forEach(sc -> authorities.add(new SimpleGrantedAuthority(UserAuthentication.SCOPE_PREFIX + sc)));
+
+            //no api scope means the full api
+            if (scopes.stream().noneMatch(sc -> sc != null && TokenService.SCOPE_API.equals(ScopeUtils.base(sc)))) {
+                authorities.add(new SimpleGrantedAuthority(UserAuthentication.SCOPE_PREFIX + TokenService.SCOPE_API));
+            }
         }
 
-        //project authorities, always recomputed
+        //project authorities, always recomputed, only for the allowed projects
         if (projectAuthHelper != null) {
             //derive a scoped ADMIN role from ownership of projects
             projectAuthHelper
                 .findIdsByCreatedBy(username)
+                .stream()
+                .filter(allowed)
                 .forEach(p -> authorities.add(new SimpleGrantedAuthority(p + ":" + ROLE_ADMIN)));
 
             //derive a scoped USER role from sharing of projects, *public* sharing included
             //TODO make configurable?
             projectAuthHelper
                 .findIdsBySharedTo(username)
+                .stream()
+                .filter(allowed)
                 .forEach(p -> authorities.add(new SimpleGrantedAuthority(p + ":" + ROLE_USER)));
             projectAuthHelper
                 .findIdsBySharedTo("*")
+                .stream()
+                .filter(allowed)
                 .forEach(p -> authorities.add(new SimpleGrantedAuthority(p + ":" + ROLE_USER)));
         }
 

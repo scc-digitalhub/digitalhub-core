@@ -61,7 +61,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/containerimages")
-@PreAuthorize("hasAuthority('ROLE_ADMIN') ")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_ADMIN')")
 @Validated
 @Slf4j
 @Tag(name = "ContainerImage  API", description = "Endpoints related to containerImages management")

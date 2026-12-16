@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/artifacts")
-@PreAuthorize("hasAuthority('ROLE_USER')")
+@PreAuthorize("hasScope('api') and hasAuthority('ROLE_USER')")
 @Validated
 @Slf4j
 @Tag(name = "Artifact templates context API", description = "Endpoints related to artifacts management in project")

@@ -321,7 +321,8 @@ class TokenGrantsTest {
         UserAuthentication user = api(response.accessToken());
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER");
-        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens");
+        //no api scope on the token: the full api
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens", "api");
         verify(userRepository, never()).merge(anyString(), any());
     }
 
@@ -437,8 +438,8 @@ class TokenGrantsTest {
         UserAuthentication user = api(second.accessToken());
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER", "ops");
-        //no scope requested: all the stored ones
-        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens");
+        //no scope requested: all the stored ones, the full api
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens", "api");
 
         //consumed
         assertThrows(JwtTokenServiceException.class, () -> token(params, publicClient()));
@@ -563,7 +564,7 @@ class TokenGrantsTest {
         UserAuthentication user = api(response.accessToken());
         assertThat(user.getName()).isEqualTo("erin");
         assertThat(authorities(user)).contains("ROLE_USER", "ROLE_ADMIN", "p1:ROLE_USER");
-        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "credentials");
+        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "credentials", "api");
     }
 
     @Test
@@ -602,8 +603,8 @@ class TokenGrantsTest {
         UserAuthentication frank = loginManager.login("frank");
         String pat = tokens(tokenService.generatePersonalAccessToken(frank, List.of("openid"))).accessToken();
 
-        //used directly: the stored scopes
-        assertThat(api(pat).getScopes()).containsExactly("openid");
+        //used directly: the stored scopes, the full api
+        assertThat(api(pat).getScopes()).containsExactlyInAnyOrder("openid", "api");
 
         Tokens response = token(
             exchangeParams(pat, PAT_TYPE, ACCESS_TOKEN_TYPE, "openid credentials offline_access tokens"),
@@ -616,7 +617,7 @@ class TokenGrantsTest {
         //never wider than the stored scopes: no credentials, no refresh, no token management
         assertThat(response.scope()).isEqualTo("openid profile");
         assertThat(api(response.accessToken()).getName()).isEqualTo("frank");
-        assertThat(api(response.accessToken()).getScopes()).containsExactlyInAnyOrder("openid", "profile");
+        assertThat(api(response.accessToken()).getScopes()).containsExactlyInAnyOrder("openid", "profile", "api");
     }
 
     @Test

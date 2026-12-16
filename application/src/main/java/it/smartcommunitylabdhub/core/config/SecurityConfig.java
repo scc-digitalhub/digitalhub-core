@@ -26,7 +26,9 @@ package it.smartcommunitylabdhub.core.config;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.config.KeyStoreConfig;
+import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
+import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties.OidcAuthenticationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
@@ -204,9 +206,9 @@ public class SecurityConfig {
             //disable anonymous
             securityChain.anonymous(anon -> anon.disable());
         } else {
-            //assign both USER and ADMIN to anon user to bypass all scoped permission checks
+            //assign both USER and ADMIN to anon user to bypass all scoped permission checks, with the full api
             securityChain.anonymous(anon -> {
-                anon.authorities("ROLE_USER", "ROLE_ADMIN");
+                anon.authorities("ROLE_USER", "ROLE_ADMIN", UserAuthentication.SCOPE_PREFIX + TokenService.SCOPE_API);
                 anon.principal("anonymous");
             });
         }

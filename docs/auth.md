@@ -117,6 +117,12 @@ Scopes say what a token may be used for, on top of the identity: they never add 
 | `credentials` | the user's credentials in the token response |
 | `offline_access` | a refresh token |
 | `tokens` | the token management API (`/api/v1/tokens/**`) |
+| `api`, `api:read`, `api:write` | the API (`/api/**`): `api` all of it, `api:read` only the reads, `api:write` reads and writes. No api scope means the full API |
+| `project`, `project:<name>` | the projects: `project:<name>` only that project (several allowed). No project scope, or `project`, means all the projects of the user |
+
+Scopes are hierarchical: a base scope covers the scopes derived from it (`<base>:<modifier>`), and `<base>:write` covers `<base>:read` (write implies read). A check for a scope accepts any scope covering it.
+
+`api` and `project` restrict, they do not grant: a token without them keeps the access it always had (the default is filled in when the identity is built at the boundary), and only their derived scopes (`api:read`, `api:write`, `project:<name>`) limit it. A PAT is the way to get them; token exchange carries them to the access token.
 
 Each grant maps the request to what the token is for (credentials, refresh, token management); the token service derives the scopes from that: always `openid` and `profile`, plus `credentials`, `offline_access` and `tokens` when granted. What each grant grants:
 
@@ -124,7 +130,7 @@ Each grant maps the request to what the token is for (credentials, refresh, toke
 |---|---|
 | `authorization_code`, `password` | `credentials`, `offline_access` when requested; always `tokens` |
 | `refresh_token` | without `scope`: the stored ones (RFC 6749 §6); with `scope`: the requested ones within the stored ones, `tokens` kept when stored; always `offline_access` |
-| `token-exchange`, PAT | `credentials` when requested and stored in the PAT; never `tokens`, never `offline_access` |
+| `token-exchange`, PAT | `credentials` when requested and stored in the PAT; the restrictions of the PAT (`api:read`, `api:write`, `project:<name>`); never `tokens`, never `offline_access` |
 | `token-exchange`, upstream token | `credentials`, `offline_access` when requested; never `tokens` |
 | `token-exchange`, core access token | refused |
 | `client_credentials` | `credentials` when requested; never `tokens`, never `offline_access` |
@@ -133,13 +139,13 @@ Refresh tokens issued before scopes were stored, and those issued with the token
 
 A client that logged in with `credentials` gets them again at every refresh without `scope`: every such refresh runs the credentials providers.
 
-Tokens issued outside a grant (userinfo, the tokens minted for runs by the credentials providers) carry no scopes. On the API, the scopes come from the credential: a core access token its `scope` claim, a PAT (an opaque token issued by core, checked by issuer) its stored scopes, any other credential none.
+Tokens issued outside a grant (userinfo, the tokens minted for runs by the credentials providers) carry no scopes. On the API, the scopes come from the credential: a core access token its `scope` claim, a PAT (an opaque token issued by core, checked by issuer) its stored scopes (never `tokens`), any other credential none; a scope is kept when its base is supported (`api:read`, `project:foo`). Then the defaults: without an api scope the identity gets `api`. In open mode (no authentication method) the anonymous user has `api`, no other scope.
 
 ### Personal access tokens
 
 Created **only** by the user on the API, never derived from another token (a short lived token must not turn into a persistent one): `POST/GET /api/v1/tokens/personal`, `GET/DELETE /api/v1/tokens/personal/{id}`; refresh tokens can be listed and revoked under `/api/v1/tokens/refresh`.
 
-The token management API requires the `tokens` scope, granted only by interactive logins: a PAT, or a token obtained by exchanging one, can not create, list or revoke tokens. A PAT carries `openid`, `profile`, `credentials` (the default when none are given); any other scope is refused at creation.
+The token management API requires the `tokens` scope, granted only by interactive logins: a PAT, or a token obtained by exchanging one, can not create, list or revoke tokens. A PAT carries `openid`, `profile`, `credentials` (the default when none are given), and may carry `api`, `api:read`, `api:write`, `project`, `project:<name>`; any other scope is refused at creation.
 
 ### Where tokens are accepted
 
@@ -155,7 +161,11 @@ Discovery: `/.well-known/openid-configuration` (and `/.well-known/oauth-authoriz
 
 ### Authorization on the API
 
-Past authentication, each endpoint is guarded by the `@PreAuthorize` rule its module puts on the concrete controller: project endpoints (`/api/v1/-/{project}/**`) require `ROLE_ADMIN` or a role on the project (`<project>:ROLE_USER`, `<project>:ROLE_ADMIN`). Base controllers carry no rule of their own but delegate to the rule of the concrete one, so inherited endpoints get it too ([core-design.md](core-design.md) "Authentication and core identity").
+Past authentication, each endpoint is guarded by the `@PreAuthorize` rule its module puts on the concrete controller, written `hasScope(...) and (role or ROLE_ADMIN)`: every API endpoint requires `hasScope('api')`, project endpoints (`/api/v1/-/{project}/**`) a role on the project (`<project>:ROLE_USER`, `<project>:ROLE_ADMIN`) or `ROLE_ADMIN`, the token management API `hasScope('tokens')`. Base controllers carry no rule of their own but delegate to the rule of the concrete one, so inherited endpoints get it too ([core-design.md](core-design.md) "Authentication and core identity").
+
+`hasScope('<base>')` requires `<base>:read` on a read (a method mapped only to GET, HEAD, OPTIONS) and `<base>:write` on anything else (unsafe methods, mappings without methods such as the proxy): `api:read` reads, `api:write` and `api` read and write. A derived scope (`hasScope('mcp:write')`) is required as written. Global admins do not bypass it: the admin bypass is in the role part of the rule.
+
+`project:<name>` is applied to the identity: its project authorities (ownership, shares, public shares) and scoped roles are kept only for the projects of the scope, so every rule checking them is limited. `ROLE_ADMIN` stays a superuser, whatever the project scopes.
 
 ## Logins and identity builds
 
@@ -193,7 +203,8 @@ Attribute writes merge per namespace and key under a row lock. A role coming fro
 ## Follow-ups
 
 - Open mode (no authentication method): the anonymous user has no scopes, so the token management API is not reachable. Granting scopes to the anonymous user needs its own design.
-- Token issuance takes one flag per logical request (`withCredentials`, `withRefresh`, `withExchange`, `withTokens`): replace the flags with a list of logical scopes declared by services (an annotation on the services, collected by the credentials module), used to issue, enumerate and manage tokens; `SCOPE_*` authorities stay internal to verification.
+- Token issuance takes one flag per logical request (`withCredentials`, `withRefresh`, `withExchange`, `withTokens`), plus the scopes whose restrictions are carried (token exchange of a PAT): replace the flags with a list of logical scopes declared by services (an annotation on the services, collected by the credentials module), used to issue, enumerate and manage tokens; the well-known scopes are constants in `TokenService` for now.
+- Project restrictions are applied through project authorities: checks that look at ownership by user name (`ProjectController` update, delete, shares) still let the owner act on a project outside a `project:<name>` scope.
 - Every access token embeds the identity's processed credentials as claims (`JwtTokenService.generateAccessToken`, `includeCredentials`, always `true`), whatever the `credentials` scope: the flag name suggests the scope but means "embed the non-secret credential claims", and `eraseCredentials()` is applied to the identity's own credential objects, not to copies. Revisit with the logical scopes: what each token embeds, and for which consumers (ex. S3 STS reading claims).
 - PAT lifetime is server-wide (`jwt.personal-token.duration`): an expiry on creation, capped at it.
 - PATs and refresh tokens are stored as plain values: store a hash, with a migration for existing rows.
