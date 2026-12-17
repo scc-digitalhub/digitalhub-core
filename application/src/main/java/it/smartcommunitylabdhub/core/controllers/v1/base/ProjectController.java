@@ -28,7 +28,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import it.smartcommunitylabdhub.authorization.model.ResourceShareEntity;
 import it.smartcommunitylabdhub.authorization.services.ShareableAwareEntityService;
 import it.smartcommunitylabdhub.commons.Keys;
-import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
@@ -66,6 +65,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.BindException;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -87,6 +88,13 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Project base API", description = "Endpoints related to project management")
 public class ProjectController {
 
+    //project addressed by {id}: members (owner, shares) or global admin
+    private static final String MEMBER_RULE =
+        "hasScope('api') and (hasAuthority(#id+':ROLE_USER') or hasAuthority(#id+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))";
+    //project addressed by {id}: project admin (owner) or global admin
+    private static final String PROJECT_ADMIN_RULE =
+        "hasScope('api') and (hasAuthority(#id+':ROLE_ADMIN') or hasAuthority('ROLE_ADMIN'))";
+
     @Autowired
     private ProjectManager projectManager;
 
@@ -103,9 +111,6 @@ public class ProjectController {
     private ResourceMetricsService resourceMetricsService;
 
     @Autowired
-    private SecurityProperties securityProperties;
-
-    @Autowired
     private ExtensionManager extensionManager;
 
     @Operation(summary = "List project", description = "Return a list of all projects")
@@ -114,15 +119,46 @@ public class ProjectController {
         @ParameterObject @Valid @Nullable ProjectEntityFilter filter,
         @ParameterObject @PageableDefault(page = 0, size = ApplicationKeys.DEFAULT_PAGE_SIZE) @SortDefault.SortDefaults(
             { @SortDefault(sort = "name", direction = Direction.ASC) }
-        ) Pageable pageable,
-        Authentication auth
+        ) Pageable pageable
     ) {
         SearchFilter<Project> sf = null;
         if (filter != null) {
             sf = filter.toSearchFilter();
         }
 
-        return projectManager.searchProjects(pageable, sf);
+        //listing is open (existence is not secret): non members get the project without spec and status.
+        //content is redacted in place, so the page and its counts stay exact
+        //read from the context: the anonymous user of open mode is not passed as a parameter
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+
+        Page<Project> result = projectManager
+            .searchProjects(pageable, sf)
+            .map(p ->
+                (auth == null ||
+                    auth
+                        .getAuthorities()
+                        .stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .noneMatch(
+                            a ->
+                                "ROLE_ADMIN".equals(a) ||
+                                (p.getId() + ":ROLE_USER").equals(a) ||
+                                (p.getId() + ":ROLE_ADMIN").equals(a)
+                        ))
+                    ? (Project.builder()
+                              .id(p.getId())
+                              .name(p.getName())
+                              .user(p.getUser())
+                              .metadata(p.getMetadata())
+                              .build())
+                    : p
+            );
+
+        if (log.isTraceEnabled()) {
+            log.trace("Search result: {}", result.getContent());
+        }
+
+        return result;
     }
 
     @Operation(summary = "Create project", description = "Create an project and return")
@@ -138,6 +174,7 @@ public class ProjectController {
 
     @Operation(summary = "Get an project by id", description = "Return an project")
     @GetMapping(path = "/{id}", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(MEMBER_RULE)
     public Project getProject(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id)
         throws NoSuchEntityException {
         return projectManager.getProject(id);
@@ -149,94 +186,28 @@ public class ProjectController {
         consumes = { MediaType.APPLICATION_JSON_VALUE, "application/x-yaml" },
         produces = "application/json; charset=UTF-8"
     )
+    @PreAuthorize(PROJECT_ADMIN_RULE)
     public Project updateProject(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestBody @Valid @NotNull Project dto,
-        Authentication auth
+        @RequestBody @Valid @NotNull Project dto
     ) throws NoSuchEntityException, IllegalArgumentException, SystemException, BindException {
-        if (securityProperties.isRequired()) {
-            //custom authorization check: only owner or with (scoped) admin role can update
-            //TODO move to bean
-            if (auth == null || auditor == null) {
-                throw new InsufficientAuthenticationException("missing valid authentication");
-            }
-
-            String user = auditor
-                .getCurrentAuditor()
-                .orElseThrow(() -> new InsufficientAuthenticationException("missing valid authentication"));
-
-            Project project = projectManager.getProject(id);
-            if (
-                auth
-                    .getAuthorities()
-                    .stream()
-                    .noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())) &&
-                auth
-                    .getAuthorities()
-                    .stream()
-                    .noneMatch(a -> (id + ":ROLE_ADMIN").equals(a.getAuthority())) &&
-                !user.equals(project.getUser())
-            ) {
-                throw new InsufficientAuthenticationException("current user is not authorized");
-            }
-        }
-
         return projectManager.updateProject(id, dto);
     }
 
     @Operation(summary = "Delete a project", description = "Delete a specific project, with everything it contains")
     @DeleteMapping(path = "/{id}")
-    public void deleteProject(
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        Authentication auth
-    ) {
-        if (securityProperties.isRequired()) {
-            //custom authorization check: only owner or with (scoped) admin role can delete
-            //TODO move to bean
-            if (auth == null || auditor == null) {
-                throw new InsufficientAuthenticationException("missing valid authentication");
-            }
-
-            String user = auditor
-                .getCurrentAuditor()
-                .orElseThrow(() -> new InsufficientAuthenticationException("missing valid authentication"));
-
-            Project project = projectManager.findProject(id);
-
-            if (project != null) {
-                if (
-                    auth
-                        .getAuthorities()
-                        .stream()
-                        .noneMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())) &&
-                    auth
-                        .getAuthorities()
-                        .stream()
-                        .noneMatch(a -> (id + ":ROLE_ADMIN").equals(a.getAuthority())) &&
-                    !user.equals(project.getUser())
-                ) {
-                    throw new InsufficientAuthenticationException("current user is not authorized");
-                }
-            }
-        }
-
+    @PreAuthorize(PROJECT_ADMIN_RULE)
+    public void deleteProject(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id) {
         projectManager.deleteProject(id);
     }
 
     @Operation(summary = "Share a project with a user", description = "Share project")
     @PostMapping(path = "/{id}/share", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(PROJECT_ADMIN_RULE)
     public ResourceShareEntity shareProject(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam @Valid @NotNull String user,
-        Authentication auth
+        @RequestParam @Valid @NotNull String user
     ) throws NoSuchEntityException {
-        if (auth == null || auditor == null) {
-            throw new InsufficientAuthenticationException("missing valid authentication");
-        }
-
-        //only owner is authorized
-        checkAuthorization(auth, id);
-
         //sanity check: user should be distinct
         String curUser = auditor
             .getCurrentAuditor()
@@ -251,72 +222,37 @@ public class ProjectController {
 
     @Operation(summary = "List project shares", description = "Share project")
     @GetMapping(path = "/{id}/share", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(PROJECT_ADMIN_RULE)
     public List<ResourceShareEntity> shares(
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        Authentication auth
+        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException {
         return shareService.listSharesById(id);
     }
 
     @Operation(summary = "Revoke a share with a user", description = "Revoke sharing project")
     @DeleteMapping(path = "/{id}/share", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(PROJECT_ADMIN_RULE)
     public void revokeShare(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        @RequestParam(name = "id") @Valid @NotNull String shareId,
-        Authentication auth
+        @RequestParam(name = "id") @Valid @NotNull String shareId
     ) throws NoSuchEntityException {
-        //only owner is authorized
-        checkAuthorization(auth, id);
-
         shareService.revoke(id, shareId);
     }
 
     @Operation(summary = "Get relationships info for a given entity, if available")
     @GetMapping(path = "/{id}/relationships", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(MEMBER_RULE)
     public List<RelationshipDetail> getRelationshipsById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException {
         return relationshipsService.getRelationships(id);
     }
 
-    private void checkAuthorization(Authentication auth, String id) {
-        if (securityProperties.isRequired()) {
-            //custom authorization check: only owner or with (scoped) admin role can delete
-            //TODO move to bean
-            if (auth == null || auditor == null) {
-                throw new InsufficientAuthenticationException("missing valid authentication");
-            }
-
-            String user = auditor
-                .getCurrentAuditor()
-                .orElseThrow(() -> new InsufficientAuthenticationException("missing valid authentication"));
-
-            Project project = projectManager.findProject(id);
-
-            if (project != null) {
-                boolean isAdmin = auth
-                    .getAuthorities()
-                    .stream()
-                    .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-                boolean hasRole = auth
-                    .getAuthorities()
-                    .stream()
-                    .anyMatch(a -> (id + ":ROLE_ADMIN").equals(a.getAuthority()));
-                boolean isOwner = user.equals(project.getUser());
-
-                if (!isAdmin && !isOwner && !hasRole) {
-                    throw new InsufficientAuthenticationException("current user is not authorized");
-                }
-            }
-        }
-    }
-
     @Operation(summary = "Get project metrics", description = "Get metrics for a project")
     @GetMapping(path = "/{id}/resource_metrics", produces = "application/json; charset=UTF-8")
-    public ResourceMetrics getMetrics(
-        @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
-        Authentication auth
-    ) throws NoSuchEntityException, StoreException {
+    @PreAuthorize(MEMBER_RULE)
+    public ResourceMetrics getMetrics(@PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id)
+        throws NoSuchEntityException, StoreException {
         if (resourceMetricsService == null) {
             throw new StoreException("metrics service not available");
         }
@@ -329,6 +265,7 @@ public class ProjectController {
 
     @Operation(summary = "Get extensions for a given entity, if available")
     @GetMapping(path = "/{id}/extensions", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(MEMBER_RULE)
     public List<Extension> getExtensionsById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id
     ) throws NoSuchEntityException {
@@ -338,6 +275,7 @@ public class ProjectController {
 
     @Operation(summary = "Store extensions for a given entity, if available")
     @PutMapping(path = "/{id}/extensions", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(MEMBER_RULE)
     public List<Extension> storeExtensionsById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
         @RequestBody List<Extension> extensions
@@ -373,6 +311,7 @@ public class ProjectController {
 
     @Operation(summary = "Create extensions for a given entity, if available")
     @PostMapping(path = "/{id}/extensions", produces = "application/json; charset=UTF-8")
+    @PreAuthorize(MEMBER_RULE)
     public Extension createExtensionsById(
         @PathVariable @Valid @NotNull @Pattern(regexp = Keys.SLUG_PATTERN) String id,
         @RequestBody @Valid @NotNull Extension extension
