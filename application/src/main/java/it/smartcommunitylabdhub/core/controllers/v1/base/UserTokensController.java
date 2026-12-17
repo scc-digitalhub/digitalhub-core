@@ -77,13 +77,15 @@ public class UserTokensController {
         TokenService.SCOPE_CREDENTIALS
     );
 
-    //scopes a personal access token may carry, besides the default ones: the api, restricted or not, and the
-    //projects, restricted to one (`project:<name>`) or not; never token management, never refresh
+    //scopes a personal access token may carry, besides the default ones: the api, restricted or not, the projects,
+    //restricted to one (`project:<name>`) or not, and mcp (`mcp:read`/`mcp:write` later, with per tool checks);
+    //never token management, never refresh
     private static final Set<String> PERSONAL_TOKEN_RESTRICTIONS = Set.of(
         TokenService.SCOPE_API,
         TokenService.SCOPE_API + ScopeUtils.SEPARATOR + ScopeUtils.READ,
         TokenService.SCOPE_API + ScopeUtils.SEPARATOR + ScopeUtils.WRITE,
-        TokenService.SCOPE_PROJECT
+        TokenService.SCOPE_PROJECT,
+        TokenService.SCOPE_MCP
     );
     private static final java.util.regex.Pattern PERSONAL_TOKEN_PROJECT = java.util.regex.Pattern.compile(
         "^" + TokenService.SCOPE_PROJECT + ScopeUtils.SEPARATOR + Keys.SLUG_PATTERN.substring(1)

@@ -241,6 +241,8 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
 
         // never token management: not an interactive login
         boolean withTokens = false;
+        //mcp only when requested, within the subject token's scopes
+        boolean withMcp = requested.contains(TokenService.SCOPE_MCP);
 
         //validate token
         String token = parameters.get("subject_token");
@@ -302,6 +304,7 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             ) {
                 stored = principal.getScopes() != null ? principal.getScopes() : List.of();
                 withCredentials = withCredentials && stored.contains(TokenService.SCOPE_CREDENTIALS);
+                withMcp = withMcp && stored.contains(TokenService.SCOPE_MCP);
                 withRefresh = false;
             }
 
@@ -311,6 +314,7 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
                 withRefresh,
                 false,
                 withTokens,
+                withMcp,
                 stored
             );
             response.setIssuedTokenType(ACCESS_TOKEN_TYPE);

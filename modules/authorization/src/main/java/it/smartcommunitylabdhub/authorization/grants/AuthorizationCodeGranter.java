@@ -201,9 +201,10 @@ public class AuthorizationCodeGranter implements TokenGranter {
         boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
         boolean withRefresh = requested.contains(TokenService.SCOPE_OFFLINE_ACCESS);
 
-        //interactive login: always with token management
+        //interactive login: always with token management and mcp
         //TODO re-evaluate to let upstream decide when token management is available
         boolean withTokens = true;
+        boolean withMcp = true;
 
         //valid request, consume
         UserAuthentication user = requestStore.consume(tokenRequest);
@@ -220,7 +221,7 @@ public class AuthorizationCodeGranter implements TokenGranter {
             }
 
             //generate full credentials + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens);
+            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
         } catch (AuthenticationException ae) {
             throw new IllegalArgumentException("invalid request");
         }

@@ -122,20 +122,8 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withRefresh,
         boolean withExchange
     ) {
-        //by default no token management
-        return generateAccessToken(authentication, withCredentials, withRefresh, withExchange, false);
-    }
-
-    @Override
-    public TokenResponse generateAccessToken(
-        @NotNull UserAuthentication authentication,
-        boolean withCredentials,
-        boolean withRefresh,
-        boolean withExchange,
-        boolean withTokens
-    ) {
-        //no restrictions
-        return generateAccessToken(authentication, withCredentials, withRefresh, withExchange, withTokens, null);
+        //by default no token management, no mcp
+        return generateAccessToken(authentication, withCredentials, withRefresh, withExchange, false, false);
     }
 
     @Override
@@ -145,6 +133,28 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withRefresh,
         boolean withExchange,
         boolean withTokens,
+        boolean withMcp
+    ) {
+        //no restrictions
+        return generateAccessToken(
+            authentication,
+            withCredentials,
+            withRefresh,
+            withExchange,
+            withTokens,
+            withMcp,
+            null
+        );
+    }
+
+    @Override
+    public TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens,
+        boolean withMcp,
         @Nullable Collection<String> scopes
     ) {
         log.info("generate credentials for user {}", authentication.getName());
@@ -159,6 +169,9 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         }
         if (withTokens) {
             granted.add(SCOPE_TOKENS);
+        }
+        if (withMcp) {
+            granted.add(SCOPE_MCP);
         }
         //restrictions carried from the given scopes, only those: anything else is decided by the flags
         if (scopes != null) {

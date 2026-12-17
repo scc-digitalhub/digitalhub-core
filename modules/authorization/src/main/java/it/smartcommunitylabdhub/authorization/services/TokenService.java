@@ -47,6 +47,8 @@ public interface TokenService {
     public static final String SCOPE_API = "api";
     //projects: no project scope (or `project`) means all the projects of the user, `project:<name>` restricts to it
     public static final String SCOPE_PROJECT = "project";
+    //the MCP server (`/mcp`): granted by interactive logins; no mcp scope means full MCP for now (opt-in later)
+    public static final String SCOPE_MCP = "mcp";
 
     //base scopes: a scope is supported when its base is (ex. `api:read`, `project:foo`)
     public static final Set<String> SUPPORTED_SCOPES = Set.of(
@@ -56,11 +58,12 @@ public interface TokenService {
         SCOPE_OFFLINE_ACCESS,
         SCOPE_TOKENS,
         SCOPE_API,
-        SCOPE_PROJECT
+        SCOPE_PROJECT,
+        SCOPE_MCP
     );
 
     //base scopes whose derived scopes restrict a token (ex. `api:read`, `project:foo`)
-    public static final Set<String> RESTRICTABLE_SCOPES = Set.of(SCOPE_API, SCOPE_PROJECT);
+    public static final Set<String> RESTRICTABLE_SCOPES = Set.of(SCOPE_API, SCOPE_PROJECT, SCOPE_MCP);
 
     TokenResponse generatePersonalAccessToken(
         @NotNull UserAuthentication authentication,
@@ -94,15 +97,16 @@ public interface TokenService {
     );
 
     /**
-     * As above, optionally with token management (`withTokens`): only interactive logins and their refreshes ask for
-     * it.
+     * As above, optionally with token management (`withTokens`) and MCP (`withMcp`): only interactive logins and their
+     * refreshes ask for token management; MCP also when requested on exchange, within the subject token's scopes.
      */
     TokenResponse generateAccessToken(
         @NotNull UserAuthentication authentication,
         boolean withCredentials,
         boolean withRefresh,
         boolean withExchange,
-        boolean withTokens
+        boolean withTokens,
+        boolean withMcp
     );
 
     /**
@@ -116,6 +120,7 @@ public interface TokenService {
         boolean withRefresh,
         boolean withExchange,
         boolean withTokens,
+        boolean withMcp,
         @Nullable Collection<String> scopes
     );
 
