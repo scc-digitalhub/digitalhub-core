@@ -23,16 +23,21 @@
 
 package it.smartcommunitylabdhub.mcp.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpStatelessServerFeatures;
 import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransport;
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import io.modelcontextprotocol.spec.McpSchema;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
+import it.smartcommunitylabdhub.mcp.tools.McpErrors;
+import it.smartcommunitylabdhub.mcp.tools.McpTool;
+import it.smartcommunitylabdhub.mcp.tools.McpToolException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -79,17 +84,59 @@ public class McpServerConfig {
     McpStatelessSyncServer mcpServer(
         HttpServletStatelessServerTransport mcpTransport,
         ApplicationProperties applicationProperties,
-        ResourceLoader resourceLoader
+        ResourceLoader resourceLoader,
+        List<McpTool> tools,
+        ObjectMapper objectMapper
     ) {
+        //tool results are serialized as the api does, with the application mapper
+        List<McpStatelessServerFeatures.SyncToolSpecification> specs = tools
+            .stream()
+            .map(tool ->
+                new McpStatelessServerFeatures.SyncToolSpecification(tool.definition(jsonMapper), (ctx, request) ->
+                    call(tool, request, objectMapper)
+                )
+            )
+            .toList();
+
         return McpServer
             .sync(mcpTransport)
             .jsonMapper(jsonMapper)
             .serverInfo(applicationProperties.getName(), String.valueOf(applicationProperties.getVersion()))
             .instructions(instructions(resourceLoader))
             .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build())
+            .tools(specs)
+            //arguments are checked by the tools, refusals in the mcp error shape
+            .validateToolInputs(false)
             //tools on the request thread: security context, owner context and turns as on any request
             .immediateExecution(true)
             .build();
+    }
+
+    /*
+     * Every refusal is a tool result with isError (nothing written), so the model can correct itself
+     */
+    private static McpSchema.CallToolResult call(
+        McpTool tool,
+        McpSchema.CallToolRequest request,
+        ObjectMapper objectMapper
+    ) {
+        try {
+            Object payload = tool.call(request.arguments());
+            return McpSchema.CallToolResult
+                .builder()
+                .addTextContent(objectMapper.writeValueAsString(payload))
+                .isError(false)
+                .build();
+        } catch (Exception e) {
+            McpToolException error = McpErrors.map(e);
+            String text;
+            try {
+                text = objectMapper.writeValueAsString(McpErrors.payload(error));
+            } catch (JsonProcessingException je) {
+                text = "{\"error\":\"internal\",\"message\":\"internal error\",\"retryable\":false}";
+            }
+            return McpSchema.CallToolResult.builder().addTextContent(text).isError(true).build();
+        }
     }
 
     @Bean

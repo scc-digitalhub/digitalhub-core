@@ -19,6 +19,8 @@ Four layers cooperate on every entity:
 
 The guiding idea: **data changes are atomic, orchestration is not**. A transition may call Kubernetes, build an image or create other objects: none of this can be rolled back. So only single writes are transactional, everything else is designed to be consistent without transactions: operations on the same object are ordered, the FSM guards every state change, and failures are recorded instead of undone.
 
+Searches go through the entity's filter (`EntityFilter`, in commons): `EntityService.createFilter()` (and `TaskService.createFilter()`) returns an empty filter of the entity's own type, its `fields()` are its public setters, and `toSearchFilter()` builds the criteria that the service's converter maps to entity fields. Controllers bind the typed filter class from query parameters (OpenAPI, validation); other boundaries (MCP) get the filter from the service, set the fields by name with the same binding and validation, and build the search with the same logic. Nothing outside the filter lists or translates its fields.
+
 ## Specs, schemas and registries
 
 An entity carries `metadata`, `spec` and `status` as maps. What they contain for a kind is declared by classes: `Spec` classes for the spec of each entity kind, `Metadata` classes for metadata sections (`metadata.base`, `metadata.relationships`, …), `Status` classes (`status.run`, `status.k8s.run`, `status.python`, …), extension definitions, and so on. Each class is annotated `@SpecType(kind, entity)`, optionally with a UI schema and with its parents (`@SpecOf(entity, kind)`, repeatable, declared on the child: a task kind belongs to a function kind, a run kind to a task kind and to the same executable kind).
