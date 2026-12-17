@@ -25,9 +25,11 @@ package it.smartcommunitylabdhub.projects.service;
 
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.projects.Project;
+import it.smartcommunitylabdhub.projects.filters.ProjectEntityFilter;
 import it.smartcommunitylabdhub.projects.persistence.ProjectEntity;
 import jakarta.validation.constraints.NotNull;
 import java.util.Collections;
@@ -40,6 +42,11 @@ import org.springframework.stereotype.Service;
 @Service
 @Slf4j
 public class ProjectEntityServiceImpl extends BaseEntityServiceImpl<Project, ProjectEntity> {
+
+    @Override
+    public EntityFilter<Project> createFilter() {
+        return new ProjectEntityFilter();
+    }
 
     //projects: no caller effect, the project lifecycle manager concludes the delete itself once no
     //child is left, for every caller of perform(DELETE)

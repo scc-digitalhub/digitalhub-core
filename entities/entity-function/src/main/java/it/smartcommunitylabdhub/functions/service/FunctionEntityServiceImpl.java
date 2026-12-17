@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.functions.service;
 
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.functions.Function;
+import it.smartcommunitylabdhub.functions.filters.FunctionEntityFilter;
 import it.smartcommunitylabdhub.functions.persistence.FunctionEntity;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -32,4 +34,10 @@ import org.springframework.stereotype.Service;
 
 @Service
 @Slf4j
-public class FunctionEntityServiceImpl extends BaseEntityServiceImpl<Function, FunctionEntity> {}
+public class FunctionEntityServiceImpl extends BaseEntityServiceImpl<Function, FunctionEntity> {
+
+    @Override
+    public EntityFilter<Function> createFilter() {
+        return new FunctionEntityFilter();
+    }
+}

@@ -32,6 +32,7 @@ import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
@@ -370,6 +371,11 @@ public class ExtensibleEntityService<D extends ExtensibleDTO & BaseDTO> implemen
     @Override
     public Page<D> listByKind(@NotNull String kind, Pageable page) throws StoreException {
         return delegate.listByKind(kind, page);
+    }
+
+    @Override
+    public EntityFilter<D> createFilter() {
+        return delegate.createFilter();
     }
 
     @Override

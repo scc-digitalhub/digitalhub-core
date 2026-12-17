@@ -27,6 +27,7 @@ import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -91,6 +92,11 @@ public interface EntityService<D extends BaseDTO> extends EntityAwareService<D> 
 
     List<D> listByKind(@NotNull String kind) throws StoreException;
     Page<D> listByKind(@NotNull String kind, Pageable page) throws StoreException;
+
+    /**
+     * A new, empty filter for this entity: callers set its available fields and build the search filter with it
+     */
+    EntityFilter<D> createFilter();
 
     List<D> search(SearchFilter<D> filter) throws StoreException;
     Page<D> search(SearchFilter<D> filter, Pageable page) throws StoreException;

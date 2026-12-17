@@ -16,10 +16,18 @@
 
 package it.smartcommunitylabdhub.dataitems.services;
 
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.dataitems.DataItem;
+import it.smartcommunitylabdhub.dataitems.filters.DataItemEntityFilter;
 import it.smartcommunitylabdhub.dataitems.persistence.DataItemEntity;
 import org.springframework.stereotype.Service;
 
 @Service
-public class DataItemEntityService extends BaseEntityServiceImpl<DataItem, DataItemEntity> {}
+public class DataItemEntityService extends BaseEntityServiceImpl<DataItem, DataItemEntity> {
+
+    @Override
+    public EntityFilter<DataItem> createFilter() {
+        return new DataItemEntityFilter();
+    }
+}

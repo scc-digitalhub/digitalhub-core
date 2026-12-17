@@ -26,6 +26,7 @@ package it.smartcommunitylabdhub.projects.filters;
 import io.swagger.v3.oas.annotations.media.Schema;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.models.enums.State;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchCriteria;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.core.queries.filters.BaseEntityFilter;
@@ -52,7 +53,7 @@ import org.springframework.util.StringUtils;
 @AllArgsConstructor
 @NoArgsConstructor
 @Valid
-public class ProjectEntityFilter {
+public class ProjectEntityFilter implements EntityFilter<Project> {
 
     @Nullable
     @Pattern(regexp = Keys.SLUG_PATTERN)
@@ -71,6 +72,7 @@ public class ProjectEntityFilter {
     @Nullable
     protected String user;
 
+    @Override
     public SearchFilter<Project> toSearchFilter() {
         //build default search fields in AND
         List<SearchCriteria<Project>> criteria = new ArrayList<>();

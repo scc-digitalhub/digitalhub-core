@@ -28,6 +28,7 @@ import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.core.queries.specifications.CommonSpecification;
@@ -675,6 +676,12 @@ public class ExtensionServiceImpl implements EntityService<Extension>, Extension
     public Page<Extension> listByKind(@NotNull String kind, Pageable page) throws StoreException {
         log.debug("list extensions by kind {} page {}", kind, page);
         return entityRepository.search(CommonSpecification.kindEquals(kind), page);
+    }
+
+    @Override
+    public EntityFilter<Extension> createFilter() {
+        //no search on extensions
+        throw new UnsupportedOperationException("Unimplemented method 'createFilter'");
     }
 
     @Override
