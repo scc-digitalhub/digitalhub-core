@@ -42,4 +42,11 @@ public interface McpTool {
     static McpSchema.ToolAnnotations readOnly() {
         return new McpSchema.ToolAnnotations(null, true, false, true, false, null);
     }
+
+    /**
+     * Annotations of tools writing
+     */
+    static McpSchema.ToolAnnotations write(boolean destructive, boolean idempotent) {
+        return new McpSchema.ToolAnnotations(null, false, destructive, idempotent, false, null);
+    }
 }

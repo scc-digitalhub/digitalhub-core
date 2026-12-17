@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.mcp.tools;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import org.springframework.lang.Nullable;
 import org.springframework.util.StringUtils;
@@ -92,5 +93,21 @@ public final class ToolArgs {
             throw McpToolException.invalidArgument(name + " must be an object");
         }
         return (Map<String, Object>) m;
+    }
+
+    /**
+     * A list of objects, null when missing: an empty list is a value
+     */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> objects(String name) {
+        Object value = args.get(name);
+        if (value == null) {
+            return null;
+        }
+        if (!(value instanceof List<?> l) || l.stream().anyMatch(e -> !(e instanceof Map<?, ?>))) {
+            throw McpToolException.invalidArgument(name + " must be a list of objects");
+        }
+        return (List<Map<String, Object>>) l;
     }
 }

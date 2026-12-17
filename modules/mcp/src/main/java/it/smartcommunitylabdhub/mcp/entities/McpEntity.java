@@ -34,8 +34,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.lang.Nullable;
 
 /**
- * Read access to one entity type for the MCP tools, over the service owning it (entity services, task service,
- * secret service). Never repositories.
+ * Access to one entity type for the MCP tools, over the service owning it (entity services, task service, secret
+ * service). Never repositories. Writes go through the same service calls as the API: creation as the caller (the
+ * owner), everything else on behalf of the owner, as the services do.
  */
 public interface McpEntity<D extends BaseDTO> {
     Class<D> type();
@@ -83,6 +84,40 @@ public interface McpEntity<D extends BaseDTO> {
      */
     default D getLatestByKey(String project, String key) throws NoSuchEntityException, StoreException {
         throw new UnsupportedOperationException("entity " + name() + " is not versioned: use a key with id");
+    }
+
+    /**
+     * One object of the project by id: not found when it belongs to another project
+     */
+    default D getInProject(String project, String id) throws NoSuchEntityException, StoreException {
+        D dto = get(id);
+        if (dto == null || !project.equals(dto.getProject())) {
+            throw new NoSuchEntityException();
+        }
+        return dto;
+    }
+
+    /**
+     * Create an object (writable entities only)
+     */
+    default D create(D dto) throws Exception {
+        throw new UnsupportedOperationException("entity " + name() + " is read-only");
+    }
+
+    /**
+     * Merge patch of metadata, status and extensions, as the API patches it: the spec is kept (writable entities only)
+     */
+    default D update(String id, D patch) throws Exception {
+        throw new UnsupportedOperationException("entity " + name() + " is read-only");
+    }
+
+    /**
+     * Delete one object, cleaning up what it owns (writable entities only): the object while its delete goes on,
+     * null when already removed
+     */
+    @Nullable
+    default D delete(String id) throws Exception {
+        throw new UnsupportedOperationException("entity " + name() + " is read-only");
     }
 
     static String name(Class<? extends BaseDTO> type) {

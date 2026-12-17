@@ -71,4 +71,23 @@ public class TaskServiceEntity implements McpEntity<Task> {
     public Task get(String id) throws NoSuchEntityException {
         return service.getTask(id);
     }
+
+    @Override
+    public Task create(Task dto) {
+        //tasks are not written: run create makes the task when missing
+        throw new UnsupportedOperationException("tasks are created with their runs: create the run");
+    }
+
+    @Override
+    public Task update(String id, Task patch) {
+        throw new UnsupportedOperationException("tasks are not updated: they follow their runs");
+    }
+
+    @Override
+    @Nullable
+    public Task delete(String id) {
+        //tasks have no lifecycle: removed with their runs
+        service.deleteTask(id);
+        return null;
+    }
 }

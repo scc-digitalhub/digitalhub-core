@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.mcp.tools;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
@@ -32,6 +33,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindingResult;
@@ -83,8 +86,23 @@ public final class McpErrors {
         if (e instanceof AccessDeniedException) {
             return new McpToolException(McpToolException.FORBIDDEN, "access denied");
         }
+        if (e instanceof RejectedExecutionException) {
+            //the transition never started: nothing written
+            return new McpToolException(McpToolException.BUSY, "too many operations, retry later", null, null, true);
+        }
         if (e instanceof EntityLockException) {
             return new McpToolException(McpToolException.BUSY, "object busy, retry later", null, null, true);
+        }
+        JsonMappingException jme = mappingCause(e);
+        if (jme != null) {
+            //never the mapper message: it names internal types
+            String path = path(jme);
+            return new McpToolException(
+                McpToolException.INVALID_SPEC,
+                "invalid object",
+                path.isEmpty() ? null : List.of(Map.of("path", path, "message", "invalid value")),
+                "describe"
+            );
         }
         if (e instanceof IllegalArgumentException || e instanceof UnsupportedOperationException) {
             //messages written for api clients
@@ -94,6 +112,29 @@ public final class McpErrors {
         String id = UUID.randomUUID().toString();
         log.error("mcp tool error {}: {}", id, e.getMessage(), e);
         return new McpToolException(McpToolException.INTERNAL, "internal error", Map.of("correlation_id", id), null);
+    }
+
+    /**
+     * The JSON mapping failure behind a conversion (ex. {@code ObjectMapper.convertValue}), if any
+     */
+    private static JsonMappingException mappingCause(Throwable e) {
+        for (Throwable t = e; t != null && t.getCause() != t; t = t.getCause()) {
+            if (t instanceof JsonMappingException jme) {
+                return jme;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Path of the field as the caller wrote it (ex. metadata.labels), without internal types
+     */
+    static String path(JsonMappingException e) {
+        return e
+            .getPath()
+            .stream()
+            .map(r -> r.getFieldName() != null ? r.getFieldName() : String.valueOf(r.getIndex()))
+            .collect(Collectors.joining("."));
     }
 
     public static Map<String, Object> payload(McpToolException e) {

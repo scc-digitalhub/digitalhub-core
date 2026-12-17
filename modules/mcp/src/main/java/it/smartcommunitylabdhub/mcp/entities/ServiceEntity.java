@@ -95,6 +95,33 @@ public class ServiceEntity<D extends BaseDTO> implements McpEntity<D> {
     }
 
     @Override
+    public D create(D dto) throws Exception {
+        writable();
+        return service.create(dto);
+    }
+
+    @Override
+    public D update(String id, D patch) throws Exception {
+        writable();
+        //merge, never force: the stored spec is kept
+        return service.update(id, patch, false, true);
+    }
+
+    @Override
+    @Nullable
+    public D delete(String id) throws Exception {
+        writable();
+        return service.delete(id);
+    }
+
+    //projects are read-only
+    private void writable() {
+        if (!projectScoped) {
+            throw new UnsupportedOperationException("entity " + name() + " is read-only");
+        }
+    }
+
+    @Override
     public D getLatestByName(String project, String name) throws NoSuchEntityException, StoreException {
         if (versionable == null) {
             return McpEntity.super.getLatestByName(project, name);

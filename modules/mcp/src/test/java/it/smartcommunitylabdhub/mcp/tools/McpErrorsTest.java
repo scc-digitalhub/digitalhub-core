@@ -25,9 +25,12 @@ package it.smartcommunitylabdhub.mcp.tools;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockException;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -49,6 +52,29 @@ class McpErrorsTest {
     }
 
     @Test
+    void mappingFailuresGiveThePathOnly() {
+        IllegalArgumentException failure = null;
+        try {
+            new ObjectMapper().convertValue(Map.of("labels", "x"), Labels.class);
+        } catch (IllegalArgumentException e) {
+            failure = e;
+        }
+
+        McpToolException e = McpErrors.map(failure);
+        assertThat(e.getError()).isEqualTo(McpToolException.INVALID_SPEC);
+        assertThat(e.getMessage()).isEqualTo("invalid object");
+        assertThat(e.getDetails()).isEqualTo(List.of(Map.of("path", "labels", "message", "invalid value")));
+    }
+
+    @Test
+    void rejectedExecutionIsBusy() {
+        McpToolException e = McpErrors.map(new RejectedExecutionException("full"));
+
+        assertThat(e.getError()).isEqualTo(McpToolException.BUSY);
+        assertThat(e.isRetryable()).isTrue();
+    }
+
+    @Test
     void unknownFailuresDoNotLeak() {
         McpToolException e = McpErrors.map(new IllegalStateException("db password is wrong"));
 
@@ -62,5 +88,10 @@ class McpErrorsTest {
         Map<String, Object> payload = McpErrors.payload(McpToolException.invalidArgument("bad"));
 
         assertThat(payload).containsOnlyKeys("error", "message", "retryable");
+    }
+
+    public static class Labels {
+
+        public List<Integer> labels;
     }
 }
