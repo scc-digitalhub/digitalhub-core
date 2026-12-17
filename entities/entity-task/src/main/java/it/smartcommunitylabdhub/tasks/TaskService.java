@@ -26,6 +26,7 @@ package it.smartcommunitylabdhub.tasks;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -66,6 +67,11 @@ public interface TaskService {
      * @return
      */
     Page<Task> listTasksByProject(@NotNull String project, Pageable pageable) throws SystemException;
+
+    /**
+     * A new, empty filter for tasks: callers set its available fields and build the search filter with it
+     */
+    EntityFilter<Task> createFilter();
 
     /**
      * List all tasks, with optional filters

@@ -16,10 +16,18 @@
 
 package it.smartcommunitylabdhub.containerimage.services;
 
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.containerimage.ContainerImage;
+import it.smartcommunitylabdhub.containerimage.filter.ContainerImageEntityFilter;
 import it.smartcommunitylabdhub.containerimage.persistence.ContainerImageEntity;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ContainerImageEntityService extends BaseEntityServiceImpl<ContainerImage, ContainerImageEntity> {}
+public class ContainerImageEntityService extends BaseEntityServiceImpl<ContainerImage, ContainerImageEntity> {
+
+    @Override
+    public EntityFilter<ContainerImage> createFilter() {
+        return new ContainerImageEntityFilter();
+    }
+}

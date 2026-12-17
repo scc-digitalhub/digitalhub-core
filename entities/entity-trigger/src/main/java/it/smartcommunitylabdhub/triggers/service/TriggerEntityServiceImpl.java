@@ -26,8 +26,10 @@ package it.smartcommunitylabdhub.triggers.service;
 import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.triggers.Trigger;
+import it.smartcommunitylabdhub.triggers.filters.TriggerEntityFilter;
 import it.smartcommunitylabdhub.triggers.persistence.TriggerEntity;
 import it.smartcommunitylabdhub.triggers.specs.TriggerBaseSpec;
 import jakarta.transaction.Transactional;
@@ -42,6 +44,11 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @Slf4j
 public class TriggerEntityServiceImpl extends BaseEntityServiceImpl<Trigger, TriggerEntity> {
+
+    @Override
+    public EntityFilter<Trigger> createFilter() {
+        return new TriggerEntityFilter();
+    }
 
     @Override
     public Trigger create(@NotNull Trigger dto)

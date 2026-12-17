@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.repositories.EntityRepository;
@@ -46,6 +47,7 @@ import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.persistence.RunEntity;
 import it.smartcommunitylabdhub.tasks.Task;
 import it.smartcommunitylabdhub.tasks.TaskService;
+import it.smartcommunitylabdhub.tasks.filters.TaskEntityFilter;
 import it.smartcommunitylabdhub.tasks.filters.TaskFilterConverter;
 import it.smartcommunitylabdhub.tasks.persistence.TaskEntity;
 import it.smartcommunitylabdhub.workflows.Workflow;
@@ -131,6 +133,11 @@ public class TaskServiceImpl implements TaskService {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
         }
+    }
+
+    @Override
+    public EntityFilter<Task> createFilter() {
+        return new TaskEntityFilter();
     }
 
     @Override

@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.workflows.service;
 
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.workflows.Workflow;
+import it.smartcommunitylabdhub.workflows.filter.WorkflowEntityFilter;
 import it.smartcommunitylabdhub.workflows.persistence.WorkflowEntity;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -32,4 +34,10 @@ import org.springframework.stereotype.Service;
 
 @Service
 @Slf4j
-public class WorkflowEntityServiceImpl extends BaseEntityServiceImpl<Workflow, WorkflowEntity> {}
+public class WorkflowEntityServiceImpl extends BaseEntityServiceImpl<Workflow, WorkflowEntity> {
+
+    @Override
+    public EntityFilter<Workflow> createFilter() {
+        return new WorkflowEntityFilter();
+    }
+}

@@ -28,11 +28,13 @@ import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.commons.repositories.EntityRepository;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.projects.Project;
 import it.smartcommunitylabdhub.runs.Run;
+import it.smartcommunitylabdhub.runs.filters.RunEntityFilter;
 import it.smartcommunitylabdhub.runs.lifecycle.RunState;
 import it.smartcommunitylabdhub.runs.persistence.RunEntity;
 import it.smartcommunitylabdhub.runs.specs.RunBaseStatus;
@@ -48,6 +50,11 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @Slf4j
 public class RunEntityServiceImpl extends BaseEntityServiceImpl<Run, RunEntity> {
+
+    @Override
+    public EntityFilter<Run> createFilter() {
+        return new RunEntityFilter();
+    }
 
     //runs: no caller effect, the run lifecycle manager concludes the delete itself once the
     //runnable (child of the run) is gone, for every caller of perform(DELETE)

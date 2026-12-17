@@ -17,9 +17,17 @@
 package it.smartcommunitylabdhub.artifacts.services;
 
 import it.smartcommunitylabdhub.artifacts.Artifact;
+import it.smartcommunitylabdhub.artifacts.filters.ArtifactEntityFilter;
 import it.smartcommunitylabdhub.artifacts.persistence.ArtifactEntity;
+import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ArtifactEntityService extends BaseEntityServiceImpl<Artifact, ArtifactEntity> {}
+public class ArtifactEntityService extends BaseEntityServiceImpl<Artifact, ArtifactEntity> {
+
+    @Override
+    public EntityFilter<Artifact> createFilter() {
+        return new ArtifactEntityFilter();
+    }
+}

@@ -292,6 +292,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             if (scopes.stream().noneMatch(sc -> sc != null && TokenService.SCOPE_API.equals(ScopeUtils.base(sc)))) {
                 authorities.add(new SimpleGrantedAuthority(UserAuthentication.SCOPE_PREFIX + TokenService.SCOPE_API));
             }
+            //no mcp scope means full mcp, for now: opt-in in a later release
+            if (scopes.stream().noneMatch(sc -> sc != null && TokenService.SCOPE_MCP.equals(ScopeUtils.base(sc)))) {
+                authorities.add(new SimpleGrantedAuthority(UserAuthentication.SCOPE_PREFIX + TokenService.SCOPE_MCP));
+            }
         }
 
         //project authorities, always recomputed, only for the allowed projects

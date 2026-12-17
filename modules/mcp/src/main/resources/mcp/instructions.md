@@ -1,0 +1,16 @@
+DigitalHub core: projects of entities (functions, workflows, tasks, runs, artifacts, dataitems, models, secrets, triggers, container images).
+- Every object belongs to a project, has an entity type and a kind; `project` is always an argument. Names with lowercase letters, digits and hyphens are safe everywhere.
+- Versioned entities (function, workflow, artifact, dataitem, model, container image) keep a version per change: the latest is the most recently created, not necessarily READY. Check `status.state`.
+- An object is addressed by `id`, or by key: `store://<project>/<entity>/<kind>/<name>:<id>` is that version, without `:<id>` the latest.
+- Call `describe` before `create` and `perform`: it gives the kinds, their spec schema, the actions and the states.
+- Change the state of an object only with `perform`: only the actions listed by `describe(entity, kind)`.
+- `update` patches metadata, status and extensions; the spec never changes. A new spec is a new object, or a new version (`create` with the same name) for versioned entities.
+- To execute a function or workflow, create a run: its run kinds are the `children` of `describe(function, kind)` (or workflow); `describe(run, kind)` gives in `of` the task kind for `spec.task`, and the actions with the states they start from. `spec.function` (or `spec.workflow`) is `<kind>://<project>/<name>:<id>`, not the store key. Core finds or creates the task: never create tasks. Then `perform` the actions as the states allow (ex. BUILD, then RUN).
+- Other references in specs (ex. `spec.inputs`, model urls) are store keys; parameters are plain values.
+- Code goes inline: `spec.source.base64` holds the code base64 encoded on one line, next to `lang` and `handler`.
+- Files are not transferred by these tools: register data by path (`s3://`, `https://`, `sql://`) with `create`.
+- Never write secret values in specs (ex. `spec.envs`): name the project secrets in `spec.secrets`. Platform settings and credentials (S3, database, `DHCORE_*`) are already in the environment of every run.
+- A status has no schema here: read it as it comes.
+- `isError` means nothing was written: fix the call and retry. An object in ERROR means something was written and failed: work from that object, do not create it again.
+- Runs and other work proceed on their own while their state is transient (`describe`): poll with `get`, waiting 5 seconds before the first poll and doubling the wait up to 60 seconds; after 5 polls report the state to the user. Stop polling on a state that is not transient.
+- After a run: `get(view=relationships)` lists what it produced, `view=metrics` what it logged. On ERROR read `status.message`, then `view=logs`: each log names its container in `extensions`; the init container prepares the run, it is not the code. Empty Python logs usually mean buffered output: set `PYTHONUNBUFFERED=1` in `spec.envs`.

@@ -125,8 +125,8 @@ public class ClientCredentialsGranter implements TokenGranter {
         UserAuthentication user = authenticationManager.login(clientId);
 
         //full credentials without refresh
-        //not an interactive login: no token management
-        return tokenService.generateAccessToken(user, withCredentials, false, false, false);
+        //not an interactive login: no token management, no mcp (granted by default at the boundary for now)
+        return tokenService.generateAccessToken(user, withCredentials, false, false, false, false);
     }
 
     @Override

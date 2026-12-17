@@ -121,12 +121,13 @@ public class RefreshTokenGranter implements TokenGranter {
             Set<String> scopes = scopes(refreshToken.getScopes(), parameters.get(OAuth2ParameterNames.SCOPE));
             boolean withCredentials = scopes.contains(TokenService.SCOPE_CREDENTIALS);
             boolean withTokens = scopes.contains(TokenService.SCOPE_TOKENS);
+            boolean withMcp = scopes.contains(TokenService.SCOPE_MCP);
 
             //refresh is a login: rebuild the identity from the user record
             UserAuthentication user = authenticationManager.login(username);
 
             //new access token + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, true, false, withTokens);
+            return tokenService.generateAccessToken(user, withCredentials, true, false, withTokens, withMcp);
         } catch (AuthenticationException ae) {
             throw new IllegalArgumentException("invalid or missing refresh_token");
         }
@@ -147,12 +148,15 @@ public class RefreshTokenGranter implements TokenGranter {
             //no scope requested: all the stored ones
             granted = new LinkedHashSet<>(stored);
         } else {
-            //requested ones (space separated, RFC 6749 §3.3) within the stored ones, token management kept when
-            //granted at login
+            //requested ones (space separated, RFC 6749 §3.3) within the stored ones, token management and mcp kept
+            //when granted at login
             granted = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(requested, " ")));
             granted.retainAll(stored);
             if (stored.contains(TokenService.SCOPE_TOKENS)) {
                 granted.add(TokenService.SCOPE_TOKENS);
+            }
+            if (stored.contains(TokenService.SCOPE_MCP)) {
+                granted.add(TokenService.SCOPE_MCP);
             }
         }
 

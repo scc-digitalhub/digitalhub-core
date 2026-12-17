@@ -78,6 +78,7 @@
         <module>runtimes/runtime-tvm</module>
         <module>modules/openmetadata-integration</module>
         <module>modules/proxy</module>
+        <module>modules/mcp</module>
         <module>modules/component-run-initializer</module>
         <module>modules/component-autoscaler</module>
         <module>providers/credentials-provider-db</module>

@@ -134,8 +134,9 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
         );
         boolean withCredentials = requested.contains(TokenService.SCOPE_CREDENTIALS);
         boolean withRefresh = requested.contains(TokenService.SCOPE_OFFLINE_ACCESS);
-        //interactive login: always with token management
+        //interactive login: always with token management and mcp
         boolean withTokens = true;
+        boolean withMcp = true;
 
         log.debug("password token request for {}", username);
 
@@ -148,7 +149,7 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
             //login: resolve the identity from the user record
             UserAuthentication user = authenticationManager.authenticate(auth);
 
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens);
+            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
         } catch (AuthenticationException e) {
             throw new IllegalArgumentException("invalid username or password");
         }
