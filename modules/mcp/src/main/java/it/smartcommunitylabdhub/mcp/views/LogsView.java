@@ -81,6 +81,8 @@ public class LogsView implements McpView {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", log.getId());
             item.put("metadata", log.getMetadata());
+            //the container the log comes from, ex. init or main
+            item.put("extensions", log.getExtensions());
             item.put("content", t.content());
             item.put("lines", t.lines());
             item.put("truncated", t.truncated());
