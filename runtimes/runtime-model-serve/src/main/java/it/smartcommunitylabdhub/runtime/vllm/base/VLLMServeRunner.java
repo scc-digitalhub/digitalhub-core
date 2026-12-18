@@ -375,7 +375,7 @@ public class VLLMServeRunner {
                 String adapterSource = adapterPath;
                 String ref = adapterSource;
 
-                if (!"huggingface".equals(adapterUri.getScheme()) || "hf".equals(adapterUri.getScheme())) {
+                if (!("huggingface".equals(adapterUri.getScheme()) || "hf".equals(adapterUri.getScheme()))) {
                     if (!adapterSource.endsWith("/")) adapterSource += "/";
                     ref = "/shared/adapters/" + adapter.getName() + "/";
                     contextRefs.add(
