@@ -63,8 +63,6 @@ import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.Serializable;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -90,6 +88,7 @@ import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.ResolvableType;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.util.Assert;
@@ -190,8 +189,13 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
     @SuppressWarnings("unchecked")
     protected BaseLifecycleManager() {
-        // resolve generics type via subclass trick
-        Type t = ((ParameterizedType) this.getClass().getGenericSuperclass()).getActualTypeArguments()[0];
+        // resolve D against this base class, whatever the hierarchy in between (ex. generic subclasses)
+        Class<?> t = ResolvableType.forClass(getClass()).as(BaseLifecycleManager.class).getGeneric(0).resolve();
+        if (t == null) {
+            throw new IllegalStateException(
+                "unable to resolve the entity type of " + getClass().getName() + ": bind it or pass it explicitly"
+            );
+        }
         this.typeClass = (Class<D>) t;
     }
 

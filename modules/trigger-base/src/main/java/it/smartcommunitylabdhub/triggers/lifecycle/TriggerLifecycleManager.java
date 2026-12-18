@@ -79,11 +79,14 @@ public class TriggerLifecycleManager<
     private TemplateProcessor templateProcessor;
     private SchemaService<Run> runSchemaService;
 
+    //explicit entity type: subclasses (one per actuator) bind the spec, not the entity, as first type argument
     public TriggerLifecycleManager(TriggerFsmFactory<S, Z, R> fsmFactory) {
+        super(Trigger.class);
         this.setFsmFactory(fsmFactory);
     }
 
     public TriggerLifecycleManager(Actuator<S, Z, R> actuator) {
+        super(Trigger.class);
         this.setFsmFactory(new TriggerFsmFactory<>(actuator));
     }
 

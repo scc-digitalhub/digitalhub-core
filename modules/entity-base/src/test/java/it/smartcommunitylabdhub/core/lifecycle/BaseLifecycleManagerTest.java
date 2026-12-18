@@ -862,4 +862,32 @@ class BaseLifecycleManagerTest {
         );
         assertThat(received).hasSize(1);
     }
+
+    /*
+     * Entity type resolution
+     */
+
+    //a generic intermediate binding something else first (ex. a spec type per actuator or runtime)
+    static class GenericManager<S> extends BaseLifecycleManager<TestDTO> {}
+
+    static class ConcreteManager extends GenericManager<String> {}
+
+    @Test
+    void entityTypeIsResolvedThroughGenericSubclasses() throws Exception {
+        ConcreteManager concrete = new ConcreteManager();
+        assertThat(concrete.typeClass).isEqualTo(TestDTO.class);
+
+        concrete.setEntityRepository(repository);
+        concrete.setEventPublisher(published::add);
+        concrete.setLockManager(lockManager);
+        concrete.setFsmFactory(fsm.factory());
+        concrete.afterPropertiesSet();
+
+        //every step copies the object as the entity type
+        TestDTO dto = create("g1", "CREATED");
+        TestDTO res = concrete.perform(dto, "BUILD");
+
+        assertThat(res.getStatus()).containsEntry("state", "BUILT");
+        assertThat(storedState("g1")).isEqualTo("BUILT");
+    }
 }
