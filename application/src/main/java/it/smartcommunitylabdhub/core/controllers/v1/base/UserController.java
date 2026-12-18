@@ -89,6 +89,10 @@ public class UserController {
     )
     @GetMapping(path = "/me/resource_metrics", produces = "application/json; charset=UTF-8")
     public ResourceMetrics getMetrics(Authentication auth) throws NoSuchEntityException, StoreException {
+        if (auth == null || !(auth instanceof UserAuthentication)) {
+            throw new InsufficientAuthenticationException("Invalid or missing authentication");
+        }
+
         if (resourceMetricsService == null) {
             throw new StoreException("metrics service not available");
         }
