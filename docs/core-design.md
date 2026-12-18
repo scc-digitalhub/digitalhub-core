@@ -257,7 +257,7 @@ Runs are derived from an executable parent (a function, a workflow) but live by 
 
 `AbstractBaseRuntime.resume` throws `UnsupportedOperationException`: runtimes supporting resume override it. The RESUME states of the run FSM stay for every runtime, and frameworks keep their resume.
 
-`ERROR` is also a command for runs (`perform(ERROR)`, available to users through the API): a run can be failed explicitly. Every move of a run to `ERROR` outside `DELETING` cleans up its resources (`runtime.delete`, "not found" is done), whether observed, handled or commanded: nothing is left behind. `DELETING` is never interrupted: it is a critical path and detached, so from `DELETING` `ERROR` is reachable only via `handle` and the delete is not cleaned up again.
+`ERROR` on runs is internal (see "What callers can invoke"): core can fail a run explicitly (`perform(ERROR)`), callers cannot. Every move of a run to `ERROR` outside `DELETING` cleans up its resources (`runtime.delete`, "not found" is done), whether observed, handled or performed by core: nothing is left behind. `DELETING` is never interrupted: it is a critical path and detached, so from `DELETING` `ERROR` is reachable only via `handle` and the delete is not cleaned up again.
 
 **Finalizers are effects on the `onDeleting` stage**, many per type, ordered with `@Order`, idempotent (retries re-run them). They use services and managers, never repositories: children have children, and going through their lifecycle keeps every level consistent. Shared logic lives in base classes extended per type (`BaseFilesFinalizer` and `BaseVersionableFilesFinalizer` for artifacts, data items, models and extensions, see "Files and ownership"; `BaseEntityMetricsFinalizer` for runs and models).
 
