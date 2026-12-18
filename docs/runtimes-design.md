@@ -20,6 +20,8 @@ Kinds and relations are never derived from names (kind prefixes, `<task kind>:ru
 - **Build**: `build(run)` produces the run spec, merging the executable, task and run specs. The runtime trusts what it receives: semantic checks on references (the task of a run is of the right kind, a model comes from a store) belong to validators (planned: `docs/validators-plan.md`), not to runtimes. What later steps need from resolved references (ex. the name vLLM serves the model under) is resolved here and written in the run spec: commands and status callbacks read it from the spec, never resolve it again.
 - **Commands**: `run`, `stop`, `resume`, `delete` produce the runnable for the framework. `delete` may return `null` when nothing is left to delete. `resume` is unsupported unless the runtime overrides it.
 - **Status**: callbacks (`onRunning`, `onComplete`, …) return the runtime status `Z` contributed to the run, from the observed runnable.
+- **Commands and callbacks of a run** read the run, never its executable: the function or workflow may be gone (deleted, its runs deleted after it), and a run must still stop and delete.
+- **Runs started by a run** (ex. hydra subtask runs, `job_ref` to the job run) live by themselves ([core-design.md](core-design.md) "Delete and finalize"). Propagating the delete to them is an `onDeleting` effect of the runtime (`HydraSubtaskRunsEffect`) through the run service, never a callback or a repository delete: a failed request fails the delete of the parent run, nothing waits for them.
 
 The run FSM (`BaseRunState`) offers `BUILD`, `RUN`, `STOP` and `RESUME` to callers as actions; `DELETE` and `ERROR` stay internal (see "What callers can invoke" in `docs/core-design.md`). Runtimes building their own states keep the same marks.
 
