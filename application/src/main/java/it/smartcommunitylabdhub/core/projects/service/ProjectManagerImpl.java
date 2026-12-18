@@ -35,7 +35,6 @@ import it.smartcommunitylabdhub.commons.models.metadata.MetadataDTO;
 import it.smartcommunitylabdhub.commons.models.queries.SearchFilter;
 import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.commons.services.SpecValidator;
-import it.smartcommunitylabdhub.commons.utils.EmbedUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
 import it.smartcommunitylabdhub.core.projects.specs.ProjectSpec;
 import it.smartcommunitylabdhub.core.queries.specifications.CommonSpecification;
@@ -57,7 +56,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
@@ -163,39 +161,8 @@ public class ProjectManagerImpl implements ProjectManager, RelationshipsAwareEnt
         log.debug("get project with id {}", String.valueOf(id));
 
         try {
-            Project project = entityService.get(id);
-
-            //load content
-            log.debug("load project content for project {}", String.valueOf(id));
-
-            List<Artifact> artifacts = artifactService.listLatestByProject(id);
-            List<DataItem> dataItems = dataItemService.listLatestByProject(id);
-            List<Model> models = modelService.listLatestByProject(id);
-            List<Function> functions = functionService.listLatestByProject(id);
-            List<Workflow> workflows = workflowService.listLatestByProject(id);
-
-            //update spec
-            ProjectSpec spec = new ProjectSpec();
-            spec.configure(project.getSpec());
-
-            //embed + ref
-            spec.setArtifacts(
-                artifacts.stream().map(EmbedUtils::embed).map(this::inlineRef).collect(Collectors.toList())
-            );
-            spec.setDataitems(
-                dataItems.stream().map(EmbedUtils::embed).map(this::inlineRef).collect(Collectors.toList())
-            );
-            spec.setModels(models.stream().map(EmbedUtils::embed).map(this::inlineRef).collect(Collectors.toList()));
-            spec.setFunctions(
-                functions.stream().map(EmbedUtils::embed).map(this::inlineRef).collect(Collectors.toList())
-            );
-            spec.setWorkflows(
-                workflows.stream().map(EmbedUtils::embed).map(this::inlineRef).collect(Collectors.toList())
-            );
-
-            project.setSpec(spec.toMap());
-
-            return project;
+            //stored project only: children are listed through their own endpoints
+            return entityService.get(id);
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
