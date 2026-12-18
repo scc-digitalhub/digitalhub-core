@@ -23,18 +23,33 @@
 
 package it.smartcommunitylabdhub.workflows.service;
 
+import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
+import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.workflows.Workflow;
 import it.smartcommunitylabdhub.workflows.filter.WorkflowEntityFilter;
 import it.smartcommunitylabdhub.workflows.persistence.WorkflowEntity;
 import jakarta.transaction.Transactional;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @Slf4j
 public class WorkflowEntityServiceImpl extends BaseEntityServiceImpl<Workflow, WorkflowEntity> {
+
+    //workflows: no caller effect, the workflow lifecycle manager concludes the delete itself once no
+    //run is left, for every caller of perform(DELETE)
+    @Override
+    protected Workflow doDelete(@NotNull String id, @NotNull Workflow e) throws StoreException {
+        String state = StatusFieldAccessor.with(e.getStatus()).getState();
+        if (getLifecycleManager() != null && !"DELETED".equals(state)) {
+            return getLifecycleManager().perform(e, "DELETE");
+        }
+
+        return super.doDelete(id, e);
+    }
 
     @Override
     public EntityFilter<Workflow> createFilter() {

@@ -9,6 +9,7 @@ package it.smartcommunitylabdhub.core.workflows.service;
 import it.smartcommunitylabdhub.commons.annotations.common.EffectType;
 import it.smartcommunitylabdhub.commons.infrastructure.Effect;
 import it.smartcommunitylabdhub.workflows.Workflow;
+import it.smartcommunitylabdhub.workflows.service.WorkflowRunsFinalizer;
 import it.smartcommunitylabdhub.tasks.Task;
 import it.smartcommunitylabdhub.tasks.TaskService;
 import it.smartcommunitylabdhub.tasks.filters.TaskEntityFilter;
@@ -20,9 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Workflow finalizer: delete the tasks of the workflow, with their runs.
- *
- * TODO also track and cleanup runs: wait for the runs of the tasks to be gone before concluding
+ * Workflow finalizer: delete the tasks of the workflow, once its runs are gone (deleted first by WorkflowRunsFinalizer).
  */
 @EffectType(stages = { "onDeleting" }, type = Workflow.class)
 @Component
@@ -32,9 +31,18 @@ public class WorkflowTasksFinalizer implements Effect<Workflow> {
     @Autowired
     private TaskService taskService;
 
+    @Autowired
+    private WorkflowRunsFinalizer runsFinalizer;
+
     @Override
     public void process(String stage, Workflow workflow, @Nullable Serializable output) {
         log.debug("finalize workflow with id {}", workflow.getId());
+
+        //runs reference their task: tasks go only when no run is left, on a later pass
+        if (!runsFinalizer.remaining(workflow).isEmpty()) {
+            log.debug("workflow {} has runs left, keep tasks for now", workflow.getId());
+            return;
+        }
 
         //tasks reference the workflow by path
         String path = workflow.getKind() + "://" + workflow.getProject() + "/" + workflow.getName() + ":" + workflow.getId();
@@ -43,7 +51,7 @@ public class WorkflowTasksFinalizer implements Effect<Workflow> {
 
         List<Task> tasks = taskService.searchTasksByProject(workflow.getProject(), filter.toSearchFilter());
 
-        //delete all (with their runs), a failure does not stop the others (idempotent: retried by the loop)
+        //delete all, a failure does not stop the others (idempotent: retried by the loop)
         for (Task task : tasks) {
             try {
                 taskService.deleteTask(task.getId());

@@ -277,9 +277,10 @@ The finalizers run as the detached effects of `DELETING`, then the caller conclu
 Entities that must wait for children conclude in their own lifecycle manager, which wraps `DELETE` for every caller (API, lifecycle actions, parent finalizers); their service overrides `doDelete` without a lambda:
 
 - **runs**: the runnable is the child. While it is still in a runnable store the run deletes again later; once it is gone the run reaches `DELETED`.
+- **functions and workflows**: their runs are the children (runs referencing them in `spec.function` / `spec.workflow`, with the id). The runs finalizer (`FunctionRunsFinalizer`, `WorkflowRunsFinalizer`, first in order) requests the delete of every run not already `DELETING`, through the run service; a failed request moves the object to ERROR. The tasks finalizer deletes the tasks only when no run is left. Then the lifecycle manager checks the runs: one in ERROR fails the object, runs left mean another pass later, none concludes the delete. No run outlives its function or workflow.
 - **projects**: the project finalizer deletes every child one by one (inline, skipping children already `DELETING`), and removes the shared content (files, secrets, labels, shares) only when no child is left. Shares grant access: a failed revoke moves the project to ERROR, since leftovers would apply to a later project with the same name. Then the project lifecycle checks the children: one in ERROR fails the project, children left mean another pass later (a run waiting for Kubernetes), none concludes the delete. No orphans, shared content removed last.
 
-Functions and workflows delete their tasks (no lifecycle, synchronous); tracking their runs is still to do.
+Runs started by a run of a function (step runs, subtask runs) belong to their own function: they are deleted with it, and propagated by the effects of their framework or runtime.
 
 Triggers have no `DELETING` ([triggers-design.md](triggers-design.md)).
 

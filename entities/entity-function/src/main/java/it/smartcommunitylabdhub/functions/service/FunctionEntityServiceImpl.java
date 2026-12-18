@@ -23,18 +23,33 @@
 
 package it.smartcommunitylabdhub.functions.service;
 
+import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
+import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.models.queries.EntityFilter;
 import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.functions.filters.FunctionEntityFilter;
 import it.smartcommunitylabdhub.functions.persistence.FunctionEntity;
 import jakarta.transaction.Transactional;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @Slf4j
 public class FunctionEntityServiceImpl extends BaseEntityServiceImpl<Function, FunctionEntity> {
+
+    //functions: no caller effect, the function lifecycle manager concludes the delete itself once no
+    //run is left, for every caller of perform(DELETE)
+    @Override
+    protected Function doDelete(@NotNull String id, @NotNull Function e) throws StoreException {
+        String state = StatusFieldAccessor.with(e.getStatus()).getState();
+        if (getLifecycleManager() != null && !"DELETED".equals(state)) {
+            return getLifecycleManager().perform(e, "DELETE");
+        }
+
+        return super.doDelete(id, e);
+    }
 
     @Override
     public EntityFilter<Function> createFilter() {
