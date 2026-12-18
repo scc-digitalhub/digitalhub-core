@@ -88,7 +88,8 @@ public class BaseEntitySearchCriteria<T> implements SearchCriteria<T> {
                 if (root.get(field).getJavaType() == String.class) {
                     return builder.greaterThanOrEqualTo(root.get(field), value.toString());
                 }
-                if (root.get(field).getJavaType() == Date.class && value instanceof Date) {
+                //date columns may be reported as a subclass (ex. java.sql.Timestamp)
+                if (Date.class.isAssignableFrom(root.get(field).getJavaType()) && value instanceof Date) {
                     return builder.greaterThanOrEqualTo(root.get(field), (Date) value);
                 }
                 if (root.get(field).getJavaType() == Integer.class && value instanceof Integer) {
@@ -102,7 +103,8 @@ public class BaseEntitySearchCriteria<T> implements SearchCriteria<T> {
                 if (root.get(field).getJavaType() == String.class) {
                     return builder.lessThanOrEqualTo(root.get(field), value.toString());
                 }
-                if (root.get(field).getJavaType() == Date.class && value instanceof Date) {
+                //date columns may be reported as a subclass (ex. java.sql.Timestamp)
+                if (Date.class.isAssignableFrom(root.get(field).getJavaType()) && value instanceof Date) {
                     return builder.lessThanOrEqualTo(root.get(field), (Date) value);
                 }
                 if (root.get(field).getJavaType() == Integer.class && value instanceof Integer) {

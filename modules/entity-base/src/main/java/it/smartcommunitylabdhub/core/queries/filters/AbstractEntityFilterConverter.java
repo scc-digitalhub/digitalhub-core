@@ -31,6 +31,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,6 +190,7 @@ public class AbstractEntityFilterConverter<
         Double.class,
         char.class,
         Character.class,
-        String.class
+        String.class,
+        Date.class
     );
 }
