@@ -321,6 +321,7 @@
 | runtime-python| `RUNTIME_GUARDRAIL_BASE_IMAGE_3_11` | `${runtime.python.base-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_GUARDRAIL_BASE_IMAGE_3_12` | `${runtime.python.base-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_GUARDRAIL_BASE_IMAGE_3_13` | `${runtime.python.base-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_GUARDRAIL_BASE_IMAGE_3_14` | `${runtime.python.base-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_GUARDRAIL_COMMAND` | `${runtime.python.command` |
 | runtime-python| `RUNTIME_GUARDRAIL_DEPENDENCIES` | `digitalhub[full],digitalhub-runtime-python` |
 | runtime-python| `RUNTIME_GUARDRAIL_GROUP_ID` | `${runtime.python.group-id` |
@@ -329,11 +330,13 @@
 | runtime-python| `RUNTIME_GUARDRAIL_IMAGE_3_11` | `${runtime.python.images.PYTHON3_11` |
 | runtime-python| `RUNTIME_GUARDRAIL_IMAGE_3_12` | `${runtime.python.images.PYTHON3_12` |
 | runtime-python| `RUNTIME_GUARDRAIL_IMAGE_3_13` | `${runtime.python.images.PYTHON3_13` |
+| runtime-python| `RUNTIME_GUARDRAIL_IMAGE_3_14` | `${runtime.python.images.PYTHON3_14` |
 | runtime-python| `RUNTIME_GUARDRAIL_INSTALL_DEPENDENCIES` | `${runtime.python.install-dependencies` |
 | runtime-python| `RUNTIME_GUARDRAIL_SERVERLESS_IMAGE_3_10` | `${runtime.python.serverless-images.PYTHON3_10` |
 | runtime-python| `RUNTIME_GUARDRAIL_SERVERLESS_IMAGE_3_11` | `${runtime.python.serverless-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_GUARDRAIL_SERVERLESS_IMAGE_3_12` | `${runtime.python.serverless-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_GUARDRAIL_SERVERLESS_IMAGE_3_13` | `${runtime.python.serverless-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_GUARDRAIL_SERVERLESS_IMAGE_3_14` | `${runtime.python.serverless-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_GUARDRAIL_USER_ID` | `${runtime.python.user-id` |
 | runtime-python| `RUNTIME_GUARDRAIL_USE_BETA_DEPENDENCIES` | `${runtime.python.use-beta-dependencies` |
 | runtime-python| `RUNTIME_GUARDRAIL_VOLUME_SIZE` | `${runtime.python.volume-size` |
@@ -341,6 +344,7 @@
 | runtime-python| `RUNTIME_HYDRA_BASE_IMAGE_3_11` | `${runtime.python.base-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_HYDRA_BASE_IMAGE_3_12` | `${runtime.python.base-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_HYDRA_BASE_IMAGE_3_13` | `${runtime.python.base-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_HYDRA_BASE_IMAGE_3_14` | `${runtime.python.base-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_HYDRA_COMMAND` | `${runtime.python.command` |
 | runtime-python| `RUNTIME_HYDRA_DEPENDENCIES` | `digitalhub-runtime-hydra` |
 | runtime-python| `RUNTIME_HYDRA_GROUP_ID` | `${runtime.python.group-id` |
@@ -349,11 +353,13 @@
 | runtime-python| `RUNTIME_HYDRA_IMAGE_3_11` | `${runtime.python.images.PYTHON3_11` |
 | runtime-python| `RUNTIME_HYDRA_IMAGE_3_12` | `${runtime.python.images.PYTHON3_12` |
 | runtime-python| `RUNTIME_HYDRA_IMAGE_3_13` | `${runtime.python.images.PYTHON3_13` |
+| runtime-python| `RUNTIME_HYDRA_IMAGE_3_14` | `${runtime.python.images.PYTHON3_14` |
 | runtime-python| `RUNTIME_HYDRA_INSTALL_DEPENDENCIES` | `${runtime.python.install-dependencies` |
 | runtime-python| `RUNTIME_HYDRA_SERVERLESS_IMAGE_3_10` | `${runtime.python.serverless-images.PYTHON3_10` |
 | runtime-python| `RUNTIME_HYDRA_SERVERLESS_IMAGE_3_11` | `${runtime.python.serverless-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_HYDRA_SERVERLESS_IMAGE_3_12` | `${runtime.python.serverless-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_HYDRA_SERVERLESS_IMAGE_3_13` | `${runtime.python.serverless-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_HYDRA_SERVERLESS_IMAGE_3_14` | `${runtime.python.serverless-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_HYDRA_USER_ID` | `${runtime.python.user-id` |
 | runtime-python| `RUNTIME_HYDRA_USE_BETA_DEPENDENCIES` | `${runtime.python.use-beta-dependencies` |
 | runtime-python| `RUNTIME_HYDRA_VOLUME_SIZE` | `${runtime.python.volume-size` |
@@ -361,6 +367,7 @@
 | runtime-python| `RUNTIME_OPENINFERENCE_BASE_IMAGE_3_11` | `${runtime.python.base-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_OPENINFERENCE_BASE_IMAGE_3_12` | `${runtime.python.base-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_OPENINFERENCE_BASE_IMAGE_3_13` | `${runtime.python.base-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_OPENINFERENCE_BASE_IMAGE_3_14` | `${runtime.python.base-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_OPENINFERENCE_COMMAND` | `${runtime.python.command` |
 | runtime-python| `RUNTIME_OPENINFERENCE_DEPENDENCIES` | `digitalhub[full],digitalhub-runtime-python` |
 | runtime-python| `RUNTIME_OPENINFERENCE_GROUP_ID` | `${runtime.python.group-id` |
@@ -369,11 +376,13 @@
 | runtime-python| `RUNTIME_OPENINFERENCE_IMAGE_3_11` | `${runtime.python.images.PYTHON3_11` |
 | runtime-python| `RUNTIME_OPENINFERENCE_IMAGE_3_12` | `${runtime.python.images.PYTHON3_12` |
 | runtime-python| `RUNTIME_OPENINFERENCE_IMAGE_3_13` | `${runtime.python.images.PYTHON3_13` |
+| runtime-python| `RUNTIME_OPENINFERENCE_IMAGE_3_14` | `${runtime.python.images.PYTHON3_14` |
 | runtime-python| `RUNTIME_OPENINFERENCE_INSTALL_DEPENDENCIES` | `${runtime.python.install-dependencies` |
 | runtime-python| `RUNTIME_OPENINFERENCE_SERVERLESS_IMAGE_3_10` | `${runtime.python.serverless-images.PYTHON3_10` |
 | runtime-python| `RUNTIME_OPENINFERENCE_SERVERLESS_IMAGE_3_11` | `${runtime.python.serverless-images.PYTHON3_11` |
 | runtime-python| `RUNTIME_OPENINFERENCE_SERVERLESS_IMAGE_3_12` | `${runtime.python.serverless-images.PYTHON3_12` |
 | runtime-python| `RUNTIME_OPENINFERENCE_SERVERLESS_IMAGE_3_13` | `${runtime.python.serverless-images.PYTHON3_13` |
+| runtime-python| `RUNTIME_OPENINFERENCE_SERVERLESS_IMAGE_3_14` | `${runtime.python.serverless-images.PYTHON3_14` |
 | runtime-python| `RUNTIME_OPENINFERENCE_USER_ID` | `${runtime.python.user-id` |
 | runtime-python| `RUNTIME_OPENINFERENCE_USE_BETA_DEPENDENCIES` | `${runtime.python.use-beta-dependencies` |
 | runtime-python| `RUNTIME_OPENINFERENCE_VOLUME_SIZE` | `${runtime.python.volume-size` |
