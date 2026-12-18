@@ -137,7 +137,7 @@ public class RunEntityServiceImpl extends BaseEntityServiceImpl<Run, RunEntity> 
         RunSpecAccessor specAccessor = RunSpecAccessor.with(current.getSpec());
         if (!specAccessor.isLocalExecution()) {
             //for MANAGED runs we explicitly avoid externally provided status updates
-            RunBaseStatus baseStatus = RunBaseStatus.with(current.getSpec());
+            RunBaseStatus baseStatus = RunBaseStatus.with(current.getStatus());
             dto.setStatus(MapUtils.mergeMultipleMaps(dto.getStatus(), baseStatus.toMap()));
         }
 
