@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.functions.specs;
 
+import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.tasks.specs.TaskBaseSpec;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -37,6 +39,7 @@ import lombok.Setter;
 public class FunctionTaskBaseSpec extends TaskBaseSpec {
 
     @NotBlank
+    @Pattern(regexp = Keys.FUNCTION_REF_PATTERN)
     String function;
 
     @Override

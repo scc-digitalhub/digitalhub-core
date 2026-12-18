@@ -23,8 +23,10 @@
 
 package it.smartcommunitylabdhub.triggers.specs;
 
+import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.models.base.BaseSpec;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import java.io.Serializable;
 import java.util.Map;
 import lombok.Getter;
@@ -39,8 +41,10 @@ public class TriggerBaseSpec extends BaseSpec {
     @NotEmpty
     private String task;
 
+    @Pattern(regexp = Keys.FUNCTION_REF_PATTERN)
     private String function;
 
+    @Pattern(regexp = Keys.WORKFLOW_REF_PATTERN)
     private String workflow;
 
     @NotEmpty

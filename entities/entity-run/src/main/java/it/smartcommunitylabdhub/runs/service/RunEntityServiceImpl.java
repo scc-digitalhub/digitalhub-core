@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.runs.service;
 
+import it.smartcommunitylabdhub.commons.Fields;
+import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.accessors.spec.RunSpecAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
@@ -91,6 +93,22 @@ public class RunEntityServiceImpl extends BaseEntityServiceImpl<Run, RunEntity> 
         //if full referenced project, it must match the one in the DTO
         if (StringUtils.hasText(runSpecAccessor.getProject()) && !projectId.equals(runSpecAccessor.getProject())) {
             throw new IllegalArgumentException("project mismatch");
+        }
+        //function and workflow are referenced as <kind>://<project>/<name>:<id>, store keys are not accepted
+        //NOTE: run specs embed the task spec unwrapped, its constraints are not validated with the run
+        if (
+            dto.getSpec().get(Fields.FUNCTION) instanceof String function &&
+            StringUtils.hasText(function) &&
+            !function.matches(Keys.FUNCTION_REF_PATTERN)
+        ) {
+            throw new IllegalArgumentException("spec: invalid function reference, expected <kind>://<project>/<name>:<id>");
+        }
+        if (
+            dto.getSpec().get(Fields.WORKFLOW) instanceof String workflow &&
+            StringUtils.hasText(workflow) &&
+            !workflow.matches(Keys.WORKFLOW_REF_PATTERN)
+        ) {
+            throw new IllegalArgumentException("spec: invalid workflow reference, expected <kind>://<project>/<name>:<id>");
         }
 
         //generate random name if missing OR if matching provided id

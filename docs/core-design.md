@@ -315,6 +315,8 @@ A run executes through a **runnable**, built by its runtime and executed by a fr
 
 Each run has at most one runnable, with the run id: it is the run's child, found across all runnable stores by run id.
 
+**References to the executable.** Tasks, runs and triggers name their function or workflow as `<kind>://<project>/<name>:<id>` (`Keys.FUNCTION_REF_PATTERN`, `WORKFLOW_REF_PATTERN`), the form the filters of runs, tasks and triggers search. A store key is refused at create (`invalid argument`, nothing written): by the spec constraint on tasks and triggers, by an explicit check on runs, whose specs embed the task spec without validating it.
+
 The core and the frameworks talk through commands and observations, never through a shared state:
 
 - **Commands** go from the core to the frameworks as `RunnableOperation` envelopes: an action (`RUN`, `STOP`, `RESUME`, `DELETE`) and the runnable, the wanted definition of the whole run ("I want this run like this"). The run transition returns the envelope, since the operation is part of its output; `RunLifecycleManager` unwraps it for the post processors (credentials, configurations, …) and rewraps it, so no other component knows about it. The runnable `state` is never a command: runners may still set one, nobody reads it.

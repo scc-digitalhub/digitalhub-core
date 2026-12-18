@@ -37,6 +37,9 @@ public class Keys {
     public static final String FUNCTION_PATTERN = "([^:/]+)://([^/]+)/([^:]+)(?::(.+))?";
     public static final String WORKFLOW_PATTERN = "([^:/]+)://([^/]+)/([^:]+)(?::(.+))?";
     public static final String TASK_PATTERN = "([^:/]+)://([^/]+)/([^:]+)";
+    //references given in specs: <kind>://<project>/<name>:<id>, store keys are not accepted
+    public static final String FUNCTION_REF_PATTERN = "(?!store://)" + FUNCTION_PATTERN;
+    public static final String WORKFLOW_REF_PATTERN = "(?!store://)" + WORKFLOW_PATTERN;
     public static final String KEY_PATTERN = "store://([^/]+)/([^/]+)/([^/]+)/([^:]+):(.+)";
     public static final String KEY_PATTERN_NO_ID = "store://([^/]+)/([^/]+)/([^/]+)/([^:]+)";
     public static final String STORE_PREFIX = "store://";
