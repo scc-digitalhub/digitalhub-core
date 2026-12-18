@@ -1,6 +1,7 @@
 package it.smartcommunitylabdhub.framework.ray.model;
 
 import it.smartcommunitylabdhub.framework.k8s.objects.CoreServiceType;
+import java.io.Serializable;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,7 +16,7 @@ import lombok.ToString;
 @NoArgsConstructor
 @ToString
 @Builder
-public class ClusterModel {
+public class ClusterModel implements Serializable {
 
     private String version;
 

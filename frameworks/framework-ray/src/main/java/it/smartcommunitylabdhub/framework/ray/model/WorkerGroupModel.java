@@ -1,5 +1,6 @@
 package it.smartcommunitylabdhub.framework.ray.model;
 
+import java.io.Serializable;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,7 +14,7 @@ import lombok.ToString;
 @NoArgsConstructor
 @ToString
 @Builder
-public class WorkerGroupModel {
+public class WorkerGroupModel implements Serializable {
 
     private String name;
     private Integer replicas;

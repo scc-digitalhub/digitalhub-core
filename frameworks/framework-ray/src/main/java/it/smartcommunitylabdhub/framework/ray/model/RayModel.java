@@ -15,7 +15,7 @@ import lombok.ToString;
 @AllArgsConstructor
 @Builder
 @ToString
-public class RayModel {
+public class RayModel implements Serializable {
 
     protected ClusterModel cluster;
 }
