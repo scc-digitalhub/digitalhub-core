@@ -849,7 +849,7 @@ public abstract class K8sBaseFramework<
         List<V1EnvVar> secretEnvs = k8sSecretHelper.getV1EnvVar();
 
         // function specific envs
-        // NOTE: we let users override core envs and secrets at their risk
+        // NOTE: core envs and secrets take priority, user envs with the same name are dropped
         List<V1EnvVar> functionEnvs = runnable
             .getEnvs()
             .stream()
