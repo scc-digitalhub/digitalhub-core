@@ -23,18 +23,16 @@
 
 package it.smartcommunitylabdhub.runs.service;
 
+import it.smartcommunitylabdhub.commons.Fields;
 import it.smartcommunitylabdhub.commons.accessors.spec.TaskSpecAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
-import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.KeyUtils;
-import it.smartcommunitylabdhub.functions.Function;
 import it.smartcommunitylabdhub.relationships.BaseRelationshipsAwareEntityService;
 import it.smartcommunitylabdhub.relationships.RelationshipDetail;
 import it.smartcommunitylabdhub.relationships.RelationshipName;
 import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.runs.specs.RunBaseSpec;
-import it.smartcommunitylabdhub.workflows.Workflow;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.stream.Stream;
@@ -67,14 +65,14 @@ public class RunRelationshipServiceImpl extends BaseRelationshipsAwareEntityServ
                         accessor.getWorkflowId() != null
                             ? KeyUtils.buildKey(
                                   accessor.getProject(),
-                                  EntityUtils.getEntityName(Workflow.class).toLowerCase(),
+                                  Fields.WORKFLOW,
                                   accessor.getRuntime(),
                                   accessor.getWorkflow(),
                                   accessor.getWorkflowId()
                               )
                             : KeyUtils.buildKey(
                                   accessor.getProject(),
-                                  EntityUtils.getEntityName(Function.class).toLowerCase(),
+                                  Fields.FUNCTION,
                                   accessor.getRuntime(),
                                   accessor.getFunction(),
                                   accessor.getFunctionId()
