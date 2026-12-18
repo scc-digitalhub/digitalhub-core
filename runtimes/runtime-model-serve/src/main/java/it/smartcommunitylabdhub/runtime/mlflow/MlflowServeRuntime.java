@@ -51,6 +51,7 @@ import it.smartcommunitylabdhub.runtime.modelserve.specs.ModelServeRunStatus;
 import it.smartcommunitylabdhub.tasks.Task;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -223,6 +224,7 @@ public class MlflowServeRuntime
             urls.add(
                 new K8sServiceDetails(baseUrl + "/v2", MlflowServeRunner.HTTP_PORT, AppProtocol.openinference_v2.name())
             );
+            service.setUrls(new ArrayList<>(urls));
             status.setService(service);
 
             //add inference specific info
