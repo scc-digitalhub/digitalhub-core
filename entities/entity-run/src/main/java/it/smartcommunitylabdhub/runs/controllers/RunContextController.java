@@ -73,7 +73,11 @@ public class RunContextController extends BaseEntityController<Run, RunEntityFil
 
             if (Boolean.FALSE.equals(runBaseSpec.getLocalExecution())) {
                 run = lifecycleManager.perform(run, RunEvent.BUILD.name());
-                run = lifecycleManager.perform(run, RunEvent.RUN.name());
+
+                //run only when built: a failed build leaves the run in ERROR, returned as is
+                if (RunState.BUILT.name().equals(StatusFieldAccessor.with(run.getStatus()).getState())) {
+                    run = lifecycleManager.perform(run, RunEvent.RUN.name());
+                }
             }
         }
 
