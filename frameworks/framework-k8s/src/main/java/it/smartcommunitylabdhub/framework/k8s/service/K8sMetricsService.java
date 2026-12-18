@@ -429,7 +429,9 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
 
             return ResourceMetrics.builder().id("m_p-" + project).project(project).metrics(metricsList).build();
         } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for project " + project, e);
+            //live metrics not available, nothing stored to return
+            log.warn("Error fetching live metrics for project {}: {}", project, e.getMessage());
+            return null;
         }
     }
 
@@ -472,7 +474,9 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
 
             return ResourceMetrics.builder().id("m_u-" + user).user(user).metrics(metricsList).build();
         } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for user " + user, e);
+            //live metrics not available, nothing stored to return
+            log.warn("Error fetching live metrics for user {}: {}", user, e.getMessage());
+            return null;
         }
     }
 
@@ -481,73 +485,74 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
         throws SystemException {
         log.debug("fetch metrics from k8s for run {} in project {}: ", runId, project);
 
-        try {
-            //we keep id consistent to enable lookups
-            String id = "m_r-" + runId;
-            Map<String, List<ResourceMetrics.Metric>> metricsMap = new HashMap<>();
+        //we keep id consistent to enable lookups
+        String id = "m_r-" + runId;
+        Map<String, List<ResourceMetrics.Metric>> metricsMap = new HashMap<>();
 
-            //fetch now from service
-            ContainerMetrics metrics = getContainerMetrics("run", runId);
-            if (metrics != null) {
-                metrics
-                    .getUsage()
-                    .forEach((k, v) -> {
-                        ResourceMetrics.Metric metric = new ResourceMetrics.Metric(
-                            System.currentTimeMillis(),
-                            v.getNumber().doubleValue()
-                        );
-                        metricsMap.put(k, List.of(metric));
+        //fetch now from service, skipped when not available
+        ContainerMetrics metrics = null;
+        try {
+            metrics = getContainerMetrics("run", runId);
+        } catch (StoreException e) {
+            log.warn("Error fetching live metrics for run {}: {}", runId, e.getMessage());
+        }
+        if (metrics != null) {
+            metrics
+                .getUsage()
+                .forEach((k, v) -> {
+                    ResourceMetrics.Metric metric = new ResourceMetrics.Metric(
+                        System.currentTimeMillis(),
+                        v.getNumber().doubleValue()
+                    );
+                    metricsMap.put(k, List.of(metric));
+                });
+        }
+
+        //fetch from store as well, if available
+        if (store != null) {
+            ResourceMetrics storedMetrics = store.findResourceMetrics(id);
+            if (storedMetrics != null && storedMetrics.getMetrics() != null) {
+                storedMetrics
+                    .getMetrics()
+                    .forEach(m -> {
+                        //merge with existing metrics
+                        if (metricsMap.containsKey(m.name())) {
+                            List<ResourceMetrics.Metric> existing = metricsMap.get(m.name());
+                            List<ResourceMetrics.Metric> merged = existing.stream().collect(Collectors.toList());
+                            merged.addAll(m.metrics());
+                            metricsMap.put(m.name(), merged);
+                        } else {
+                            metricsMap.put(m.name(), m.metrics());
+                        }
                     });
             }
-
-            //fetch from store as well, if available
-            if (store != null) {
-                ResourceMetrics storedMetrics = store.findResourceMetrics(id);
-                if (storedMetrics != null && storedMetrics.getMetrics() != null) {
-                    storedMetrics
-                        .getMetrics()
-                        .forEach(m -> {
-                            //merge with existing metrics
-                            if (metricsMap.containsKey(m.name())) {
-                                List<ResourceMetrics.Metric> existing = metricsMap.get(m.name());
-                                List<ResourceMetrics.Metric> merged = existing.stream().collect(Collectors.toList());
-                                merged.addAll(m.metrics());
-                                metricsMap.put(m.name(), merged);
-                            } else {
-                                metricsMap.put(m.name(), m.metrics());
-                            }
-                        });
-                }
-            }
-
-            //make sure metrics lists are sorted by timestamp
-            metricsMap.forEach((k, v) -> {
-                List<ResourceMetrics.Metric> sorted = v
-                    .stream()
-                    .sorted((m1, m2) -> Long.compare(m1.timestamp(), m2.timestamp()))
-                    .toList();
-                metricsMap.put(k, sorted);
-            });
-
-            //build
-            List<ResourceMetrics.Metrics> metricsList = metricsMap
-                .entrySet()
-                .stream()
-                .map(e ->
-                    new ResourceMetrics.Metrics(
-                        e.getKey(),
-                        deriveUnit(e.getKey()),
-                        e.getValue(),
-                        summarize(e.getValue()),
-                        null
-                    )
-                )
-                .toList();
-
-            return ResourceMetrics.builder().id(id).run(runId).metrics(metricsList).build();
-        } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for run " + runId, e);
         }
+
+        //make sure metrics lists are sorted by timestamp
+        metricsMap.forEach((k, v) -> {
+            List<ResourceMetrics.Metric> sorted = v
+                .stream()
+                .sorted((m1, m2) -> Long.compare(m1.timestamp(), m2.timestamp()))
+                .toList();
+            metricsMap.put(k, sorted);
+        });
+
+        //build
+        List<ResourceMetrics.Metrics> metricsList = metricsMap
+            .entrySet()
+            .stream()
+            .map(e ->
+                new ResourceMetrics.Metrics(
+                    e.getKey(),
+                    deriveUnit(e.getKey()),
+                    e.getValue(),
+                    summarize(e.getValue()),
+                    null
+                )
+            )
+            .toList();
+
+        return ResourceMetrics.builder().id(id).run(runId).metrics(metricsList).build();
     }
 
     @Override
@@ -661,7 +666,9 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
 
             return metricsList;
         } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for project " + project, e);
+            //live metrics not available, stored metrics are merged into live ones only
+            log.warn("Error fetching live metrics for project {}: {}", project, e.getMessage());
+            return List.of();
         }
     }
 
@@ -776,7 +783,9 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
 
             return metricsList;
         } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for user " + user, e);
+            //live metrics not available, stored metrics are merged into live ones only
+            log.warn("Error fetching live metrics for user {}: {}", user, e.getMessage());
+            return List.of();
         }
     }
 
@@ -785,128 +794,129 @@ public class K8sMetricsService implements ResourceMetricsService, InitializingBe
         throws SystemException {
         log.debug("fetch metrics from k8s for run {} in project {}: ", runId, project);
 
+        List<ResourceMetrics> result = new ArrayList<>();
+        //fetch all from service, skipped when not available
+        List<PodMetrics> podMetrics = null;
         try {
-            List<ResourceMetrics> result = new ArrayList<>();
-            //fetch all from service
-            List<PodMetrics> podMetrics = listPodMetrics("run", runId);
-            if (podMetrics != null && !podMetrics.isEmpty()) {
-                //explode by pod and container
-                List<ResourceMetrics> metricsList = podMetrics
-                    .stream()
-                    .flatMap(pm -> {
-                        String podName = pm.getMetadata().getName();
+            podMetrics = listPodMetrics("run", runId);
+        } catch (StoreException e) {
+            log.warn("Error fetching live metrics for run {}: {}", runId, e.getMessage());
+        }
+        if (podMetrics != null && !podMetrics.isEmpty()) {
+            //explode by pod and container
+            List<ResourceMetrics> metricsList = podMetrics
+                .stream()
+                .flatMap(pm -> {
+                    String podName = pm.getMetadata().getName();
 
-                        return pm
-                            .getContainers()
-                            .stream()
-                            .map(cm -> {
-                                List<ResourceMetrics.Metrics> ml = new ArrayList<>();
-                                cm
-                                    .getUsage()
-                                    .forEach((k, v) -> {
-                                        ResourceMetrics.Metric metric = new ResourceMetrics.Metric(
-                                            Instant.parse(pm.getTimestamp()).toEpochMilli(),
-                                            v.getNumber().doubleValue()
-                                        );
-                                        ml.add(
-                                            new ResourceMetrics.Metrics(k, deriveUnit(k), List.of(metric), null, null)
-                                        );
-                                    });
-
-                                return ResourceMetrics.builder()
-                                    .id("m_r-" + runId + "-" + podName + "-" + cm.getName())
-                                    .run(runId)
-                                    .metadata(Map.of("name", cm.getName(), "pod", podName, "container", cm.getName()))
-                                    .metrics(ml)
-                                    .build();
-                            });
-                    })
-                    .toList();
-
-                result.addAll(metricsList);
-            }
-
-            //also pick all historical metrics for the run from store, if available
-            if (store != null) {
-                List<ResourceMetrics> storedMetricsList = store.findResourceMetricsByRun(runId);
-
-                //for every metric check store and merge
-                storedMetricsList.forEach(rm -> {
-                    ResourceMetrics storedMetrics = result
+                    return pm
+                        .getContainers()
                         .stream()
-                        .filter(sm -> sm.getId().equals(rm.getId()))
-                        .findFirst()
-                        .orElse(null);
-                    if (storedMetrics != null && storedMetrics.getMetrics() != null) {
-                        //merge with existing metrics
-                        Map<String, ResourceMetrics.Metrics> existing =
-                            rm.getMetrics() != null
-                                ? rm
-                                      .getMetrics()
-                                      .stream()
-                                      .collect(Collectors.toMap(ResourceMetrics.Metrics::name, e -> e))
-                                : Map.of();
+                        .map(cm -> {
+                            List<ResourceMetrics.Metrics> ml = new ArrayList<>();
+                            cm
+                                .getUsage()
+                                .forEach((k, v) -> {
+                                    ResourceMetrics.Metric metric = new ResourceMetrics.Metric(
+                                        Instant.parse(pm.getTimestamp()).toEpochMilli(),
+                                        v.getNumber().doubleValue()
+                                    );
+                                    ml.add(
+                                        new ResourceMetrics.Metrics(k, deriveUnit(k), List.of(metric), null, null)
+                                    );
+                                });
 
-                        storedMetrics
-                            .getMetrics()
-                            .forEach(mm -> {
-                                String k = mm.name();
-                                List<ResourceMetrics.Metric> v = mm.metrics() != null ? mm.metrics() : List.of();
-                                if (existing.containsKey(k)) {
-                                    List<ResourceMetrics.Metric> existingMetrics = existing.get(k).metrics();
-                                    List<ResourceMetrics.Metric> merged = existingMetrics
-                                        .stream()
-                                        .collect(Collectors.toList());
-                                    merged.addAll(v);
-                                    existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), merged, null, null));
-                                } else {
-                                    existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), v, null, null));
-                                }
-                            });
+                            return ResourceMetrics.builder()
+                                .id("m_r-" + runId + "-" + podName + "-" + cm.getName())
+                                .run(runId)
+                                .metadata(Map.of("name", cm.getName(), "pod", podName, "container", cm.getName()))
+                                .metrics(ml)
+                                .build();
+                        });
+                })
+                .toList();
 
-                        //make sure metrics lists are sorted by timestamp
-                        existing.forEach((k, mm) -> {
-                            List<ResourceMetrics.Metric> sorted = mm
-                                .metrics()
-                                .stream()
-                                .sorted((m1, m2) -> Long.compare(m1.timestamp(), m2.timestamp()))
-                                .toList();
-                            existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), sorted, null, null));
+            result.addAll(metricsList);
+        }
+
+        //also pick all historical metrics for the run from store, if available
+        if (store != null) {
+            List<ResourceMetrics> storedMetricsList = store.findResourceMetricsByRun(runId);
+
+            //for every metric check store and merge
+            storedMetricsList.forEach(rm -> {
+                ResourceMetrics storedMetrics = result
+                    .stream()
+                    .filter(sm -> sm.getId().equals(rm.getId()))
+                    .findFirst()
+                    .orElse(null);
+                if (storedMetrics != null && storedMetrics.getMetrics() != null) {
+                    //merge with existing metrics
+                    Map<String, ResourceMetrics.Metrics> existing =
+                        rm.getMetrics() != null
+                            ? rm
+                                  .getMetrics()
+                                  .stream()
+                                  .collect(Collectors.toMap(ResourceMetrics.Metrics::name, e -> e))
+                            : Map.of();
+
+                    storedMetrics
+                        .getMetrics()
+                        .forEach(mm -> {
+                            String k = mm.name();
+                            List<ResourceMetrics.Metric> v = mm.metrics() != null ? mm.metrics() : List.of();
+                            if (existing.containsKey(k)) {
+                                List<ResourceMetrics.Metric> existingMetrics = existing.get(k).metrics();
+                                List<ResourceMetrics.Metric> merged = existingMetrics
+                                    .stream()
+                                    .collect(Collectors.toList());
+                                merged.addAll(v);
+                                existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), merged, null, null));
+                            } else {
+                                existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), v, null, null));
+                            }
                         });
 
-                        storedMetrics.setMetrics(new ArrayList<>(existing.values()));
-                    } else {
-                        //no existing metrics, just add the stored one
-                        result.add(rm);
-                    }
-                });
-            }
-
-            //build summaries
-            result.forEach(rm -> {
-                if (rm.getMetrics() != null) {
-                    rm.setMetrics(
-                        rm
-                            .getMetrics()
+                    //make sure metrics lists are sorted by timestamp
+                    existing.forEach((k, mm) -> {
+                        List<ResourceMetrics.Metric> sorted = mm
+                            .metrics()
                             .stream()
-                            .map(m ->
-                                new ResourceMetrics.Metrics(
-                                    m.name(),
-                                    m.unit(),
-                                    m.metrics(),
-                                    summarize(m.metrics()),
-                                    null
-                                )
-                            )
-                            .toList()
-                    );
+                            .sorted((m1, m2) -> Long.compare(m1.timestamp(), m2.timestamp()))
+                            .toList();
+                        existing.put(k, new ResourceMetrics.Metrics(k, deriveUnit(k), sorted, null, null));
+                    });
+
+                    storedMetrics.setMetrics(new ArrayList<>(existing.values()));
+                } else {
+                    //no existing metrics, just add the stored one
+                    result.add(rm);
                 }
             });
-
-            return result;
-        } catch (StoreException e) {
-            throw new SystemException("Error fetching metrics for run " + runId, e);
         }
+
+        //build summaries
+        result.forEach(rm -> {
+            if (rm.getMetrics() != null) {
+                rm.setMetrics(
+                    rm
+                        .getMetrics()
+                        .stream()
+                        .map(m ->
+                            new ResourceMetrics.Metrics(
+                                m.name(),
+                                m.unit(),
+                                m.metrics(),
+                                summarize(m.metrics()),
+                                null
+                            )
+                        )
+                        .toList()
+                );
+            }
+        });
+
+        return result;
     }
 
     @Override
