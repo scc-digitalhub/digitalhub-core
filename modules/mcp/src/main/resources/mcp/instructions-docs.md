@@ -1,0 +1,1 @@
+- To find out how to do something on the platform (which kinds, which steps, examples), search the documentation of this version with `docs_search`, then read the sections with `docs_get`; `docs_get()` lists the pages. The docs explain how and when; `describe` gives the exact schemas and actions of this deployment: when they differ, follow `describe`.

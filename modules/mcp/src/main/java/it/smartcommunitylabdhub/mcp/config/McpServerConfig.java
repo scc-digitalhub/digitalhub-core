@@ -35,6 +35,7 @@ import io.modelcontextprotocol.server.transport.HttpServletStatelessServerTransp
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import io.modelcontextprotocol.spec.McpSchema;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
+import it.smartcommunitylabdhub.mcp.docs.Docs;
 import it.smartcommunitylabdhub.mcp.tools.McpErrors;
 import it.smartcommunitylabdhub.mcp.tools.McpTool;
 import it.smartcommunitylabdhub.mcp.tools.McpToolException;
@@ -63,6 +64,8 @@ public class McpServerConfig {
 
     public static final String MCP_PATH = "/mcp";
     private static final String INSTRUCTIONS = "classpath:mcp/instructions.md";
+    //appended when the docs are built into the jar
+    private static final String INSTRUCTIONS_DOCS = "classpath:mcp/instructions-docs.md";
 
     //protocol messages: a plain mapper, independent of the application's settings
     private final McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(new ObjectMapper());
@@ -86,11 +89,13 @@ public class McpServerConfig {
         ApplicationProperties applicationProperties,
         ResourceLoader resourceLoader,
         List<McpTool> tools,
+        Docs docs,
         ObjectMapper objectMapper
     ) {
         //tool results are serialized as the api does, with the application mapper
         List<McpStatelessServerFeatures.SyncToolSpecification> specs = tools
             .stream()
+            .filter(McpTool::enabled)
             .map(tool ->
                 new McpStatelessServerFeatures.SyncToolSpecification(tool.definition(jsonMapper), (ctx, request) ->
                     call(tool, request, objectMapper)
@@ -102,7 +107,7 @@ public class McpServerConfig {
             .sync(mcpTransport)
             .jsonMapper(jsonMapper)
             .serverInfo(applicationProperties.getName(), String.valueOf(applicationProperties.getVersion()))
-            .instructions(instructions(resourceLoader))
+            .instructions(instructions(resourceLoader, docs))
             .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build())
             .tools(specs)
             //arguments are checked by the tools, refusals in the mcp error shape
@@ -186,12 +191,20 @@ public class McpServerConfig {
         }
     }
 
-    private static String instructions(ResourceLoader resourceLoader) {
-        Resource resource = resourceLoader.getResource(INSTRUCTIONS);
+    private static String instructions(ResourceLoader resourceLoader, Docs docs) {
+        String text = read(resourceLoader, INSTRUCTIONS);
+        if (docs.present()) {
+            text = text.stripTrailing() + "\n" + read(resourceLoader, INSTRUCTIONS_DOCS);
+        }
+        return text;
+    }
+
+    private static String read(ResourceLoader resourceLoader, String location) {
+        Resource resource = resourceLoader.getResource(location);
         try (InputStream in = resource.getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("missing MCP instructions " + INSTRUCTIONS, e);
+            throw new IllegalStateException("missing MCP instructions " + location, e);
         }
     }
 }

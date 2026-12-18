@@ -17,6 +17,9 @@
     <properties>
         <!-- 2.1.x: reactor 3.7 and jackson 2.21, as managed by Spring Boot 3.5 -->
         <mcp-sdk.version>2.1.1</mcp-sdk.version>
+        <!-- platform docs (knowledge base) of docs.version, built into the jar: -Ddocs.skip=true builds without -->
+        <docs.url>https://scc-digitalhub.github.io/docs/${docs.version}/knowledge.tar.gz</docs.url>
+        <docs.skip>false</docs.skip>
     </properties>
     <dependencies>
         <dependency>
@@ -80,6 +83,21 @@
             <version>${mcp-sdk.version}</version>
         </dependency>
         <dependency>
+            <groupId>com.fasterxml.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-yaml</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-core</artifactId>
+            <version>${lucene.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.lucene</groupId>
+            <artifactId>lucene-analysis-common</artifactId>
+            <version>${lucene.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>${lombok.version}</version>
@@ -113,5 +131,45 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- docs.version, served with the docs -->
+            <resource>
+                <directory>src/main/resources-filtered</directory>
+                <filtering>true</filtering>
+            </resource>
+        </resources>
+        <plugins>
+            <plugin>
+                <groupId>io.github.download-maven-plugin</groupId>
+                <artifactId>download-maven-plugin</artifactId>
+                <version>2.2.0</version>
+                <executions>
+                    <execution>
+                        <id>docs</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>wget</goal>
+                        </goals>
+                        <configuration>
+                            <uri>${docs.url}</uri>
+                            <outputDirectory>${project.build.outputDirectory}/mcp/docs</outputDirectory>
+                            <unpack>true</unpack>
+                            <!-- fixes to the docs of a version are published at the same url: checked on every
+                                 online build; offline builds use the copy in the download cache -->
+                            <updatePolicy>always</updatePolicy>
+                            <overwrite>true</overwrite>
+                            <readTimeOut>30000</readTimeOut>
+                            <skip>${docs.skip}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

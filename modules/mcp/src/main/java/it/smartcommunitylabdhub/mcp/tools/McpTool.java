@@ -37,6 +37,13 @@ public interface McpTool {
     Object call(Map<String, Object> arguments) throws Exception;
 
     /**
+     * Whether the server registers the tool: a tool not enabled is absent from the tool list
+     */
+    default boolean enabled() {
+        return true;
+    }
+
+    /**
      * Annotations of read-only tools
      */
     static McpSchema.ToolAnnotations readOnly() {

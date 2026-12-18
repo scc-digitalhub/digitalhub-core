@@ -14,9 +14,6 @@
     <name>search-lucene</name>
     <description>DHCore search Lucene</description>
 
-    <properties>
-        <lucene.version>9.11.1</lucene.version>
-    </properties>
     <dependencies>
         <dependency>
             <groupId>it.smartcommunitylabdhub</groupId>
