@@ -144,6 +144,10 @@ public class HuggingfaceServeRunner {
         CoreResource diskResource = new CoreResource();
         diskResource.setDisk(volumeSize);
 
+        Optional.ofNullable(k8sBuilderHelper).ifPresent(helper -> {
+            Optional.ofNullable(helper.buildSharedVolume(diskResource)).ifPresent(coreVolumes::add);
+        });
+
         //read source and build context
         List<ContextRef> contextRefs = null;
 

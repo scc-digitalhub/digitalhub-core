@@ -152,6 +152,10 @@ public class SklearnServeRunner {
         CoreResource diskResource = new CoreResource();
         diskResource.setDisk(volumeSize);
 
+        Optional.ofNullable(k8sBuilderHelper).ifPresent(helper -> {
+            Optional.ofNullable(helper.buildSharedVolume(diskResource)).ifPresent(coreVolumes::add);
+        });
+
         //path is in run spec after build
         String path = runSpec.getPath();
         if (!StringUtils.hasText(path)) {
