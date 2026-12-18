@@ -24,6 +24,7 @@
 package it.smartcommunitylabdhub.runtime.vllm.base;
 
 import it.smartcommunitylabdhub.authorization.services.CredentialsService;
+import it.smartcommunitylabdhub.commons.accessors.fields.KeyAccessor;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
 import it.smartcommunitylabdhub.commons.services.ConfigurationService;
 import it.smartcommunitylabdhub.commons.services.SecretService;
@@ -88,6 +89,19 @@ public abstract class VLLMServeRuntime<F extends VLLMServeFunctionSpec, R extend
 
     public abstract Map<String, String> getOpenAIFeatures();
 
+    /**
+     * Resolve the name vLLM serves the model under, once at build: the given model_name, otherwise the name
+     * of the model referenced by the url (as the runner names it). Runner and status read it from the run spec.
+     */
+    protected String resolveModelName(String modelName, String url) {
+        if (StringUtils.hasText(modelName)) {
+            return modelName;
+        }
+
+        String name = KeyAccessor.with(url).getName();
+        return StringUtils.hasText(name) ? name : null;
+    }
+
     public abstract Map<String, String> getExtraFeatures();
 
     @Override
@@ -117,7 +131,7 @@ public abstract class VLLMServeRuntime<F extends VLLMServeFunctionSpec, R extend
 
             OpenAIService openai = new OpenAIService();
             openai.setBaseUrl(baseUrl + "/v1");
-            openai.setModel(functionSpec.getModelName());
+            openai.setModel(runSpec.getModelName());
             openai.setModelUrl(StringUtils.hasText(runSpec.getUrl()) ? runSpec.getUrl() : functionSpec.getUrl());
 
             if (functionSpec.getAdapters() != null) {
@@ -137,7 +151,7 @@ public abstract class VLLMServeRuntime<F extends VLLMServeFunctionSpec, R extend
         }
 
         status.setState(RunState.RUNNING.name());
-        status.setMessage("Model %s ready".formatted(functionSpec.getModelName()));
+        status.setMessage("Model %s ready".formatted(runSpec.getModelName()));
         return status;
     }
 

@@ -17,7 +17,7 @@ Kinds and relations are never derived from names (kind prefixes, `<task kind>:ru
 
 ## What a runtime does
 
-- **Build**: `build(run)` produces the run spec, merging the executable, task and run specs. The runtime trusts what it receives: semantic checks on references (the task of a run is of the right kind, a model comes from a store) belong to validators (planned: `docs/validators-plan.md`), not to runtimes.
+- **Build**: `build(run)` produces the run spec, merging the executable, task and run specs. The runtime trusts what it receives: semantic checks on references (the task of a run is of the right kind, a model comes from a store) belong to validators (planned: `docs/validators-plan.md`), not to runtimes. What later steps need from resolved references (ex. the name vLLM serves the model under) is resolved here and written in the run spec: commands and status callbacks read it from the spec, never resolve it again.
 - **Commands**: `run`, `stop`, `resume`, `delete` produce the runnable for the framework. `delete` may return `null` when nothing is left to delete. `resume` is unsupported unless the runtime overrides it.
 - **Status**: callbacks (`onRunning`, `onComplete`, …) return the runtime status `Z` contributed to the run, from the observed runnable.
 

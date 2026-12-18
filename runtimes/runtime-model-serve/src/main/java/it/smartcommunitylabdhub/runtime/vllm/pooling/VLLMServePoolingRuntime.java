@@ -122,7 +122,7 @@ public class VLLMServePoolingRuntime extends VLLMServeRuntime<VLLMServePoolingFu
         if (StringUtils.hasText(runSpec.getModelName())) {
             modelName = runSpec.getModelName();
         }
-        runSpec.setModelName(modelName);
+        runSpec.setModelName(resolveModelName(modelName, url));
 
         //adapters are defined in function spec but overridable in run spec
         List<LoRAAdapter> adapters = funSpec.getAdapters();

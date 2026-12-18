@@ -47,8 +47,7 @@ public class VLLMServeRunSpec extends RunBaseSpec {
     @JsonProperty("model_name")
     @Schema(
         title = "fields.modelserve.modelname.title",
-        description = "fields.modelserve.modelname.description",
-        defaultValue = "model"
+        description = "fields.modelserve.modelname.description"
     )
     private String modelName;
 
