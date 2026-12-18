@@ -50,6 +50,8 @@ COPY modules/component-templates /tmp/modules/component-templates
 COPY modules/component-extensions /tmp/modules/component-extensions
 COPY modules/component-metrics /tmp/modules/component-metrics
 COPY modules/entity-base /tmp/modules/entity-base
+# Tests of core modules read application resources (e.g. the H2 schema)
+COPY application/src/main/resources /tmp/application/src/main/resources
 ARG VER=SNAPSHOT
 ARG SKIP_TESTS=false
 RUN mvn -Drevision=${VER} install -DskipTests=${SKIP_TESTS} \
