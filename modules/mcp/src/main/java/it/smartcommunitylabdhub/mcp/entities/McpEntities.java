@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.commons.services.SchemaService;
 import it.smartcommunitylabdhub.commons.services.SecretService;
 import it.smartcommunitylabdhub.core.services.VersionableEntityService;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
+import it.smartcommunitylabdhub.runs.Run;
 import it.smartcommunitylabdhub.tasks.TaskService;
 import java.util.Collection;
 import java.util.Collections;
@@ -147,6 +148,13 @@ public class McpEntities {
                 VersionableEntityService versionable = (VersionableEntityService) beanFactory
                     .getBeanProvider(ResolvableType.forClassWithGenerics(VersionableEntityService.class, type))
                     .getIfUnique();
+
+                //runs: managed runs are built and run at create, as the API does
+                LifecycleManager runs = Run.class.equals(type) ? lifecycle(Run.class) : null;
+                if (runs != null) {
+                    add(map, new RunServiceEntity(service, runs));
+                    return;
+                }
 
                 add(map, new ServiceEntity(service, versionable, !PROJECT.equals(name)));
             });
