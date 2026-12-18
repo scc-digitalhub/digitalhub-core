@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.mcp.tools;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.McpJsonMapper;
@@ -34,8 +35,12 @@ import it.smartcommunitylabdhub.mcp.entities.McpEntities;
 import it.smartcommunitylabdhub.mcp.entities.McpEntity;
 import it.smartcommunitylabdhub.mcp.views.McpView;
 import it.smartcommunitylabdhub.mcp.views.McpViews;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -52,6 +57,9 @@ public class GetTool implements McpTool {
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
     private static final Pattern KEY = Pattern.compile(Keys.KEY_PATTERN);
     private static final Pattern KEY_NO_ID = Pattern.compile(Keys.KEY_PATTERN_NO_ID);
+    //as list: one response stays within the context budget
+    static final int SIZE_CAP = ListTool.SIZE_CAP;
+    private static final Set<String> KEPT = Set.of("state", "message");
 
     private static final String INPUT_SCHEMA = """
         {
@@ -118,7 +126,7 @@ public class GetTool implements McpTool {
         }
 
         if (view == null) {
-            return objectMapper.convertValue(read(entity, args, id, key, objectName), MAP);
+            return capped(objectMapper.convertValue(read(entity, args, id, key, objectName), MAP));
         }
 
         //view or view/sub (ex. metrics/loss/train)
@@ -158,6 +166,47 @@ public class GetTool implements McpTool {
         }
 
         return dto;
+    }
+
+    /**
+     * The object within the size cap of a response: past it, the largest status fields are left out first (never
+     * state and message), named in {@code truncated}. Spec and metadata are always whole.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> capped(Map<String, Object> object) throws JsonProcessingException {
+        if (size(object) <= SIZE_CAP || !(object.get("status") instanceof Map<?, ?> status)) {
+            return object;
+        }
+
+        Map<String, Object> trimmed = new LinkedHashMap<>((Map<String, Object>) status);
+        List<Map.Entry<String, Integer>> fields = new ArrayList<>();
+        for (Map.Entry<String, Object> e : trimmed.entrySet()) {
+            if (!KEPT.contains(e.getKey())) {
+                fields.add(Map.entry(e.getKey(), size(e.getValue())));
+            }
+        }
+        fields.sort(Map.Entry.<String, Integer>comparingByValue().reversed());
+
+        Map<String, Object> result = new LinkedHashMap<>(object);
+        result.put("status", trimmed);
+        List<String> left = new ArrayList<>();
+        for (Map.Entry<String, Integer> field : fields) {
+            if (size(result) <= SIZE_CAP) {
+                break;
+            }
+            trimmed.remove(field.getKey());
+            left.add("status." + field.getKey());
+        }
+
+        if (!left.isEmpty()) {
+            result.put("truncated", left);
+            result.put("hint", "the object is over 64 KB: the largest status fields were left out");
+        }
+        return result;
+    }
+
+    private int size(Object value) throws JsonProcessingException {
+        return objectMapper.writeValueAsBytes(value).length;
     }
 
     static KeyParts parse(String key) {
