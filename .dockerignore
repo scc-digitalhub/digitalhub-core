@@ -1,0 +1,4 @@
+# Local build outputs must never enter the image build:
+# they would overwrite the cached node layers and make the result depend on the machine.
+**/target
+**/node_modules

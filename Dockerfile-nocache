@@ -1,4 +1,4 @@
-FROM maven:3-eclipse-temurin-21-alpine AS build
+FROM maven:3.9.16-eclipse-temurin-21-alpine@sha256:308cba8b638ed7e4658cea3f8399066219466211c805f6d5728c3c9c7614661b AS build
 ARG VER=SNAPSHOT
 COPY application /tmp/application
 COPY frontend /tmp/frontend
@@ -16,12 +16,12 @@ RUN mvn -Drevision=${VER} clean install -pl '!application' -pl '!frontend'
 RUN mvn -Drevision=${VER} install -pl 'frontend'
 RUN mvn -Drevision=${VER} package -pl 'application'
 
-FROM maven:3-eclipse-temurin-21-alpine as builder
+FROM maven:3.9.16-eclipse-temurin-21-alpine@sha256:308cba8b638ed7e4658cea3f8399066219466211c805f6d5728c3c9c7614661b as builder
 WORKDIR /tmp
 COPY --from=build /tmp/application/target/*.jar /tmp/
 RUN java -Djarmode=layertools -jar *.jar extract
 
-FROM gcr.io/distroless/java21-debian12:nonroot
+FROM gcr.io/distroless/java21-debian12:nonroot@sha256:7e37784d94dccbf5ccb195c73b295f5ad00cd266512dfbac12eb9c3c28f8077d
 ENV APP=core.jar
 WORKDIR /app
 LABEL org.opencontainers.image.source=https://github.com/scc-digitalhub/digitalhub-core

@@ -183,19 +183,17 @@ jobs:
           build-args: |
             VER=${{ needs.determine-platforms.outputs.tag }}
 
-          # Two cache backends:
-          #
-          # 1. GitHub Actions cache
-          # 2. GHCR registry cache
-          #
-          # Each architecture has an independent cache.
+          # Per-architecture layer cache in GHCR, shared across tags.
+          # Final releases are built from scratch (no-cache) and refresh it;
+          # pre-releases and manual builds reuse it.
+          no-cache: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+
           cache-from: |
-            type=gha,scope=${{ env.IMAGE_NAME }}-${{ matrix.arch }}
             type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.arch }}
 
+          # A failed cache upload must not fail the release.
           cache-to: |
-            type=gha,mode=max,scope=${{ env.IMAGE_NAME }}-${{ matrix.arch }}
-            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.arch }},mode=max
+            type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-${{ matrix.arch }},mode=max,ignore-error=true
 
       - name: Package release artifact
         if: github.event_name == 'release'
