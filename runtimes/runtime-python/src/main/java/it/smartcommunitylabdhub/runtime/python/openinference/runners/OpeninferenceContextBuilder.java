@@ -60,15 +60,18 @@ public class OpeninferenceContextBuilder {
 
         LinkedList<Map<String, Serializable>> outputs = new LinkedList<>();
         attributes.put("output_tensors", outputs);
-        functionSpec
-            .getOutputs()
-            .forEach(o -> {
-                Map<String, Serializable> output = new HashMap<>();
-                output.put("name", o.getName());
-                output.put("datatype", o.getDatatype());
-                output.put("shape", o.getShape().stream().mapToInt(Integer::intValue).toArray());
-                outputs.add(output);
-            });
+        //outputs are optional: missing means none
+        if (functionSpec.getOutputs() != null) {
+            functionSpec
+                .getOutputs()
+                .forEach(o -> {
+                    Map<String, Serializable> output = new HashMap<>();
+                    output.put("name", o.getName());
+                    output.put("datatype", o.getDatatype());
+                    output.put("shape", o.getShape().stream().mapToInt(Integer::intValue).toArray());
+                    outputs.add(output);
+                });
+        }
 
         HashMap<String, Serializable> openinference = new HashMap<>(
             Map.of("kind", "openinference", "maxWorkers", MAX_WORKERS, "attributes", attributes)
