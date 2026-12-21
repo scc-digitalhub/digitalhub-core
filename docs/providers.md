@@ -37,6 +37,8 @@ Rules:
 - the user record keeps no secrets: attributes hold inputs (ex. a policy, a role), `get` produces the secret when needed;
 - credentials are requested for the identity that will use them: the run owner for runnables, never the caller nor a system identity.
 
+S3 STS credentials (`S3AssumeRoleProvider`) are requested with the role session name `{username}-{8 random hex}`: the username, with characters outside `[\w+=,.@-]` replaced by `_` and truncated to fit the 64 characters STS allows (`s3` when empty). Services recording the session (ex. Ceph `sts_info.role_session`, AWS CloudTrail) can then attribute each request to the user; the random suffix keeps sessions distinct.
+
 ## One provider, both contracts
 
 A service usually needs both: where it is (configuration, public) and how to authenticate (credentials, per identity). A provider may implement both interfaces (ex. `AccessCredentialsProvider` for core itself, `DbCredentialsProvider`, `TrinoDbProvider`, `ContainerRegistryProvider`), keeping the split: anything secret or user specific goes in the credentials.

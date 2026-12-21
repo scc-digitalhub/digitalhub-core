@@ -75,6 +75,9 @@ public class S3AssumeRoleProvider
 
     private static final int DEFAULT_DURATION = 24 * 3600; //24 hour
     private static final int MIN_DURATION = 300; //5 min
+    private static final int SESSION_NAME_MAX_LENGTH = 64;
+    private static final int SESSION_SUFFIX_LENGTH = 8;
+    private static final String SESSION_DEFAULT_PREFIX = "s3";
 
     private int duration = DEFAULT_DURATION;
     private int accessTokenDuration = JwtTokenService.DEFAULT_ACCESS_TOKEN_DURATION;
@@ -169,8 +172,8 @@ public class S3AssumeRoleProvider
                 stsBuilder.endpointOverride(URI.create(properties.getEndpoint()));
             }
 
-            // Generate session name
-            String sessionName = "s3-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+            // Generate session name: username as prefix, to let the S3 audit log identify the user
+            String sessionName = sessionName(username);
 
             // Build assume role request
             //NOTE: roleArn is required by STS, we don't check because some third party
@@ -235,6 +238,21 @@ public class S3AssumeRoleProvider
             log.error("Error with STS provider: {}", e.getMessage(), e);
             throw new StoreException(e.getMessage());
         }
+    }
+
+    /*
+     * STS role session name: [\w+=,.@-]{2,64}
+     * built as {username}-{random}, with invalid chars replaced and the username truncated to fit
+     */
+    private static String sessionName(String username) {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, SESSION_SUFFIX_LENGTH);
+        String prefix = username != null ? username.replaceAll("[^\\w+=,.@-]", "_") : "";
+        int maxPrefix = SESSION_NAME_MAX_LENGTH - SESSION_SUFFIX_LENGTH - 1;
+        if (prefix.length() > maxPrefix) {
+            prefix = prefix.substring(0, maxPrefix);
+        }
+
+        return (StringUtils.hasText(prefix) ? prefix : SESSION_DEFAULT_PREFIX) + "-" + suffix;
     }
 
     @Override
