@@ -159,7 +159,7 @@ The token management API requires the `tokens` scope, granted only by interactiv
 | WebSocket (`/ws`) | core access token, basic (no PAT: exchange it for an access token) |
 | `/auth/userinfo` | core access token |
 | `/auth/s3/sts` | core access token with the S3 audience |
-| `/mcp` | core access token, PAT (no basic), with a scope whose base is `mcp`; `Origin`, when present, among `security.api.cors.origins` or core's own endpoint |
+| `/mcp` | core access token, PAT (no basic), with a scope whose base is `mcp`; `Origin`, when present, among `security.api.cors.origins` or core's own endpoint. A missing or invalid token gets 401 with `WWW-Authenticate: Bearer resource_metadata="<endpoint>/.well-known/oauth-protected-resource/mcp", scope="mcp"`; that document (RFC 9728, served by the MCP module with authentication required) names the resource `<endpoint>/mcp`, core as its authorization server and `mcp` as its scope |
 
 Discovery: `/.well-known/openid-configuration` (and `/.well-known/oauth-authorization-server`) lists the endpoints and the grants enabled by the configuration.
 

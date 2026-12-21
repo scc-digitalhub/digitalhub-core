@@ -29,6 +29,7 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
+import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,6 +39,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
@@ -47,10 +50,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
-import org.springframework.security.web.authentication.Http403ForbiddenEntryPoint;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.util.StringUtils;
@@ -70,6 +73,9 @@ public class McpSecurityConfig {
 
     @Autowired
     SecurityProperties properties;
+
+    @Autowired
+    ApplicationProperties applicationProperties;
 
     @Autowired(required = false)
     JwtTokenService jwtTokenService;
@@ -105,6 +111,11 @@ public class McpSecurityConfig {
             }
         });
 
+        //no or invalid token: 401 with the resource metadata (RFC 9728), so MCP clients can start OAuth
+        AuthenticationEntryPoint entryPoint = bearerEntryPoint(
+            McpResourceMetadataEndpoint.metadataUrl(applicationProperties.getEndpoint())
+        );
+
         //authentication (when configured): core access tokens and personal access tokens, never basic
         if (properties.isRequired() && jwtTokenService != null) {
             List<AuthenticationProvider> authProviders = new ArrayList<>();
@@ -122,7 +133,10 @@ public class McpSecurityConfig {
             UserAuthenticationManager authManager = authenticationManagerBuilder.build(authProviders);
 
             securityChain.authenticationManager(authManager);
-            securityChain.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.authenticationManager(authManager)));
+            //invalid tokens answer as missing ones: 401 pointing to the resource metadata
+            securityChain.oauth2ResourceServer(oauth2 ->
+                oauth2.authenticationEntryPoint(entryPoint).jwt(jwt -> jwt.authenticationManager(authManager))
+            );
 
             //disable anonymous
             securityChain.anonymous(anon -> anon.disable());
@@ -141,11 +155,28 @@ public class McpSecurityConfig {
 
         securityChain.exceptionHandling(handling -> {
             handling
-                .authenticationEntryPoint(new Http403ForbiddenEntryPoint())
+                .authenticationEntryPoint(entryPoint)
                 .accessDeniedHandler(new AccessDeniedHandlerImpl()); // use 403
         });
 
         return securityChain.build();
+    }
+
+    /*
+     * 401 with WWW-Authenticate: Bearer, the resource metadata url (when known) and the scope to request
+     */
+    private static AuthenticationEntryPoint bearerEntryPoint(String metadataUrl) {
+        StringBuilder sb = new StringBuilder("Bearer ");
+        if (metadataUrl != null) {
+            sb.append("resource_metadata=\"").append(metadataUrl).append("\", ");
+        }
+        sb.append("scope=\"").append(TokenService.SCOPE_MCP).append("\"");
+        String header = sb.toString();
+
+        return (request, response, authException) -> {
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, header);
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+        };
     }
 
     /*
