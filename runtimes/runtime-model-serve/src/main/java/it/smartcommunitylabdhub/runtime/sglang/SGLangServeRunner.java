@@ -241,6 +241,11 @@ public class SGLangServeRunner {
         List<String> args = new ArrayList<>();
         args.add("serve");
         args.add(modelUri);
+        //bind address is taken only from args: default is 127.0.0.1
+        args.add("--host");
+        args.add("0.0.0.0");
+        args.add("--port");
+        args.add(String.valueOf(HTTP_PORT));
         args.add("--served-model-name");
         args.add(modelName);
         if (adapterUris != null && !adapterUris.isEmpty()) {
