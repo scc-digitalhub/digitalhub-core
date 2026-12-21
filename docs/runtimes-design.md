@@ -28,3 +28,5 @@ The run FSM (`BaseRunState`) offers `BUILD`, `RUN`, `STOP` and `RESUME` to calle
 ## Credentials and configurations
 
 Runtimes never inject default credentials or platform configurations into runnables: the core post processors do it (`RunCredentialsPostProcessor`, `RunConfigurationPostProcessor`, see [core-design.md](core-design.md) "The step pipeline"). A runtime managing credentials itself (Hera, KFP pipelines, with restricted credentials) sets them on the runnable, and they are kept.
+
+A runtime may publish its public options with its own `ConfigurationProvider` (see [providers.md](providers.md) "Configurations"): no secrets, nothing specific to a user. The python runtime publishes `python_versions`, the versions (`3.10`, ...) with every image configured (`images`, `base-images`, `serverless-images`).
