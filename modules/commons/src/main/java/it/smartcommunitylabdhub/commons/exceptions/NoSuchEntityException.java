@@ -24,10 +24,20 @@
 package it.smartcommunitylabdhub.commons.exceptions;
 
 import java.text.MessageFormat;
+import lombok.Getter;
+import org.springframework.lang.Nullable;
 
+@Getter
 public class NoSuchEntityException extends RuntimeException {
 
     public static final String DEFAULT_MESSAGE = "No such {0}.";
+
+    //what was looked up, when the thrower knows it: null otherwise
+    @Nullable
+    private String entity;
+
+    @Nullable
+    private String id;
 
     public NoSuchEntityException() {
         super(build("entity"));
@@ -51,6 +61,15 @@ public class NoSuchEntityException extends RuntimeException {
 
     public NoSuchEntityException(Class<?> entity, Throwable cause) {
         super(build(entity.getSimpleName().toLowerCase()), cause);
+    }
+
+    /**
+     * The object of type {@code entity} with {@code id} does not exist: both are kept for callers that report them
+     */
+    public NoSuchEntityException(Class<?> entity, String id) {
+        super(build(entity.getSimpleName().toLowerCase()));
+        this.entity = entity.getSimpleName().toLowerCase();
+        this.id = id;
     }
 
     private static String build(String entity) {

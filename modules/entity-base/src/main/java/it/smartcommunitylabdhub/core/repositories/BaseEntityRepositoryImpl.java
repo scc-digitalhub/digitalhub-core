@@ -449,7 +449,7 @@ public abstract class BaseEntityRepositoryImpl<
                 E updated = transactionTemplate.execute(status -> {
                     E prev = repository
                         .findById(id)
-                        .orElseThrow(() -> new WrappedException(new NoSuchEntityException(type)));
+                        .orElseThrow(() -> new WrappedException(new NoSuchEntityException(type, id)));
 
                     //detach prev snapshot before overwriting — keeps all fields including audit fields
                     entityManager.detach(prev);
@@ -559,7 +559,7 @@ public abstract class BaseEntityRepositoryImpl<
 
         E e = load(id);
         if (e == null) {
-            throw new NoSuchEntityException(type);
+            throw new NoSuchEntityException(type, id);
         }
 
         D res = dtoBuilder.convert(e);

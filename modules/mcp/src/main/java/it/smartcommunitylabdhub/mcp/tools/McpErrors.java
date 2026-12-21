@@ -53,11 +53,16 @@ public final class McpErrors {
         if (e instanceof McpToolException te) {
             return te;
         }
-        if (e instanceof NoSuchEntityException) {
+        if (e instanceof NoSuchEntityException nse) {
+            //what was missing, only when the thrower knows it (may be a referenced object, not the one addressed)
+            Map<String, String> details = null;
+            if (nse.getEntity() != null && nse.getId() != null) {
+                details = Map.of("entity", nse.getEntity(), "id", nse.getId());
+            }
             return new McpToolException(
                 McpToolException.NOT_FOUND,
                 "not found",
-                null,
+                details,
                 "list with filters to find the object; on non versioned entities use the id"
             );
         }
