@@ -27,6 +27,7 @@ import it.smartcommunitylabdhub.authorization.grants.PasswordGranter;
 import it.smartcommunitylabdhub.authorization.model.OAuth2EnvConfig;
 import it.smartcommunitylabdhub.authorization.model.OpenIdConfig;
 import it.smartcommunitylabdhub.authorization.model.OpenIdConfig.OpenIdConfigBuilder;
+import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.commons.infrastructure.Configuration;
@@ -116,7 +117,15 @@ public class OAuth2ConfigurationEndpoint implements ConfigurationProvider {
         }
 
         builder.grantTypesSupported(new HashSet<>(grantTypes));
-        builder.scopesSupported(Set.of("openid", "profile", "credentials", "offline_access"));
+        builder.scopesSupported(
+            Set.of(
+                TokenService.SCOPE_OPENID,
+                TokenService.SCOPE_PROFILE,
+                TokenService.SCOPE_CREDENTIALS,
+                TokenService.SCOPE_OFFLINE_ACCESS,
+                TokenService.SCOPE_MCP
+            )
+        );
 
         builder.tokenEndpoint(baseUrl + TokenEndpoint.TOKEN_URL);
         Set<String> authMethods = Set.of("client_secret_basic", "client_secret_post", "none");
