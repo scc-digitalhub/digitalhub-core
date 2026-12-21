@@ -243,11 +243,6 @@
         </dependency>
         <dependency>
             <groupId>it.smartcommunitylabdhub</groupId>
-            <artifactId>dh-envoy-gateway</artifactId>
-            <version>${revision}</version>
-        </dependency>
-        <dependency>
-            <groupId>it.smartcommunitylabdhub</groupId>
             <artifactId>dh-component-container-images</artifactId>
             <version>${revision}</version>
         </dependency>
@@ -271,6 +266,8 @@
             <artifactId>dh-extensions</artifactId>
             <version>${revision}</version>
         </dependency>
+
+        <!-- EXTENSIONS  -->
         <dependency>
             <groupId>it.smartcommunitylabdhub</groupId>
             <artifactId>dh-run-initializer</artifactId>
@@ -279,6 +276,16 @@
         <dependency>
             <groupId>it.smartcommunitylabdhub</groupId>
             <artifactId>dh-autoscaler</artifactId>
+            <version>${revision}</version>
+        </dependency>
+            <dependency>
+            <groupId>it.smartcommunitylabdhub</groupId>
+            <artifactId>dh-envoy-gateway</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
+            <groupId>it.smartcommunitylabdhub</groupId>
+            <artifactId>dh-compliance</artifactId>
             <version>${revision}</version>
         </dependency>
 

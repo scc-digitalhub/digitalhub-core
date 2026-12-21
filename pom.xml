@@ -45,7 +45,6 @@
         <module>modules/component-labels</module>
         <module>modules/component-logs</module>
         <module>modules/component-files</module>
-        <module>modules/component-envoy-gateway</module>
         <module>modules/component-extensions</module>
         <module>modules/component-container-images</module>
         <module>modules/entity-base</module>
@@ -84,6 +83,8 @@
         <module>modules/mcp</module>
         <module>modules/component-run-initializer</module>
         <module>modules/component-autoscaler</module>
+        <module>modules/component-envoy-gateway</module>
+        <module>modules/component-compliance</module>
         <module>providers/credentials-provider-db</module>
         <module>providers/trinodb-provider</module>
         <module>providers/s3-provider</module>
