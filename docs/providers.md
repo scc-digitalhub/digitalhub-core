@@ -17,6 +17,8 @@ Consumers:
 
 The endpoint is public: **configurations never carry secrets** nor anything specific to a user.
 
+Core publishes `docs_version` with its own provider (`DocsConfigProvider`): the version of the platform docs matching the build (`docs.version` of the root pom, a published docs version which need not follow the version of core). It is a fact of the build, published whether or not the MCP module and its docs are in the jar.
+
 ## Credentials
 
 `CredentialsProvider<C>` produces the credentials of an identity, in two phases, on the core identity only (`UserAuthentication`, see [core-design.md](core-design.md) "Authentication and core identity" and [auth.md](auth.md)):

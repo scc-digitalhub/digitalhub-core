@@ -110,6 +110,10 @@ application:
   api: v1
   profiles: ${spring.profiles.active:default}
 
+# Platform docs: version matching this build (docs.version of the root pom)
+docs:
+  version: "@docs.version@"
+
 logging:
   level:
     ROOT: INFO
