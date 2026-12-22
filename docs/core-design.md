@@ -4,7 +4,7 @@ This document explains how entities are described and stored and how their lifec
 
 The rules stated here are binding for code changes (see `AGENTS.md`): a change of behavior in these areas must be agreed and then documented here.
 
-Scope: the core, that is `modules/` and `application/`, including the contracts runtimes and frameworks implement (`runtime-base`). Separate modules have their own design: runtimes (`runtimes/`) in [runtimes-design.md](runtimes-design.md), frameworks (`frameworks/`) in [frameworks-design.md](frameworks-design.md), triggers and their actuators (`trigger-base`, `triggers/`) in [triggers-design.md](triggers-design.md), credentials and configuration providers in [providers.md](providers.md).
+Scope: the core, that is `modules/` and `application/`, including the contracts runtimes and frameworks implement (`runtime-base`). Separate modules have their own design: runtimes (`runtimes/`) in [runtimes-design.md](runtimes-design.md), frameworks (`frameworks/`) in [frameworks-design.md](frameworks-design.md), triggers and their actuators (`trigger-base`, `triggers/`) in [triggers-design.md](triggers-design.md), credentials and configuration providers in [providers.md](providers.md), the audit trail in [audit-design.md](audit-design.md).
 
 ## Overview
 
@@ -373,7 +373,7 @@ The reason is consistency and safety. Runtimes build credentials from the curren
 How it works:
 
 - `OwnerContextManager.asOwner` switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
-- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor). The auditor writes the actor into `updatedBy`: "B stopped A's workspace" stays visible.
+- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor). The auditor writes the actor into `updatedBy`: "B stopped A's workspace" stays visible. The audit trail records both, actor and owner, as opaque user ids ([audit-design.md](audit-design.md)).
 - Creation runs as the creator, who becomes the owner.
 - Asynchronous paths (operations, events, runtime callbacks) restore the owner. Runnables are always stamped with the run's owner, so all later callbacks act as the owner.
 - Work handed to executor threads receives the current security context explicitly.

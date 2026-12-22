@@ -1,0 +1,248 @@
+# Audit Trail Design
+
+This document describes the audit trail of DigitalHub Core: what producers publish, what core adds, how records travel to storage, the format consumers rely on, and how the trail stays tamper-evident and compatible with GDPR and the EU AI Act.
+
+The rules stated here are binding for code changes (see `AGENTS.md`): a change of behavior in these areas must be agreed and then documented here.
+
+Status: agreed design, being implemented following [audit-plan.md](audit-plan.md). Until a step of the plan is done, the code does not reflect the part of this document it covers.
+
+Scope: the client API in `modules/commons`, the pipeline and the file sink in `modules/component-audit`, the sinks in `providers/` (`audit-jdbc`), and every producer in core, providers and runtimes.
+
+## Overview
+
+```
+producer (any module)          core (component-audit)                                  sink (one, chosen by the admin)
+─────────────────────          ───────────────────────────────────────────────        ────────────────────────────────
+AuditPublisher.publish(event)
+  └─ in the caller's thread:
+     build AuditRecord ──────▶ [bounded audit channel] ──▶ listener (1 thread)
+     (sender, initiator,                                    ├─ filter
+      trace, project)                                       ├─ hash chain, checkpoints
+                                                            └─ sink.write(record) ──▶ file (default) | jdbc
+```
+
+Three parts, each with one owner:
+
+- the **event** says what happened: built by the producer, which knows the operation and its outcome;
+- the **envelope** says who, from where, when, in which trace: built by core, which the producer can neither forge nor forget;
+- the **sink** stores: chosen by the admin, it decides how to buffer and write.
+
+## The event
+
+An `AuditEvent` describes one operation on one target. It is defined in `modules/commons`, so every module, provider and runtime can publish without new dependencies.
+
+```java
+public record AuditTarget<C>(Class<? extends C> type, String id) implements Serializable {}
+
+public class AuditEvent<T extends Serializable, E> {
+    String type;
+    AuditTarget<E> target;
+    String result;
+    T payload;
+}
+
+public class EntityAuditEvent<T extends Serializable, E extends BaseDTO> extends AuditEvent<T, E> {
+    String kind;
+}
+```
+
+Every field is required: an event with nothing to add carries an empty payload record.
+
+- **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.exchange`). It is the identity of the event for sinks and filters, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
+- **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation with no entity (a file uploaded to the project store, an upload before the object exists) targets the project.
+- **`result`**: the outcome of the audited operation, as a free string (`ok`, `error: <message>`, `rejected: <reason>`). It answers "did it happen", never "what did the operation report": a run reporting COMPLETED through a rejected callback has result `rejected`, and COMPLETED goes in the payload.
+- **`payload`**: what else describes this operation, as a serializable value. Its content is decided per event type.
+
+**Types are not validated.** The publisher does not check `type` against the actions or FSM events of the entity: most audit events are not lifecycle actions (create, upload, credentials), attempts that do not match the declared actions are exactly what must be recorded, and registries only register ("Specs, schemas and registries" in [core-design.md](core-design.md)).
+
+### Rules for producers
+
+- **Publish where the operation happens**, in the service or lifecycle that performs it, not at entry points (REST controllers, MCP tools). One action reached through REST, MCP or an internal caller is one event. How the request arrived is a fact of the envelope.
+- **Publish once the outcome is known**, so that `result` is true. Services are not transactional, so no outer transaction can roll back after the event.
+- **No personal data** in payload or result: ids only. An error message naming a user leaks.
+- **No secret values, no bearer material** (presigned URLs, tokens, credentials): record what was granted (path, scopes, expiry), never the grant itself.
+- **No action input**: inputs are user data and end up in the resulting object anyway.
+- Do not publish internal bookkeeping (status writes for progress or metrics): the meaningful part of a status change is the state transition, which has its own event.
+
+### Publishers
+
+```java
+public interface AuditPublisher {
+    void publish(AuditEvent<?, ?> event);
+}
+
+public interface EntityAuditPublisher<D extends BaseDTO> {
+    Class<D> getType();
+    <T extends Serializable> void publish(String type, D dto, String result, T payload);
+}
+```
+
+`publish()` never throws and never fails the caller: an event that can not be recorded is logged.
+
+The entity publisher, one per entity type, builds the `EntityAuditEvent` from the DTO (target class and id, kind) and passes the DTO's project to the envelope.
+
+## The envelope
+
+Core wraps every event into an `AuditRecord`. Everything in it is read in the caller's thread, inside `publish()`, before the record is handed off: the security context and the current span are bound to the thread and are gone past the handoff.
+
+```java
+public record AuditRecord(
+    String id,
+    Instant timestamp,
+    String instance,
+    AuditSender sender,
+    AuditInitiator initiator,
+    AuditTrace trace,
+    @Nullable String project,
+    AuditEvent<?, ?> event
+) {}
+```
+
+- **`id`**: a UUIDv7, the identity of the record. Sinks use it to make retries idempotent and consumers to deduplicate.
+- **`timestamp`**: when the event was published. Informational: wall clock, millisecond ties, it can go back on clock adjustments. It is not an ordering key.
+- **`instance`**: the core replica, from the OpenTelemetry resource attributes, the same value tracing uses.
+- **`sender`**: the class that called `publish()`, fully qualified with any proxy suffix stripped, and its package. Found by walking the stack to the first frame outside the audit package (about a microsecond, independent of the stack depth). The producer does not pass it and can not fake it.
+- **`initiator`**:
+  - `actor`: the real user who asked (`DelegatedSecurityContext.getActor()`, see "Identity and ownership" in [core-design.md](core-design.md)); on asynchronous paths, where no user asked, the owner;
+  - `owner`: on whose behalf the operation runs, the current authentication;
+  - `method`: how the request came in (token type, client);
+  - with no authentication at all (startup, schedulers): `system` and `internal`.
+
+  Actor and owner are **opaque user ids**, never usernames (see "Personal data").
+- **`trace`**: trace and span id (W3C trace context) of the current span, from Micrometer Tracing. A request carrying `traceparent` continues the caller's trace; work handed to executors and channels keeps it. With no current span, the publisher starts a fresh trace: the trace is always present. Events of one request share the trace; runtime callbacks arriving later are new requests and are related to earlier events by target (the run id), not by trace.
+- **`project`**: the project of the event, from the entity publisher. The only nullable field: events with no project (login, token exchange) have none, and a placeholder would collide with project names.
+
+## Transport and delivery
+
+The transport is internal to core: a bounded Spring Integration `QueueChannel`, drained by a single listener thread. `AuditPublisher` is the only entry; nothing else can write to the channel or read from it.
+
+- **Full channel**: `publish()` waits up to a configured timeout, then drops the record and logs it at error level. Bursts are absorbed; a stuck pipeline does not stop core.
+- **At most once**: the listener hands each record to the sink once and never redelivers. The sink handles it as it sees fit: it may retry only when a retry can not duplicate (for example by record id as primary key). Records can be lost (crash, full channel, failing sink): every loss is logged with record id and type. There is no outbox: persisting before the handoff would put a synchronous write in every caller's path.
+- **Order**: only causal order exists and is kept. Events published by the same thread, and events on the same target published inside its turns (`EntityLockManager`, "Per-object turns" in [core-design.md](core-design.md)), reach the sink in publish order. Concurrent events have no defined order, and none is invented: there is no sequence number. Consumers relate events by trace (causality across asynchronous work) and target.
+- **Shutdown**: the listener drains the channel within a time limit, then calls the sink's `flush()`.
+
+The listener applies one generic filter, configured by the admin (type, target, sender package, project), the same for every sink, before the integrity step.
+
+## Sinks
+
+**One sink runs**, chosen by the admin (`audit.sink.type`). Records are written once, in one place.
+
+```java
+public interface AuditSink {
+    void check() throws Exception;
+    void write(AuditRecord record) throws Exception;
+    void flush() throws Exception;
+}
+```
+
+- **`check()`** runs at startup and probes the store without writing records. With audit enabled, a failing check stops the startup: core does not run with an audit trail it can not write.
+- **`write()`** runs in the listener thread, one record at a time, in delivery order. Buffering and batching are the sink's choice, by the needs of its store. A sink that buffers owns the records in its buffer: losing them is the sink's loss. A failing write is logged with the record id; core keeps running.
+- **`flush()`** runs at shutdown, after the channel is drained.
+
+Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format of their own.
+
+| sink | |
+|---|---|
+| **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own. `check()` creates the directory and checks the current file can be opened for append. |
+| **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record: columns for the CloudEvents attributes, `data` as JSON, record id as primary key. `check()` connects, checks the table and the insert permission with a rolled back insert. |
+
+Audit is never written to application logs: they are configured and read for other purposes, by other people.
+
+## Format
+
+The output follows **CloudEvents 1.0**: the model is ours (event and envelope), the structure is the CloudEvents attributes, the representation is chosen per sink. The canonical representation is structured JSON. `AuditRecordSerializer` defines it once; every sink writes the same thing, and consumers can rely on it.
+
+| CloudEvents attribute | from |
+|---|---|
+| `id` | record id |
+| `time` | timestamp |
+| `type` | event type |
+| `source` | sender class |
+| `subject` | target as `<name>/<id>`: the entity name (`EntityUtils.getEntityName`) for entity targets, the fully qualified class name otherwise |
+| `data`, `datacontenttype` | payload, `application/json` |
+| `traceparent` | trace (distributed tracing extension) |
+| extensions | `actor`, `owner`, `authmethod`, `project` (absent when null), `instance`, `kind` (entity events), `result`, `chainid`, `prevhash` |
+
+Avro and Protobuf are official CloudEvents formats: they remain possible representations without a change of model.
+
+## Integrity
+
+The trail is **tamper-evident**: changes are detected, not prevented. Preventing them (append-only storage, insert-only grants, object lock) belongs to the storage and to whoever runs it.
+
+**Hash chain.** The listener, the single consumer, chains records in delivery order:
+
+```
+hash = SHA256(prevhash ‖ CORE_DIGEST ‖ EXT_DIGEST)
+```
+
+`CORE_DIGEST` and `EXT_DIGEST` are computed as defined by the CloudEvents verifiability extension: per attribute, over canonical values, the same for every representation. `EXT_DIGEST` covers the extensions of the record except `prevhash`. Records carry `chainid` and `prevhash`; verifiers recompute `hash`. Every process start opens a new chain with a genesis record.
+
+A changed, removed, inserted or reordered record breaks the chain. The chain orders delivery, not the events: it claims nothing about concurrent events.
+
+**Checkpoints.** At a fixed distance (`checkpoint-every` records or `checkpoint-interval`, whichever comes first), the listener emits an `audit.checkpoint` event carrying the current chain head, signed as defined by the verifiability extension (`dssematerial`, a DSSE envelope with its `keyid`). The key comes from the configured providers. Verifiers need only the public key. Only checkpoints are signed: a signature per record is slow and large.
+
+What it proves: the integrity of what reached the sink. A record lost after the listener leaves a gap the verification finds. A record dropped before the listener (full channel) never entered the chain and is known only from the logs. Cutting the end of the chain is detected down to the last checkpoint.
+
+The verifiability extension truncates `time` to the second: the full timestamp is stored, but sub-second time is not covered by the digest.
+
+## Personal data
+
+The trail must survive erasure requests (GDPR) while staying verifiable. Erasing data from a chained record would break the chain. So **no personal data enters the chain**:
+
+- actor and owner, and the id of a target that is a user, are **opaque user ids** from the core user record, never usernames;
+- payloads and results carry ids only (see "Rules for producers").
+
+Erasure removes or anonymizes the user record: the mapping from opaque id to person is gone, the trail becomes anonymous for that person, and no record is touched. While the mapping exists the trail is pseudonymous, which is still personal data: who may resolve ids is an authorization matter of core.
+
+The opaque user id: 128 bits from `SecureRandom`, Crockford base32 lowercase (26 characters).
+
+- **Random**, never derived from the username or the upstream subject: a derived id can be computed again from its input, and erasing the mapping would anonymize nothing.
+- **Not time ordered**: a creation time in the id leaks when the user first logged in and narrows who is who.
+- **No prefix**: the kind of an id travels next to it (the target type, the field name), never inside it. A prefix tells anyone who sees the id what kind of principal it is.
+
+## Retention
+
+**Core never deletes audit records.** Retention, its minimum (the AI Act requires keeping logs of high-risk systems at least six months) and its maximum (GDPR storage limitation), is a job run outside core by whoever operates the deployment.
+
+Core provides the layout that makes deletion safe:
+
+- the trail is deleted only in **whole segments, from the oldest**: segments end on checkpoints, so what remains verifies from the oldest checkpoint present;
+- file sink: one file is one segment, deleting the oldest files is enough;
+- jdbc sink: rows carry `chainid`, segments are bounded by `audit.checkpoint` records.
+
+## Configuration
+
+```yaml
+audit:
+  enabled: true
+  queue:     { capacity: 10000, offer-timeout: 500ms }
+  filter:    { include: [], exclude: [] }
+  integrity: { checkpoint-every: 1000, checkpoint-interval: 60s, key: <provider reference> }
+  sink:
+    type: file                       # file | jdbc
+    file: { path: <core data dir>/audit, rotate-size: 100 }   # MB
+    jdbc: { url: , username: , password: , table: audit_records }
+```
+
+## Events recorded
+
+| source | types |
+|---|---|
+| entity services (create, update, delete) | `entity.create`, `entity.update`, `entity.delete` |
+| lifecycle (actions, state transitions) | `entity.perform`, `entity.transition` |
+| credentials for runs | `credentials.issue` |
+| tokens | `token.issue`, `token.exchange`, `token.revoke`, `pat.create`, `pat.revoke` |
+| login | `user.login`, `user.create` |
+| secrets | `secret.read`, `secret.write` |
+| files | `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.download_url`, `files.delete` |
+| integrity | `audit.checkpoint` |
+
+Not recorded: status writes for progress and metrics, repository events (`EntityEvent`), runtime callbacks, single parts of multipart uploads.
+
+## Looking ahead
+
+- MCP tool calls (`mcp.tool`), related to the operations they cause by trace.
+- Authentication failures, with a decision on throttling.
+- Metrics of the pipeline (dropped records, sink failures), with the monitoring of core.
+- A verification tool.
+- Further sinks (MQTT) and representations (Avro, Protobuf), external anchoring of checkpoints.
