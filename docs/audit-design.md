@@ -194,6 +194,8 @@ The trail must survive erasure requests (GDPR) while staying verifiable. Erasing
 
 Erasure removes or anonymizes the user record: the mapping from opaque id to person is gone, the trail becomes anonymous for that person, and no record is touched. While the mapping exists the trail is pseudonymous, which is still personal data: who may resolve ids is an authorization matter of core.
 
+The core identity (`UserAuthentication`) carries the id of the user record (`getId()`); its name stays the username, so `createdBy`, `updatedBy` and metadata keep the username. Only a login writes the user record: at the first login the identity gets a new id, stored with the record. Identities built for work on behalf of a user (`build`, owner context) never write: a user with no record yet carries a fresh id, not stored, until the next login.
+
 The opaque user id: 128 bits from `SecureRandom`, Crockford base32 lowercase (26 characters).
 
 - **Random**, never derived from the username or the upstream subject: a derived id can be computed again from its input, and erasing the mapping would anonymize nothing.

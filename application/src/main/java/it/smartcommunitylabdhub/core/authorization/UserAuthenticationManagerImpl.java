@@ -33,6 +33,7 @@ import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntityService;
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import it.smartcommunitylabdhub.authorization.utils.OpaqueIdGenerator;
 import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import it.smartcommunitylabdhub.projects.Project;
@@ -58,12 +59,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
@@ -73,6 +76,9 @@ import org.springframework.util.StringUtils;
  * plus the roles mapped from the upstream claims, project authorities (always recomputed), attributes, credentials
  * from the providers. Core access tokens only build the identity, any other credential is a login: upstream claims
  * are copied as they are under the "oidc" namespace and the attribute changes are stored.
+ *
+ * The identity carries the opaque id of the user record. A user with no record yet (first login) gets a new id, which
+ * the login stores with the record.
  */
 @Slf4j
 public class UserAuthenticationManagerImpl extends ProviderManager implements UserAuthenticationManager {
@@ -87,6 +93,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private List<CredentialsProvider<?>> providers = Collections.emptyList();
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private UserRepository userRepository;
+    private StringKeyGenerator idGenerator = new OpaqueIdGenerator();
 
     //core tokens issuer
     private String issuer;
@@ -114,6 +121,11 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
     public void setUserRepository(UserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    public void setIdGenerator(StringKeyGenerator idGenerator) {
+        Assert.notNull(idGenerator, "id generator can not be null");
+        this.idGenerator = idGenerator;
     }
 
     public void setIssuer(String issuer) {
@@ -210,17 +222,27 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             attributes.put(UPSTREAM_NAMESPACE, normalize(upstreamClaims));
         }
 
-        UserAuthentication user = create(username, stored != null ? stored.getRoles() : null, attributes, scopes);
+        //first login: a new id, stored with the record below
+        String id = stored != null ? stored.getId() : idGenerator.generateKey();
+        String[] assigned = stored != null ? stored.getRoles() : null;
+        UserAuthentication user = create(id, username, assigned, attributes, scopes);
         process(user);
 
         //store changes, creating the user at the first login
         Map<String, Map<String, Object>> changes = diff(before, user.getAttributes());
         if (userRepository != null && (stored == null || !changes.isEmpty())) {
+            User saved;
             try {
-                userRepository.merge(username, changes);
+                saved = userRepository.merge(username, id, changes);
             } catch (RuntimeException e) {
                 log.error("error storing attributes of user {}: {}", username, e.getMessage());
                 throw new AuthenticationServiceException("error storing user attributes", e);
+            }
+
+            //concurrent first logins: the record keeps the id of the first one, never return another
+            if (!id.equals(saved.getId())) {
+                user = create(saved.getId(), username, assigned, attributes, scopes);
+                process(user);
             }
         }
 
@@ -232,6 +254,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         User stored = find(username);
 
         UserAuthentication user = create(
+            stored != null ? stored.getId() : idGenerator.generateKey(),
             username,
             stored != null ? stored.getRoles() : null,
             stored != null ? stored.getAttributes() : null,
@@ -247,6 +270,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
      */
 
     private UserAuthentication create(
+        String id,
         String username,
         @Nullable String[] assigned,
         @Nullable Map<String, Map<String, Object>> attributes,
@@ -321,7 +345,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 .forEach(p -> authorities.add(new SimpleGrantedAuthority(p + ":" + ROLE_USER)));
         }
 
-        return new UserAuthentication(username, roles.toArray(String[]::new), attributes, authorities);
+        return new UserAuthentication(id, username, roles.toArray(String[]::new), attributes, authorities);
     }
 
     private void process(UserAuthentication user) {

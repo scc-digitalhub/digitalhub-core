@@ -46,6 +46,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class OwnerContextManagerImplTest {
 
     private static final String OWNER = "alice";
+    private static final String OWNER_ID = "0p45jgv0qn79rf3xqkevrn09m1";
     private static final String ACTOR = "bob";
 
     private UserRepository userRepository;
@@ -87,6 +88,7 @@ class OwnerContextManagerImplTest {
         userRepository = mock(UserRepository.class);
         when(userRepository.find(OWNER)).thenReturn(
             User.builder()
+                .id(OWNER_ID)
                 .username(OWNER)
                 .roles(new String[] { "ops" })
                 .attributes(
@@ -144,6 +146,7 @@ class OwnerContextManagerImplTest {
             assertThat(auth).isInstanceOf(UserAuthentication.class);
             UserAuthentication user = (UserAuthentication) auth;
             assertThat(user.getName()).isEqualTo(OWNER);
+            assertThat(user.getId()).isEqualTo(OWNER_ID);
 
             //roles: assigned plus mapped from upstream
             assertThat(user.getRoles()).containsExactlyInAnyOrder("ops", "ROLE_ADMIN", "p1:ROLE_USER");

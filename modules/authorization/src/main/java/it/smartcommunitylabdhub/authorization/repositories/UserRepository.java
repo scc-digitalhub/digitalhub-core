@@ -10,6 +10,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.smartcommunitylabdhub.authorization.model.User;
+import it.smartcommunitylabdhub.authorization.utils.OpaqueIdGenerator;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.sql.ResultSet;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -41,6 +43,8 @@ import org.springframework.util.StringUtils;
  *
  * Every write is a single transaction (never joining an outer one). Attributes are merged per key under a row lock, so
  * concurrent writers of different keys never lose updates.
+ *
+ * Every user has an opaque id ({@link OpaqueIdGenerator}), assigned at creation and never changed.
  */
 @Slf4j
 @Component
@@ -49,6 +53,7 @@ public class UserRepository {
     //portable DDL (H2, PostgreSQL), same as the migration: created if missing (ex. migrations disabled)
     public static final String CREATE_TABLE_SQL =
         "CREATE TABLE IF NOT EXISTS users (" +
+        "id VARCHAR(26) NOT NULL, " +
         "username VARCHAR(255) NOT NULL, " +
         "roles TEXT, " +
         "attributes TEXT, " +
@@ -57,10 +62,17 @@ public class UserRepository {
         "PRIMARY KEY (username)" +
         ")";
 
+    //tables created before the id (ex. migrations disabled): missing ids are assigned when the user is read
+    public static final String ADD_ID_SQL = "ALTER TABLE users ADD COLUMN IF NOT EXISTS id VARCHAR(26)";
+    public static final String ID_INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS users_id_idx ON users (id)";
+
     private static final String SELECT_SQL = "SELECT * FROM users WHERE username = ?";
+    private static final String SELECT_BY_ID_SQL = "SELECT * FROM users WHERE id = ?";
+    private static final String SELECT_ID_SQL = "SELECT id FROM users WHERE username = ?";
     private static final String SELECT_FOR_UPDATE_SQL = "SELECT * FROM users WHERE username = ? FOR UPDATE";
     private static final String INSERT_SQL =
-        "INSERT INTO users (username, roles, attributes, created, updated) VALUES (?, ?, ?, ?, ?)";
+        "INSERT INTO users (id, username, roles, attributes, created, updated) VALUES (?, ?, ?, ?, ?, ?)";
+    private static final String UPDATE_ID_SQL = "UPDATE users SET id = ? WHERE username = ? AND id IS NULL";
     private static final String UPDATE_ATTRIBUTES_SQL = "UPDATE users SET attributes = ?, updated = ? WHERE username = ?";
     private static final String UPDATE_ROLES_SQL = "UPDATE users SET roles = ?, updated = ? WHERE username = ?";
     private static final String DELETE_SQL = "DELETE FROM users WHERE username = ?";
@@ -71,6 +83,8 @@ public class UserRepository {
 
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
+
+    private StringKeyGenerator idGenerator = new OpaqueIdGenerator();
 
     @Autowired
     public UserRepository(DataSource dataSource, ObjectProvider<PlatformTransactionManager> transactionManager) {
@@ -83,6 +97,8 @@ public class UserRepository {
 
         //fundamental for authentication: never depend on migrations being applied
         jdbcTemplate.execute(CREATE_TABLE_SQL);
+        jdbcTemplate.execute(ADD_ID_SQL);
+        jdbcTemplate.execute(ID_INDEX_SQL);
 
         if (transactionManager != null) {
             this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -92,10 +108,22 @@ public class UserRepository {
         }
     }
 
+    public void setIdGenerator(StringKeyGenerator idGenerator) {
+        Assert.notNull(idGenerator, "id generator can not be null");
+        this.idGenerator = idGenerator;
+    }
+
     @Nullable
     public User find(@NotNull String username) {
         Assert.hasText(username, "username must not be empty");
         List<User> users = jdbcTemplate.query(SELECT_SQL, (rs, n) -> map(rs), username);
+        return users.isEmpty() ? null : withId(users.get(0));
+    }
+
+    @Nullable
+    public User findById(@NotNull String id) {
+        Assert.hasText(id, "id must not be empty");
+        List<User> users = jdbcTemplate.query(SELECT_BY_ID_SQL, (rs, n) -> map(rs), id);
         return users.isEmpty() ? null : users.get(0);
     }
 
@@ -104,12 +132,25 @@ public class UserRepository {
      * removed. Creates the user when missing.
      */
     public User merge(@NotNull String username, @NotNull Map<String, Map<String, Object>> changes) {
+        return merge(username, null, changes);
+    }
+
+    /**
+     * Merge the given attributes, creating the user when missing with the given id (a new one when null). An existing
+     * user keeps its id: the returned user carries the stored one.
+     */
+    public User merge(
+        @NotNull String username,
+        @Nullable String id,
+        @NotNull Map<String, Map<String, Object>> changes
+    ) {
         Assert.hasText(username, "username must not be empty");
         Assert.notNull(changes, "changes can not be null");
+        Assert.isTrue(id == null || OpaqueIdGenerator.isValid(id), "invalid user id");
         log.debug("merge attributes for user {}", username);
 
         return write(() -> {
-            User user = lock(username);
+            User user = lock(username, id);
 
             Map<String, Map<String, Object>> attributes = new HashMap<>();
             if (user.getAttributes() != null) {
@@ -152,7 +193,7 @@ public class UserRepository {
         log.debug("set roles for user {}", username);
 
         return write(() -> {
-            User user = lock(username);
+            User user = lock(username, null);
 
             Timestamp now = Timestamp.from(Instant.now());
             jdbcTemplate.update(UPDATE_ROLES_SQL, value, now, username);
@@ -174,22 +215,36 @@ public class UserRepository {
      * Helpers
      */
 
-    //lock the row, inserting it when missing (within the write transaction)
-    private User lock(String username) {
+    //lock the row, inserting it when missing with the given id, or a new one (within the write transaction)
+    private User lock(String username, @Nullable String newId) {
         List<User> users = jdbcTemplate.query(SELECT_FOR_UPDATE_SQL, (rs, n) -> map(rs), username);
         if (!users.isEmpty()) {
-            return users.get(0);
+            return withId(users.get(0));
         }
 
+        String id = newId != null ? newId : idGenerator.generateKey();
         Timestamp now = Timestamp.from(Instant.now());
-        jdbcTemplate.update(INSERT_SQL, username, null, null, now, now);
+        jdbcTemplate.update(INSERT_SQL, id, username, null, null, now, now);
         return User.builder()
+            .id(id)
             .username(username)
             .roles(new String[0])
             .attributes(Collections.emptyMap())
             .created(now)
             .updated(now)
             .build();
+    }
+
+    //assign the id of a user stored without one (table created before the id, migrations disabled): the first writer
+    //wins, everyone reads its value
+    private User withId(User user) {
+        if (StringUtils.hasText(user.getId())) {
+            return user;
+        }
+
+        jdbcTemplate.update(UPDATE_ID_SQL, idGenerator.generateKey(), user.getUsername());
+        user.setId(jdbcTemplate.queryForObject(SELECT_ID_SQL, String.class, user.getUsername()));
+        return user;
     }
 
     private <T> T write(Supplier<T> work) {
@@ -209,6 +264,7 @@ public class UserRepository {
         Timestamp created = rs.getTimestamp("created");
         Timestamp updated = rs.getTimestamp("updated");
         return User.builder()
+            .id(rs.getString("id"))
             .username(rs.getString("username"))
             .roles(readRoles(rs.getString("roles")))
             .attributes(readAttributes(rs.getString("attributes")))

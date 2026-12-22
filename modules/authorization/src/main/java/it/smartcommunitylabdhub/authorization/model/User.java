@@ -29,6 +29,11 @@ import lombok.ToString;
 @ToString
 public class User implements Serializable {
 
+    /**
+     * Opaque id, random, assigned at creation: the identity of the user where the username must not appear (audit)
+     */
+    private String id;
+
     private String username;
 
     private String[] roles;

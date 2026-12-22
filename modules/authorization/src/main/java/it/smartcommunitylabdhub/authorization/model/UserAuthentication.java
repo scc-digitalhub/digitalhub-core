@@ -22,6 +22,7 @@
 
 package it.smartcommunitylabdhub.authorization.model;
 
+import it.smartcommunitylabdhub.authorization.utils.OpaqueIdGenerator;
 import it.smartcommunitylabdhub.commons.Keys;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import jakarta.annotation.Nullable;
@@ -58,24 +59,34 @@ public class UserAuthentication extends AbstractAuthenticationToken {
      */
     public static final String SCOPE_PREFIX = "SCOPE_";
 
+    //no stored user to take the id from (ex. built with a username only)
+    private static final OpaqueIdGenerator IDS = new OpaqueIdGenerator();
+
+    private final String id;
     private final String username;
     private final String[] roles;
     private final Map<String, Map<String, Object>> attributes;
 
     private List<Credentials> credentials;
 
+    /**
+     * Identity of a user with no stored record: a new opaque id
+     */
     public UserAuthentication(@NotNull String username, @NotNull Collection<? extends GrantedAuthority> authorities) {
-        this(username, null, null, authorities);
+        this(IDS.generateKey(), username, null, null, authorities);
     }
 
     public UserAuthentication(
+        @NotNull String id,
         @NotNull String username,
         @Nullable String[] roles,
         @Nullable Map<String, Map<String, Object>> attributes,
         @NotNull Collection<? extends GrantedAuthority> authorities
     ) {
         super(authorities);
+        Assert.isTrue(OpaqueIdGenerator.isValid(id), "invalid user id");
         Assert.hasText(username, "username cannot be null");
+        this.id = id;
         this.username = username;
         this.roles = roles != null ? roles.clone() : new String[0];
 
@@ -113,6 +124,14 @@ public class UserAuthentication extends AbstractAuthenticationToken {
 
     public String getUsername() {
         return username;
+    }
+
+    /**
+     * Opaque id of the user, from the user record: where the username must not appear (audit). The name of the
+     * authentication stays the username
+     */
+    public String getId() {
+        return id;
     }
 
     /**
