@@ -6,6 +6,8 @@
 
 package it.smartcommunitylabdhub.core.lifecycle;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.EventListener;
@@ -44,6 +47,9 @@ public class DetachedRecovery implements InitializingBean {
     private final EntityLockManager lockManager;
     private final ApplicationContext applicationContext;
 
+    //every entry recovered is a unit of work, observed on its own (its own trace)
+    private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
+
     public DetachedRecovery(
         DetachedOperations detachedOperations,
         EntityLockManager lockManager,
@@ -55,6 +61,13 @@ public class DetachedRecovery implements InitializingBean {
         this.detachedOperations = detachedOperations;
         this.lockManager = lockManager;
         this.applicationContext = applicationContext;
+    }
+
+    @Autowired(required = false)
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        if (observationRegistry != null) {
+            this.observationRegistry = observationRegistry;
+        }
     }
 
     @Override
@@ -87,8 +100,17 @@ public class DetachedRecovery implements InitializingBean {
     /**
      * Move the object to ERROR, within its turn, only if still in the detached state
      */
-    @SuppressWarnings({ "unchecked", "rawtypes" })
     private void fail(DetachedEntry entry, String message) {
+        Observation
+            .createNotStarted("detached.recovery", observationRegistry)
+            .contextualName("recover detached " + entry.state())
+            .lowCardinalityKeyValue("state", entry.state())
+            .highCardinalityKeyValue("object", entry.key())
+            .observe(() -> failInTurn(entry, message));
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    private void failInTurn(DetachedEntry entry, String message) {
         try {
             Class<?> clazz = Class.forName(entry.type());
             if (!BaseDTO.class.isAssignableFrom(clazz) || !StatusDTO.class.isAssignableFrom(clazz)) {

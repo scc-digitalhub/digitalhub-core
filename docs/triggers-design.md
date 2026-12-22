@@ -43,7 +43,7 @@ There is no `DELETING`: stopping the actuator in the logic of the transition to 
 
 ## Firing
 
-`TriggerListener` receives the `TriggerExecutionEvent`, reads the stored trigger and performs `FIRE` with the `TriggerRun` as input, on behalf of the user of the job (the trigger owner, with the full identity rebuilt by `UserAuthenticationManager`).
+`TriggerListener` receives the `TriggerExecutionEvent`, reads the stored trigger and performs `FIRE` with the `TriggerRun` as input, on behalf of the user of the job (the trigger owner, with the full identity rebuilt by `UserAuthenticationManager`). A firing that starts with no trace (ex. a `scheduler` job, observed as `trigger.fire`) starts its own: one trace per firing, carried to the `FIRE` and to the run it creates (the listener hands the current observation over to its own pool).
 
 `FIRE` is a self loop on `RUNNING`: it records the fire on the trigger. The run is created by the caller effect of `FIRE`, after the trigger turn is released (it works on another object):
 

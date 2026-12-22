@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.triggers.lifecycle;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
@@ -54,6 +56,16 @@ public class TriggerListener {
 
     private UserAuthenticationManager authenticationManager;
 
+    //the firing continues its trace in the local pool: the current observation is handed over
+    private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
+
+    @Autowired(required = false)
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        if (observationRegistry != null) {
+            this.observationRegistry = observationRegistry;
+        }
+    }
+
     @Autowired
     public void setAuthenticationManagerBuilder(UserAuthenticationManagerBuilder authenticationManagerBuilder) {
         this.authenticationManager = authenticationManagerBuilder.build(new NoOpAuthenticationProvider());
@@ -79,19 +91,29 @@ public class TriggerListener {
     private void wrap(Trigger trigger, TriggerRun<TriggerJob> run, BiConsumer<Trigger, TriggerRun<TriggerJob>> lambda) {
         String user = run.getUser();
 
+        //the scope only: the observation is neither started nor stopped by the task
+        Observation current = observationRegistry.getCurrentObservation();
+        BiConsumer<Trigger, TriggerRun<TriggerJob>> task = current == null
+            ? lambda
+            : (t, r) -> {
+                try (Observation.Scope scope = current.openScope()) {
+                    lambda.accept(t, r);
+                }
+            };
+
         log.trace("wrap trigger callback for user {}", String.valueOf(user));
         if (user != null) {
             //restore the full user identity
             Authentication auth = authenticationManager.build(user);
 
             Runnable wrapped = DelegatingSecurityContextRunnable.create(
-                () -> lambda.accept(trigger, run),
+                () -> task.accept(trigger, run),
                 new TransientSecurityContext(auth)
             );
             executor.execute(wrapped);
         } else {
             //run as system
-            executor.execute(() -> lambda.accept(trigger, run));
+            executor.execute(() -> task.accept(trigger, run));
         }
     }
 

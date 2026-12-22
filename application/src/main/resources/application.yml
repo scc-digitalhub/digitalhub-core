@@ -26,6 +26,10 @@ spring:
   batch:
     jdbc:
       initialize-schema: always
+  integration:
+    management:
+      # messages carry the trace (traceparent header) across channels, delays included
+      observation-patterns: "*"
   flyway:
     enabled: true
     locations: classpath:db/${spring.sql.init.platform}
@@ -66,6 +70,11 @@ spring.org.quartz.scheduler.classLoadHelper.class: org.quartz.simpl.ThreadContex
 management:
   server:
     port: ${MANAGEMENT_PORT:8081}
+  tracing:
+    # W3C trace context for correlation (audit, logs): trace ids are generated and propagated whatever the sampling,
+    # sampled spans are recorded but not exported (no exporter configured)
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.0}
   endpoints:
     access:
       default: none

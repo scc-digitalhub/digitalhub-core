@@ -24,6 +24,8 @@
 package it.smartcommunitylabdhub.core.config;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.tracing.Tracer;
 import it.smartcommunitylabdhub.core.lifecycle.JdbcDetachedRegistry;
 import it.smartcommunitylabdhub.core.repositories.ResolvableTypeCacheResolver;
 import it.smartcommunitylabdhub.core.runs.operations.JdbcRunnableOperationRegistry;
@@ -33,6 +35,7 @@ import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
 import it.smartcommunitylabdhub.runtimes.operations.RunnableOperationRegistry;
 import java.time.Duration;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
@@ -61,7 +64,9 @@ public class PersistenceConfig {
         @Value("${lifecycle.detached.timeout:12h}") Duration timeout,
         @Value("${lifecycle.detached.base-delay:1s}") Duration baseDelay,
         @Value("${lifecycle.detached.max-delay:1h}") Duration maxDelay,
-        @Value("${lifecycle.detached.check-interval:1m}") Duration checkInterval
+        @Value("${lifecycle.detached.check-interval:1m}") Duration checkInterval,
+        ObjectProvider<Tracer> tracerProvider,
+        ObjectProvider<ObservationRegistry> observationRegistryProvider
     ) {
         //persistent ledger: after a restart, operations left without execution move their object to ERROR
         DetachedOperations operations = new DetachedOperations(new JdbcDetachedRegistry(dataSource));
@@ -69,6 +74,8 @@ public class PersistenceConfig {
         operations.setBaseDelay(baseDelay);
         operations.setMaxDelay(maxDelay);
         operations.setCheckInterval(checkInterval);
+        //detached executions continue the trace of the operation scheduling them
+        operations.setTaskDecorator(new TracingTaskDecorator(tracerProvider, observationRegistryProvider));
         return operations;
     }
 

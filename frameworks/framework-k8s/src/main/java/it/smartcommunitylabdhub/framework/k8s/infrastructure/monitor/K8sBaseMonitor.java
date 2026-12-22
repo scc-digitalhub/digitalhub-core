@@ -26,6 +26,8 @@ package it.smartcommunitylabdhub.framework.k8s.infrastructure.monitor;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.kubernetes.client.openapi.models.V1Pod;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.framework.k8s.exceptions.K8sFrameworkException;
 import it.smartcommunitylabdhub.framework.k8s.infrastructure.k8s.K8sBaseFramework;
@@ -73,6 +75,9 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     //commands in progress, shared with the listeners
     private RunnableOperationRegistry registry = InMemoryRunnableOperationRegistry.shared();
 
+    //each refresh of a runnable is a unit of work: its own observation (a trace, when none is current)
+    private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
+
     protected Boolean collectLogs = Boolean.TRUE;
     protected Boolean collectMetrics = Boolean.TRUE;
     protected String collectResults = "default";
@@ -94,6 +99,13 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     public void setLockManager(EntityLockManager lockManager) {
         if (lockManager != null) {
             this.lockManager = lockManager;
+        }
+    }
+
+    @Autowired(required = false)
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        if (observationRegistry != null) {
+            this.observationRegistry = observationRegistry;
         }
     }
 
@@ -144,9 +156,22 @@ public abstract class K8sBaseMonitor<T extends K8sRunnable> implements Runnable 
     /**
      * Refresh the runnable, within its turn. Never waits: a busy runnable is skipped.
      *
+     * The refresh of one runnable is a unit of work, observed on its own: with no current trace (the poll loop, a
+     * watcher signal) it starts a new one, carried by everything the refresh causes. A loop refreshing many
+     * runnables is not a unit: every runnable gets its own.
+     *
      * @return false when the runnable is busy (not refreshed, to retry), true otherwise
      */
     public boolean monitor(String id) throws StoreException {
+        return Observation
+            .createNotStarted("runnable.refresh", observationRegistry)
+            .contextualName("refresh runnable")
+            .lowCardinalityKeyValue("monitor", getClass().getSimpleName())
+            .highCardinalityKeyValue("runnable", id)
+            .observeChecked(() -> refreshInTurn(id));
+    }
+
+    private boolean refreshInTurn(String id) throws StoreException {
         T refreshed;
 
         //turn shared with the listener: one operation at a time per runnable.
