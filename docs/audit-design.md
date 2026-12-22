@@ -46,7 +46,7 @@ public class EntityAuditEvent<T extends Serializable, E extends BaseDTO> extends
 }
 ```
 
-Every field is required: an event with nothing to add carries an empty payload record.
+Every field is required: an event with nothing to add carries an empty payload record. Events and targets are immutable, in `it.smartcommunitylabdhub.commons.audit`, and their constructors reject a missing field (blank strings included): the producer gets the error while building the event, before publishing.
 
 - **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.exchange`). It is the identity of the event for sinks and filters, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
 - **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation with no entity (a file uploaded to the project store, an upload before the object exists) targets the project.
