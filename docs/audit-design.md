@@ -16,8 +16,8 @@ producer (any module)          core (component-audit)                           
 AuditPublisher.publish(event)
   └─ in the caller's thread:
      build AuditRecord ──────▶ [bounded audit channel] ──▶ listener (1 thread)
-     (sender, initiator,                                    ├─ filter
-      trace, project)                                       ├─ hash chain, checkpoints
+     (sender, initiator,                                    ├─ hash chain, checkpoints
+      trace, project)                                       │
                                                             └─ sink.write(record) ──▶ file (default) | jdbc
 ```
 
@@ -48,7 +48,7 @@ public class EntityAuditEvent<T extends Serializable, E extends BaseDTO> extends
 
 Every field is required: an event with nothing to add carries an empty payload record. Events and targets are immutable, in `it.smartcommunitylabdhub.commons.audit`, and their constructors reject a missing field (blank strings included): the producer gets the error while building the event, before publishing.
 
-- **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.exchange`). It is the identity of the event for sinks and filters, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
+- **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.exchange`). It is the identity of the event for sinks and consumers, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
 - **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation with no entity (a file uploaded to the project store, an upload before the object exists) targets the project.
 - **`result`**: the outcome of the audited operation, as a free string (`ok`, `error: <message>`, `rejected: <reason>`). It answers "did it happen", never "what did the operation report": a run reporting COMPLETED through a rejected callback has result `rejected`, and COMPLETED goes in the payload.
 - **`payload`**: what else describes this operation, as a serializable value. Its content is decided per event type.
@@ -100,13 +100,13 @@ public record AuditRecord(
 
 - **`id`**: a UUIDv7, the identity of the record. Sinks use it to make retries idempotent and consumers to deduplicate.
 - **`timestamp`**: when the event was published. Informational: wall clock, millisecond ties, it can go back on clock adjustments. It is not an ordering key.
-- **`instance`**: the core replica, from the OpenTelemetry resource attributes, the same value tracing uses.
+- **`instance`**: the core installation, `application.name` (`DH_NAME`): the stable name the admin gives the platform (ex. `dev-platform`), also carried as a label by its Kubernetes workloads. Core runs as a single replica: a replica id is added when core runs as many.
 - **`sender`**: the class that called `publish()`, fully qualified with any proxy suffix stripped, and its package. Found by walking the stack to the first frame outside the audit package (about a microsecond, independent of the stack depth). The producer does not pass it and can not fake it.
 - **`initiator`**:
   - `actor`: the real user who asked (`DelegatedSecurityContext.getActor()`, see "Identity and ownership" in [core-design.md](core-design.md)); on asynchronous paths, where no user asked, the owner;
   - `owner`: on whose behalf the operation runs, the current authentication;
-  - `method`: how the request came in (token type, client);
-  - with no authentication at all (startup, schedulers): `system` and `internal`.
+  - `flow`: how the actor's credential was verified at the boundary (`UserAuthentication.getFlow()`: `token` for a core access token, `exchange`, `oidc`, `pat`, `basic`), read with the actor (`DelegatedSecurityContext.getActorAuthentication()`); `internal` for identities built within core (asynchronous paths), `anonymous` when core runs open. The client is not recorded for now;
+  - with no authentication at all (startup, schedulers): `system` and `internal` (flow).
 
   Actor and owner are **opaque user ids**, never usernames (see "Personal data").
 - **`trace`**: trace and span id (W3C trace context) of the current span, from Micrometer Tracing. A request carrying `traceparent` continues the caller's trace; work handed to executors and channels keeps it. With no current span, the publisher starts a fresh trace: the trace is always present.
@@ -123,7 +123,7 @@ The transport is internal to core: a bounded Spring Integration `QueueChannel`, 
 - **Order**: only causal order exists and is kept. Events published by the same thread, and events on the same target published inside its turns (`EntityLockManager`, "Per-object turns" in [core-design.md](core-design.md)), reach the sink in publish order. Concurrent events have no defined order, and none is invented: there is no sequence number. Consumers relate events by trace (causality across asynchronous work) and target.
 - **Shutdown**: the listener drains the channel within a time limit, then calls the sink's `flush()`.
 
-The listener applies one generic filter, configured by the admin (type, target, sender package, project), the same for every sink, before the integrity step.
+**No filter.** What core records is decided by its developers, through the sources that publish (see "Events recorded"), not by configuration: every published record reaches the sink. Whoever collects the trail selects what they keep in their own system.
 
 ## Sinks
 
@@ -145,14 +145,16 @@ Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format
 
 | sink | |
 |---|---|
-| **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own. `check()` creates the directory and checks the current file can be opened for append. |
+| **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own, named `<chainid>-<segment>.jsonl` (segment zero padded): name order is chain order, retention deletes from the oldest name. Each start writes new files, never appending to those of a previous chain. Default directory `./data/audit` (`AUDIT_FILE_PATH`), next to the default database: mount a volume there. `check()` creates the directory and checks a file can be created and opened for append in it. |
 | **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record: columns for the CloudEvents attributes, `data` as JSON, record id as primary key. `check()` connects, checks the table and the insert permission with a rolled back insert. |
 
 Audit is never written to application logs: they are configured and read for other purposes, by other people.
 
 ## Format
 
-The output follows **CloudEvents 1.0**: the model is ours (event and envelope), the structure is the CloudEvents attributes, the representation is chosen per sink. The canonical representation is structured JSON. `AuditRecordSerializer` defines it once; every sink writes the same thing, and consumers can rely on it.
+The output follows **CloudEvents 1.0**: the model is ours (event and envelope), the structure is the CloudEvents attributes, the representation is chosen per sink. The canonical representation is structured JSON. `AuditRecordSerializer` defines it once; every sink writes the same thing, and consumers can rely on it. It is our own writer on Jackson, not the CloudEvents SDK: the digest covers exactly the bytes written, which a library re-serializing `data` would not guarantee. The output is standard: any CloudEvents SDK reads it.
+
+**`data` is canonical JSON** (RFC 8785, JCS): keys sorted by UTF-16 code units, strings escaped as the RFC defines, no whitespace. The canonical bytes are hashed and written as they are, so verification never depends on how a writer formats the payload, in any representation. Payloads carry no non-integer numbers: a payload holding one is rejected (logged, not recorded), since their canonical form is not worth its cost for ids, names and counts.
 
 | CloudEvents attribute | from |
 |---|---|
@@ -161,9 +163,9 @@ The output follows **CloudEvents 1.0**: the model is ours (event and envelope), 
 | `type` | event type |
 | `source` | sender class |
 | `subject` | target as `<name>/<id>`: the entity name (`EntityUtils.getEntityName`) for entity targets, the fully qualified class name otherwise |
-| `data`, `datacontenttype` | payload, `application/json` |
+| `data`, `datacontenttype` | payload as canonical JSON (JCS), `application/json` |
 | `traceparent` | trace (distributed tracing extension) |
-| extensions | `actor`, `owner`, `authmethod`, `project` (absent when null), `instance`, `kind` (entity events), `result`, `chainid`, `prevhash` |
+| extensions | `actor`, `owner`, `authflow`, `project` (absent when null), `instance`, `kind` (entity events), `result`, `chainid`, `prevhash` |
 
 Avro and Protobuf are official CloudEvents formats: they remain possible representations without a change of model.
 
@@ -177,13 +179,19 @@ The trail is **tamper-evident**: changes are detected, not prevented. Preventing
 hash = SHA256(prevhash ‖ CORE_DIGEST ‖ EXT_DIGEST)
 ```
 
-`CORE_DIGEST` and `EXT_DIGEST` are computed as defined by the CloudEvents verifiability extension: per attribute, over canonical values, the same for every representation. `EXT_DIGEST` covers the extensions of the record except `prevhash`. Records carry `chainid` and `prevhash`; verifiers recompute `hash`. Every process start opens a new chain with a genesis record.
+`CORE_DIGEST` and `EXT_DIGEST` are computed as defined by the CloudEvents verifiability extension: per attribute, over canonical values, the same for every representation. Exactly:
+
+- `CORE_DIGEST`: the nine attributes of the extension in its order (`id`, `source`, `specversion` = `1.0`, `type`, `datacontenttype` = `application/json`, `dataschema` absent, `subject`, `time` truncated to the second, `data`), `data` being the canonical bytes written (an empty payload is `{}`);
+- `EXT_DIGEST`: a **fixed list, in this order**: `actor`, `owner`, `authflow`, `project`, `instance`, `kind`, `result`, `traceparent`, `chainid`. All are strings (UTF-8); an absent one (no project, no kind) hashes the empty input. `prevhash` enters the link directly, `dssematerial` signs the record and is not part of it. The list is not carried by the records: changing it is a change of format;
+- in the link, `prevhash` enters as its raw 32 bytes (Base64 is only how the attribute is written). Records carry `chainid` and `prevhash` (Base64, as the digests of the extension); verifiers recompute `hash`. Every process start opens a new chain: `chainid` is a UUIDv7, so chains sort by start, and the first record of a chain has a zero `prevhash` (32 zero bytes). There is no genesis record. Chains of different starts are not linked: deleting the whole chain of one run of core is not detected by the chain, only by the gap in the start times.
 
 A changed, removed, inserted or reordered record breaks the chain. The chain orders delivery, not the events: it claims nothing about concurrent events.
 
-**Checkpoints.** At a fixed distance (`checkpoint-every` records or `checkpoint-interval`, whichever comes first), the listener emits an `audit.checkpoint` event carrying the current chain head, signed as defined by the verifiability extension (`dssematerial`, a DSSE envelope with its `keyid`). The key comes from the configured providers. Verifiers need only the public key. Only checkpoints are signed: a signature per record is slow and large.
+**Checkpoints.** At a fixed distance (`checkpoint-every` records or `checkpoint-interval`, whichever comes first), the listener emits an `audit.checkpoint` record, chained like any other, its `prevhash` being the current head, signed as defined by the verifiability extension (`dssematerial`, a DSSE envelope with its `keyid`) with the verification material exactly as the extension defines it (`core`, `ext` over `signedextattrs: ["chainid", "prevhash", "instance"]`, DSSE `payloadType` `https://cloudevents.io/verifiability/dsse/v0.1`), so the signature covers the head and binds the chain to the installation; any verifier of the extension checks it without knowing the chain. Its target is the chain (`AuditRecord`, id `chainid`), its payload `{ "records": <event records in the chain so far, checkpoints excluded>, "since": <event records since the previous checkpoint>, "closing": <true only for the last checkpoint of a graceful shutdown> }`; its envelope is the listener's (initiator `system`, flow `internal`, no project, a fresh trace). A last checkpoint closes the chain at a graceful shutdown, after the channel is drained and before the sink's `flush()`: a cleanly stopped chain verifies to its last record. The key is the audit's own, never the token signing key: a JWK set provided by the admin (`audit.integrity.keystore.path`), the key chosen by `kid` (`audit.integrity.keystore.kid`, otherwise the first signing key of the set), as for the token keystore. The algorithm follows the key: EdDSA for Ed25519, ECDSA with SHA-256/384/512 by curve (signature as raw `r‖s`), RSA PKCS#1 v1.5 with SHA-256. With no keystore, checkpoints are written **unsigned** and a warning is logged at startup: the chain still detects changes that do not recompute it, and checkpoints still close segments. Core never generates a key: a key made at startup is lost at restart and proves nothing that an unsigned checkpoint does not. Verifiers need only the public key. Only checkpoints are signed: a signature per record is slow and large.
 
 What it proves: the integrity of what reached the sink. A record lost after the listener leaves a gap the verification finds. A record dropped before the listener (full channel) never entered the chain and is known only from the logs. Cutting the end of the chain is detected down to the last checkpoint.
+
+**Truncation is detected by cadence, proven only elsewhere.** Nothing inside the trail can prove that its end is the real end: cutting everything after any checkpoint, that one included, leaves a chain that verifies, and a separate checkpoint file next to the trail would be cut just as easily. So checkpoints keep a **cadence**: one is emitted every `checkpoint-interval` even when no record arrived (an idle checkpoint, `since` = 0), and a graceful shutdown ends the chain with a `closing` checkpoint. The verifier's rule: while core runs, two checkpoints are never more than `checkpoint-interval` + `checkpoint-grace` apart, and a chain that ended cleanly ends on a closing checkpoint. A chain that stops without one, followed by a longer gap before the next chain starts, is a crash or a truncation (the core logs tell them apart); a live chain whose last checkpoint is older than the rule allows is truncated, or core is stuck. Core schedules checkpoints on the monotonic clock (wall clock jumps never shift the cadence) and logs a warning, with the delay, for a checkpoint emitted later than the rule allows (ex. a stalled sink), so that operators can tell a slow sink from tampering. The grace covers pauses and fsync spikes; a sink that can stall for longer needs a larger one. Proof against truncation needs the heads kept outside the reach of whoever can write the trail (a collector, a timestamp authority, a transparency log): not provided by core.
 
 The verifiability extension truncates `time` to the second: the full timestamp is stored, but sub-second time is not covered by the digest.
 
@@ -220,11 +228,14 @@ Core provides the layout that makes deletion safe:
 audit:
   enabled: true
   queue:     { capacity: 10000, offer-timeout: 500ms }
-  filter:    { include: [], exclude: [] }
-  integrity: { checkpoint-every: 1000, checkpoint-interval: 60s, key: <provider reference> }
+  integrity:                         # all set by the admin
+    checkpoint-every: 1000           # AUDIT_CHECKPOINT_EVERY: records
+    checkpoint-interval: 60s         # AUDIT_CHECKPOINT_INTERVAL: also when idle
+    checkpoint-grace: 5s             # AUDIT_CHECKPOINT_GRACE: cadence tolerance, late warning
+    keystore: { path: , kid: }       # AUDIT_KEYSTORE_PATH, AUDIT_KEYSTORE_KID: none = unsigned
   sink:
     type: file                       # file | jdbc
-    file: { path: <core data dir>/audit, rotate-size: 100 }   # MB
+    file: { path: ./data/audit, rotate-size: 100 }   # AUDIT_FILE_PATH; MB
     jdbc: { url: , username: , password: , table: audit_records }
 ```
 

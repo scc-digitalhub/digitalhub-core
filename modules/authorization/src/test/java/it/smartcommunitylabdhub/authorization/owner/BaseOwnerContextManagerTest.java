@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-package it.smartcommunitylabdhub.core.security;
+package it.smartcommunitylabdhub.authorization.owner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

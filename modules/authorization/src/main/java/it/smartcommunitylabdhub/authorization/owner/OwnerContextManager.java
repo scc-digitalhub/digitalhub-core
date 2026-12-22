@@ -20,7 +20,7 @@
  * limitations under the License.
  *
  */
-package it.smartcommunitylabdhub.core.security;
+package it.smartcommunitylabdhub.authorization.owner;
 
 import jakarta.annotation.Nullable;
 import org.springframework.security.core.Authentication;

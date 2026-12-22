@@ -22,8 +22,8 @@ import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
-import it.smartcommunitylabdhub.core.security.DelegatedSecurityContext;
-import it.smartcommunitylabdhub.core.security.OwnerContextManager.Scope;
+import it.smartcommunitylabdhub.authorization.owner.DelegatedSecurityContext;
+import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager.Scope;
 import it.smartcommunitylabdhub.projects.Project;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +33,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.MessageSource;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -48,6 +47,7 @@ class OwnerContextManagerImplTest {
     private static final String OWNER = "alice";
     private static final String OWNER_ID = "0p45jgv0qn79rf3xqkevrn09m1";
     private static final String ACTOR = "bob";
+    private static final String ACTOR_ID = "7z2m4c9h1kq8w5n3r6t0v2x4y8";
 
     private UserRepository userRepository;
     private OwnerContextManagerImpl ownerContext;
@@ -127,7 +127,7 @@ class OwnerContextManagerImplTest {
         ownerContext.setAuthenticationManagerBuilder(builder);
 
         SecurityContextHolder.getContext()
-            .setAuthentication(new UsernamePasswordAuthenticationToken(ACTOR, null, List.of()));
+            .setAuthentication(new UserAuthentication(ACTOR_ID, ACTOR, null, null, List.of()));
     }
 
     @AfterEach
@@ -141,6 +141,9 @@ class OwnerContextManagerImplTest {
             SecurityContext context = SecurityContextHolder.getContext();
             assertThat(context).isInstanceOf(DelegatedSecurityContext.class);
             assertThat(((DelegatedSecurityContext) context).getActor()).isEqualTo(ACTOR);
+            Authentication actor = ((DelegatedSecurityContext) context).getActorAuthentication();
+            assertThat(actor).isInstanceOf(UserAuthentication.class);
+            assertThat(((UserAuthentication) actor).getId()).isEqualTo(ACTOR_ID);
 
             Authentication auth = context.getAuthentication();
             assertThat(auth).isInstanceOf(UserAuthentication.class);

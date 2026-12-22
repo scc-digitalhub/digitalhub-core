@@ -59,6 +59,15 @@ public class UserAuthentication extends AbstractAuthenticationToken {
      */
     public static final String SCOPE_PREFIX = "SCOPE_";
 
+    /**
+     * Flows: how the credential was verified at the boundary
+     */
+    public static final String FLOW_TOKEN = "token";
+    public static final String FLOW_EXCHANGE = "exchange";
+    public static final String FLOW_OIDC = "oidc";
+    public static final String FLOW_PAT = "pat";
+    public static final String FLOW_BASIC = "basic";
+
     //no stored user to take the id from (ex. built with a username only)
     private static final OpaqueIdGenerator IDS = new OpaqueIdGenerator();
 
@@ -68,6 +77,9 @@ public class UserAuthentication extends AbstractAuthenticationToken {
     private final Map<String, Map<String, Object>> attributes;
 
     private List<Credentials> credentials;
+
+    //never stored, not part of the identity (equals)
+    private String flow;
 
     /**
      * Identity of a user with no stored record: a new opaque id
@@ -132,6 +144,19 @@ public class UserAuthentication extends AbstractAuthenticationToken {
      */
     public String getId() {
         return id;
+    }
+
+    /**
+     * How the credential was verified at the boundary (core token, exchange, oidc, pat, basic): null for identities
+     * built within core (async work, on behalf of an owner). Never stored, read by the audit trail
+     */
+    @Nullable
+    public String getFlow() {
+        return flow;
+    }
+
+    public void setFlow(@Nullable String flow) {
+        this.flow = flow;
     }
 
     /**

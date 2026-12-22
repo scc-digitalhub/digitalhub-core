@@ -25,7 +25,7 @@ package it.smartcommunitylabdhub.core.authorization;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
-import it.smartcommunitylabdhub.core.security.BaseOwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.BaseOwnerContextManager;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;

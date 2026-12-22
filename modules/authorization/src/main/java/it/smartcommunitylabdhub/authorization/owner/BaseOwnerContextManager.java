@@ -20,7 +20,7 @@
  * limitations under the License.
  *
  */
-package it.smartcommunitylabdhub.core.security;
+package it.smartcommunitylabdhub.authorization.owner;
 
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
@@ -56,13 +56,18 @@ public abstract class BaseOwnerContextManager implements OwnerContextManager {
         }
 
         String actor = OwnerContextManager.actor(previous);
+        //the authentication goes with the name: a delegated context keeps the first actor
+        Authentication actorAuthentication = previous instanceof DelegatedSecurityContext delegated &&
+            delegated.getActor() != null
+            ? delegated.getActorAuthentication()
+            : current;
         Authentication auth = authenticate(owner);
         if (auth == null) {
             throw new IllegalStateException("unable to build authentication for owner " + owner);
         }
 
         log.debug("switch context to owner {} on behalf of {}", owner, actor);
-        SecurityContextHolder.setContext(new DelegatedSecurityContext(auth, actor));
+        SecurityContextHolder.setContext(new DelegatedSecurityContext(auth, actor, actorAuthentication));
 
         return () -> SecurityContextHolder.setContext(previous);
     }

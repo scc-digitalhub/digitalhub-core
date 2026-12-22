@@ -168,11 +168,15 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 Set<String> scopes = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(scope, " ")));
                 scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
                 user = build(username, scopes);
+                user.setFlow(UserAuthentication.FLOW_TOKEN);
             } else {
+                //upstream tokens are verified only for the exchange
                 user = login(username, jwt.getToken().getClaims(), Set.of());
+                user.setFlow(UserAuthentication.FLOW_EXCHANGE);
             }
         } else if (auth instanceof OAuth2AuthenticationToken oauth) {
             user = login(username, oauth.getPrincipal().getAttributes(), Set.of());
+            user.setFlow(UserAuthentication.FLOW_OIDC);
         } else if (
             auth instanceof BearerTokenAuthentication pat &&
             pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
@@ -183,9 +187,11 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
             scopes.removeIf(s -> ScopeUtils.covers(TokenService.SCOPE_TOKENS, s));
             user = login(username, null, scopes);
+            user.setFlow(UserAuthentication.FLOW_PAT);
         } else {
             //basic, any other verified credential: no scopes
             user = login(username, null, Set.of());
+            user.setFlow(UserAuthentication.FLOW_BASIC);
         }
 
         user.setDetails(auth.getDetails());

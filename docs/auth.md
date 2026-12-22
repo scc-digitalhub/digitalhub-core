@@ -197,7 +197,8 @@ The identity:
 - **roles**: the roles assigned to the user, plus the roles mapped from the upstream roles claim (`security.oidc.claim`, `security.jwt.claim`, read from the `oidc` attributes): `ROLE_ADMIN` and scoped roles (`<project>:<role>`) as they are, any other value `<value>:ROLE_USER`;
 - **authorities**: `ROLE_USER`, the roles, and project authorities always recomputed: `<project>:ROLE_ADMIN` for owned projects, `<project>:ROLE_USER` for projects shared with the user or with everyone;
 - **attributes**: nested by namespace;
-- **credentials**: produced by the providers' `process`.
+- **credentials**: produced by the providers' `process`;
+- **flow**: how the credential was verified at the boundary (`token` for a core access token, `exchange`, `oidc`, `pat`, `basic`), set only by the boundary and never stored; identities built within core have none. Read by the audit trail.
 
 A user who never logged in (ex. after an upgrade) gets a base identity (`ROLE_USER`, project authorities) until the next login.
 

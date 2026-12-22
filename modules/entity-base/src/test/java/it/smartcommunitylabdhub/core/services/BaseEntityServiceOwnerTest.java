@@ -16,8 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import it.smartcommunitylabdhub.core.repositories.SearchableEntityRepository;
-import it.smartcommunitylabdhub.core.security.BaseOwnerContextManager;
-import it.smartcommunitylabdhub.core.security.OwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.BaseOwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager;
 import it.smartcommunitylabdhub.core.test.TestDTO;
 import it.smartcommunitylabdhub.core.test.TestEntity;
 import java.io.Serializable;

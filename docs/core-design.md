@@ -373,8 +373,8 @@ The reason is consistency and safety. Runtimes build credentials from the curren
 
 How it works:
 
-- `OwnerContextManager.asOwner` switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
-- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor). The auditor writes the actor into `updatedBy`: "B stopped A's workspace" stays visible. The audit trail records both, actor and owner, as opaque user ids ([audit-design.md](audit-design.md)).
+- `OwnerContextManager.asOwner` (`authorization`, package `authorization.owner`, with `DelegatedSecurityContext`; core's implementation in `application`) switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
+- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor): its name and, when known, its authentication (`getActorAuthentication()`), from which the audit trail reads the opaque user id and the flow. A nested switch keeps the first actor, name and authentication together. The auditor writes the actor's name into `updatedBy`: "B stopped A's workspace" stays visible. The audit trail records both, actor and owner, as opaque user ids ([audit-design.md](audit-design.md)).
 - Creation runs as the creator, who becomes the owner.
 - Asynchronous paths (operations, events, runtime callbacks) restore the owner. Runnables are always stamped with the run's owner, so all later callbacks act as the owner.
 - Work handed to executor threads receives the current security context explicitly.
