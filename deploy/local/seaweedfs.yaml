@@ -63,7 +63,9 @@ spec:
             - server
             - -dir=/data
             - -ip.bind=0.0.0.0
-            - -master.volumeSizeLimitMB=1024
+            # each volume file takes its size limit on disk, even when nearly empty, and
+            # buckets grow volumes by 7: keep it small, large objects span volumes
+            - -master.volumeSizeLimitMB=128
             - -volume.max=0
             - -s3
             - -s3.port=8333
