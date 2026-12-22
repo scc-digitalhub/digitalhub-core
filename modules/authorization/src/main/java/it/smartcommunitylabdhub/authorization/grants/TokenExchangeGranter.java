@@ -24,6 +24,9 @@ package it.smartcommunitylabdhub.authorization.grants;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrorException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
@@ -44,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -201,7 +205,7 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
     @Override
     public TokenResponse grant(@NotNull Map<String, String> parameters, Authentication authentication) {
         if (verifier == null || authenticationManager == null) {
-            throw new UnsupportedOperationException();
+            throw TokenErrors.unsupportedGrantType("token exchange not enabled");
         }
 
         //token exchange *requires* basic auth OR anonymous
@@ -224,12 +228,12 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
         //sanity check
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
         if (!type().getValue().equals(grantType)) {
-            throw new IllegalArgumentException("invalid grant type");
+            throw TokenErrors.unsupportedGrantType("invalid grant type");
         }
 
         String cid = parameters.get("client_id");
-        if (cid != null && !clientId.equals(cid)) {
-            throw new IllegalArgumentException("invalid or missing client_id");
+        if (cid != null && !cid.equals(clientId)) {
+            throw TokenErrors.invalidClient("invalid client_id");
         }
 
         //space separated, RFC 6749 §3.3
@@ -247,17 +251,17 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
         //validate token
         String token = parameters.get("subject_token");
         if (token == null) {
-            throw new IllegalArgumentException("invalid or missing subject_token");
+            throw TokenErrors.invalidRequest("missing subject_token");
         }
         String subjectTokenType = parameters.getOrDefault("subject_token_type", ACCESS_TOKEN_TYPE);
         if (!ACCESS_TOKEN_TYPE.equals(subjectTokenType) && !PAT_TYPE.equals(subjectTokenType)) {
-            throw new IllegalArgumentException("invalid or missing subject_token_type");
+            throw TokenErrors.invalidRequest("unsupported subject_token_type");
         }
 
         //exchange issues only access tokens: personal access tokens are created via API, never derived
         String tokenType = parameters.getOrDefault("requested_token_type", ACCESS_TOKEN_TYPE);
         if (!ACCESS_TOKEN_TYPE.equals(tokenType)) {
-            throw new IllegalArgumentException("invalid or missing requested_token_type");
+            throw TokenErrors.invalidRequest("unsupported requested_token_type");
         }
 
         log.debug("exchange token request for {}", tokenType);
@@ -269,9 +273,19 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             BearerTokenAuthenticationToken request = new BearerTokenAuthenticationToken(token);
 
             //verify the subject token: checks are on the verified token, never on the identity
-            Authentication auth = verifier.authenticate(request);
+            Authentication auth;
+            try {
+                auth = verifier.authenticate(request);
+            } catch (JwtTokenServiceException e) {
+                if (e.isStoreFailure()) {
+                    //failure of core, not a rejected token
+                    throw e;
+                }
+                //personal access token rejected (expired, no user)
+                throw TokenErrors.invalidRequest("invalid subject_token");
+            }
             if (auth == null || !auth.isAuthenticated()) {
-                throw new IllegalArgumentException("invalid or missing subject_token");
+                throw TokenErrors.invalidRequest("invalid subject_token");
             }
 
             log.debug("exchange token request resolved for {} via provider", auth.getName());
@@ -286,7 +300,7 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
 
             //no exchange for internal token
             if (coreJwt != null) {
-                throw new IllegalArgumentException("invalid subject token");
+                throw TokenErrors.invalidRequest("invalid subject_token");
             }
 
             //token is valid, resolve the identity (login) as context for generation
@@ -320,8 +334,12 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
             response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
 
             return response;
+        } catch (TokenErrorException | AuthenticationServiceException e) {
+            //grant errors as they are, internal failures are not a rejected grant
+            throw e;
         } catch (AuthenticationException ae1) {
-            throw new IllegalArgumentException("invalid or missing subject_token");
+            //subject token invalid or unacceptable: invalid_request (RFC 8693 §2.2.2)
+            throw TokenErrors.invalidRequest("invalid subject_token");
         }
     }
 

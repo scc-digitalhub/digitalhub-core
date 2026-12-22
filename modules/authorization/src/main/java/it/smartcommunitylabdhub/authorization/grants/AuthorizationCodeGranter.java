@@ -22,6 +22,8 @@
 
 package it.smartcommunitylabdhub.authorization.grants;
 
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrorException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.model.AuthorizationRequest;
 import it.smartcommunitylabdhub.authorization.model.TokenRequest;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
@@ -40,6 +42,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -122,28 +125,31 @@ public class AuthorizationCodeGranter implements TokenGranter {
         //sanity check
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
         if (!type().getValue().equals(grantType)) {
-            throw new IllegalArgumentException("invalid grant type");
+            throw TokenErrors.unsupportedGrantType("invalid grant type");
         }
 
         String code = parameters.get(OAuth2ParameterNames.CODE);
         if (!StringUtils.hasText(code)) {
-            throw new IllegalArgumentException("Invalid or missing code");
+            throw TokenErrors.invalidRequest("missing code");
         }
 
         //secret auth
         String cid = parameters.get(OAuth2ParameterNames.CLIENT_ID);
-        if (cid == null || !clientId.equals(cid)) {
-            throw new IllegalArgumentException("invalid or missing client_id");
+        if (cid == null) {
+            throw TokenErrors.invalidRequest("missing client_id");
+        }
+        if (!cid.equals(clientId)) {
+            throw TokenErrors.invalidClient("invalid client_id");
         }
 
         String cSecret = parameters.get(OAuth2ParameterNames.CLIENT_SECRET);
-        if (cSecret != null && !clientSecret.equals(cSecret)) {
+        if (cSecret != null && !cSecret.equals(clientSecret)) {
             throw new InsufficientAuthenticationException("Invalid client authentication");
         }
 
         String redirectUri = parameters.get(OAuth2ParameterNames.REDIRECT_URI);
         if (redirectUri == null) {
-            throw new IllegalArgumentException("invalid or missing redirect_uri");
+            throw TokenErrors.invalidRequest("missing redirect_uri");
         }
 
         String codeVerifier = parameters.get(PkceParameterNames.CODE_VERIFIER);
@@ -162,17 +168,17 @@ public class AuthorizationCodeGranter implements TokenGranter {
         //recover request from key
         AuthorizationRequest request = requestStore.find(tokenRequest);
         if (request == null) {
-            throw new IllegalArgumentException("invalid request");
+            throw TokenErrors.invalidGrant("invalid code");
         }
 
         if (!request.getClientId().equals(cid) || !request.getRedirectUri().equals(redirectUri)) {
             //mismatch
-            throw new IllegalArgumentException("invalid request");
+            throw TokenErrors.invalidGrant("invalid code");
         }
 
         //check code
         if (!code.equals(request.getCode())) {
-            throw new IllegalArgumentException("invalid request");
+            throw TokenErrors.invalidGrant("invalid code");
         }
 
         //check PKCE
@@ -180,11 +186,16 @@ public class AuthorizationCodeGranter implements TokenGranter {
         String codeChallengeMethod = request.getCodeChallengeMethod();
 
         if (codeChallengeMethod != null && !"S256".equals(codeChallengeMethod)) {
-            throw new IllegalArgumentException("invalid code challenge method");
+            throw TokenErrors.invalidGrant("invalid code challenge method");
         }
 
         if (StringUtils.hasText(codeVerifier) && !StringUtils.hasText(codeChallenge)) {
-            throw new IllegalArgumentException("invalid code challenge");
+            throw TokenErrors.invalidGrant("invalid code challenge");
+        }
+
+        //a challenge sent with the authorization request *must* be verified (RFC 7636 §4.6), client secret or not
+        if (StringUtils.hasText(codeChallenge) && !StringUtils.hasText(codeVerifier)) {
+            throw TokenErrors.invalidGrant("missing code verifier");
         }
 
         if (
@@ -193,7 +204,7 @@ public class AuthorizationCodeGranter implements TokenGranter {
             !createS256Hash(codeVerifier).equals(codeChallenge)
         ) {
             //invalid verifier
-            throw new IllegalArgumentException("invalid code verifier");
+            throw TokenErrors.invalidGrant("invalid code verifier");
         }
 
         //space separated (RFC 6749 §3.3)
@@ -210,20 +221,23 @@ public class AuthorizationCodeGranter implements TokenGranter {
         UserAuthentication user = requestStore.consume(tokenRequest);
         if (user == null) {
             //concurrently consumed?
-            throw new IllegalArgumentException("invalid request");
+            throw TokenErrors.invalidGrant("invalid code");
         }
 
         log.debug("auth code token request for {}", cid);
 
         try {
             if (!user.isAuthenticated()) {
-                throw new IllegalArgumentException("invalid auth");
+                throw TokenErrors.invalidGrant("invalid code");
             }
 
             //generate full credentials + new refresh
             return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
+        } catch (TokenErrorException | AuthenticationServiceException e) {
+            //grant errors as they are, internal failures are not a rejected grant
+            throw e;
         } catch (AuthenticationException ae) {
-            throw new IllegalArgumentException("invalid request");
+            throw TokenErrors.invalidGrant("invalid code");
         }
     }
 

@@ -26,6 +26,7 @@ package it.smartcommunitylabdhub.core.config;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.config.KeyStoreConfig;
+import it.smartcommunitylabdhub.authorization.controllers.TokenEndpoint;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
@@ -250,9 +251,9 @@ public class SecurityConfig {
         //enable basic if required (client auth)
         //NOTE: configure first to avoid injecting user auth manager for basic
         if (StringUtils.hasText(clientId) && StringUtils.hasText(clientSecret)) {
-            //client basic auth flow
+            //client basic auth flow: a failed client authentication is an invalid_client token error (RFC 6749 §5.2)
             securityChain
-                .httpBasic(basic -> basic.authenticationEntryPoint(new Http403ForbiddenEntryPoint()))
+                .httpBasic(basic -> basic.authenticationEntryPoint(TokenEndpoint.clientAuthenticationEntryPoint()))
                 .userDetailsService(userDetailsService(clientId, clientSecret));
         }
 

@@ -8,6 +8,8 @@ package it.smartcommunitylabdhub.authorization.grants;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrorException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
@@ -21,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -101,7 +104,7 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
     @Override
     public TokenResponse grant(@NotNull Map<String, String> parameters, Authentication authentication) {
         if (verifier == null || authenticationManager == null) {
-            throw new UnsupportedOperationException();
+            throw TokenErrors.unsupportedGrantType("password grant not enabled");
         }
 
         //public client: if provided, client authentication *must* match
@@ -114,18 +117,21 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
         //sanity check
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
         if (!type().getValue().equals(grantType)) {
-            throw new IllegalArgumentException("invalid grant type");
+            throw TokenErrors.unsupportedGrantType("invalid grant type");
         }
 
         String cid = parameters.get(OAuth2ParameterNames.CLIENT_ID);
-        if (cid == null || !cid.equals(clientId)) {
-            throw new IllegalArgumentException("invalid or missing client_id");
+        if (cid == null) {
+            throw TokenErrors.invalidRequest("missing client_id");
+        }
+        if (!cid.equals(clientId)) {
+            throw TokenErrors.invalidClient("invalid client_id");
         }
 
         String username = parameters.get(OAuth2ParameterNames.USERNAME);
         String password = parameters.get(OAuth2ParameterNames.PASSWORD);
         if (!StringUtils.hasText(username) || !StringUtils.hasText(password)) {
-            throw new IllegalArgumentException("invalid or missing username or password");
+            throw TokenErrors.invalidRequest("missing username or password");
         }
 
         //space separated (RFC 6749 §3.3)
@@ -143,15 +149,18 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
         try {
             Authentication auth = verifier.authenticate(new UsernamePasswordAuthenticationToken(username, password));
             if (auth == null || !auth.isAuthenticated()) {
-                throw new IllegalArgumentException("invalid username or password");
+                throw TokenErrors.invalidGrant("invalid username or password");
             }
 
             //login: resolve the identity from the user record
             UserAuthentication user = authenticationManager.authenticate(auth);
 
             return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
+        } catch (TokenErrorException | AuthenticationServiceException e) {
+            //grant errors as they are, internal failures are not a rejected grant
+            throw e;
         } catch (AuthenticationException e) {
-            throw new IllegalArgumentException("invalid username or password");
+            throw TokenErrors.invalidGrant("invalid username or password");
         }
     }
 

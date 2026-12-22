@@ -24,6 +24,9 @@ package it.smartcommunitylabdhub.authorization.grants;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrorException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.model.RefreshToken;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
@@ -39,6 +42,7 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -91,17 +95,20 @@ public class RefreshTokenGranter implements TokenGranter {
         //sanity check
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
         if (!type().getValue().equals(grantType)) {
-            throw new IllegalArgumentException("invalid grant type");
+            throw TokenErrors.unsupportedGrantType("invalid grant type");
         }
 
         String token = parameters.get(OAuth2ParameterNames.REFRESH_TOKEN);
         if (token == null) {
-            throw new IllegalArgumentException("invalid or missing refresh_token");
+            throw TokenErrors.invalidRequest("missing refresh_token");
         }
 
         String cid = parameters.get(OAuth2ParameterNames.CLIENT_ID);
-        if (cid == null || !clientId.equals(cid)) {
-            throw new IllegalArgumentException("invalid or missing client_id");
+        if (cid == null) {
+            throw TokenErrors.invalidRequest("missing client_id");
+        }
+        if (!cid.equals(clientId)) {
+            throw TokenErrors.invalidClient("invalid client_id");
         }
 
         log.debug("refresh token request for {}", cid);
@@ -110,11 +117,20 @@ public class RefreshTokenGranter implements TokenGranter {
         }
 
         try {
-            // Consume refresh token
-            RefreshToken refreshToken = jwtTokenService.consume(token);
+            // Consume refresh token: unknown, already used or expired tokens are rejected
+            RefreshToken refreshToken;
+            try {
+                refreshToken = jwtTokenService.consume(token);
+            } catch (JwtTokenServiceException e) {
+                if (e.isStoreFailure()) {
+                    //failure of core, not a rejected token: the client keeps it
+                    throw e;
+                }
+                throw TokenErrors.invalidGrant(e.getMessage());
+            }
             String username = refreshToken.getUser();
             if (!StringUtils.hasText(username)) {
-                throw new IllegalArgumentException("invalid token");
+                throw TokenErrors.invalidGrant("invalid refresh_token");
             }
 
             //never wider than the stored scopes (RFC 6749 §6)
@@ -128,8 +144,12 @@ public class RefreshTokenGranter implements TokenGranter {
 
             //new access token + new refresh
             return tokenService.generateAccessToken(user, withCredentials, true, false, withTokens, withMcp);
+        } catch (TokenErrorException | AuthenticationServiceException e) {
+            //grant errors as they are, internal failures are not a rejected grant
+            throw e;
         } catch (AuthenticationException ae) {
-            throw new IllegalArgumentException("invalid or missing refresh_token");
+            //user no longer valid
+            throw TokenErrors.invalidGrant("invalid refresh_token");
         }
     }
 

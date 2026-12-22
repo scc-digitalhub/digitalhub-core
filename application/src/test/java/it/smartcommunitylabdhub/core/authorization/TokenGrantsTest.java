@@ -28,9 +28,9 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
+import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.components.JWKSetKeyStore;
 import it.smartcommunitylabdhub.authorization.controllers.TokenEndpoint;
-import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
 import it.smartcommunitylabdhub.authorization.grants.AuthorizationCodeGranter;
 import it.smartcommunitylabdhub.authorization.grants.ClientCredentialsGranter;
 import it.smartcommunitylabdhub.authorization.grants.PasswordGranter;
@@ -49,7 +49,6 @@ import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntitySe
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.authorization.services.CredentialsServiceImpl;
 import it.smartcommunitylabdhub.authorization.services.JwtTokenService;
-import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
@@ -71,6 +70,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.context.MessageSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -83,6 +83,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
@@ -155,8 +157,7 @@ class TokenGrantsTest {
         upstream = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         upstreamIssuer = "http://localhost:" + upstream.getAddress().getPort();
 
-        String discovery =
-            "{\"issuer\":\"" + upstreamIssuer + "\",\"jwks_uri\":\"" + upstreamIssuer + "/jwks\"}";
+        String discovery = "{\"issuer\":\"" + upstreamIssuer + "\",\"jwks_uri\":\"" + upstreamIssuer + "/jwks\"}";
         String jwks = new JWKSet(upstreamKey.toPublicJWK()).toString();
 
         upstream.createContext("/.well-known/openid-configuration", exchange -> respond(exchange, discovery));
@@ -191,13 +192,13 @@ class TokenGrantsTest {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         jdbc.execute(
             "CREATE TABLE refresh_tokens (id VARCHAR(255) NOT NULL PRIMARY KEY, _user VARCHAR(255), " +
-            "issued_at TIMESTAMP, expires_at TIMESTAMP, token VARCHAR(255) NOT NULL UNIQUE, scope VARCHAR(255), " +
-            "ip_addr VARCHAR(255))"
+                "issued_at TIMESTAMP, expires_at TIMESTAMP, token VARCHAR(255) NOT NULL UNIQUE, scope VARCHAR(255), " +
+                "ip_addr VARCHAR(255))"
         );
         jdbc.execute(
             "CREATE TABLE personal_access_tokens (id VARCHAR(255) NOT NULL PRIMARY KEY, name VARCHAR(255), " +
-            "_user VARCHAR(255), issued_at TIMESTAMP, expires_at TIMESTAMP, token VARCHAR(255) NOT NULL UNIQUE, " +
-            "scope VARCHAR(255), ip_addr VARCHAR(255))"
+                "_user VARCHAR(255), issued_at TIMESTAMP, expires_at TIMESTAMP, token VARCHAR(255) NOT NULL UNIQUE, " +
+                "scope VARCHAR(255), ip_addr VARCHAR(255))"
         );
 
         //users table created by the repository itself
@@ -322,7 +323,14 @@ class TokenGrantsTest {
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER");
         //no api scope on the token: the full api
-        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens", "mcp", "api");
+        assertThat(user.getScopes()).containsExactlyInAnyOrder(
+            "openid",
+            "profile",
+            "offline_access",
+            "tokens",
+            "mcp",
+            "api"
+        );
         verify(userRepository, never()).merge(anyString(), any());
     }
 
@@ -347,7 +355,7 @@ class TokenGrantsTest {
             "wrong"
         );
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_GRANT, () -> token(params, publicClient()));
         assertThat(userRepository.find(BASIC_USER)).isNull();
     }
 
@@ -364,7 +372,7 @@ class TokenGrantsTest {
             BASIC_PASSWORD
         );
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_CLIENT, () -> token(params, publicClient()));
     }
 
     /*
@@ -439,10 +447,17 @@ class TokenGrantsTest {
         assertThat(user.getName()).isEqualTo(BASIC_USER);
         assertThat(authorities(user)).contains("ROLE_USER", "ops");
         //no scope requested: all the stored ones, the full api
-        assertThat(user.getScopes()).containsExactlyInAnyOrder("openid", "profile", "offline_access", "tokens", "mcp", "api");
+        assertThat(user.getScopes()).containsExactlyInAnyOrder(
+            "openid",
+            "profile",
+            "offline_access",
+            "tokens",
+            "mcp",
+            "api"
+        );
 
         //consumed
-        assertThrows(JwtTokenServiceException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_GRANT, () -> token(params, publicClient()));
     }
 
     @Test
@@ -458,7 +473,7 @@ class TokenGrantsTest {
             first.refreshToken()
         );
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_CLIENT, () -> token(params, publicClient()));
     }
 
     /*
@@ -489,7 +504,7 @@ class TokenGrantsTest {
         assertThat(api(response.accessToken()).getName()).isEqualTo("dave");
 
         //code consumed
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_GRANT, () -> token(params, publicClient()));
     }
 
     @Test
@@ -509,7 +524,7 @@ class TokenGrantsTest {
             "a-wrong-code-verifier-for-this-request"
         );
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_GRANT, () -> token(params, publicClient()));
     }
 
     @Test
@@ -585,7 +600,7 @@ class TokenGrantsTest {
 
         Map<String, String> params = exchangeParams(subject, ACCESS_TOKEN_TYPE, ACCESS_TOKEN_TYPE, "openid");
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_REQUEST, () -> token(params, publicClient()));
         assertThat(userRepository.find("erin")).isNull();
     }
 
@@ -595,7 +610,7 @@ class TokenGrantsTest {
 
         Map<String, String> params = exchangeParams(subject, ACCESS_TOKEN_TYPE, PAT_TYPE, "openid");
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_REQUEST, () -> token(params, publicClient()));
     }
 
     @Test
@@ -617,7 +632,12 @@ class TokenGrantsTest {
         //never wider than the stored scopes: no credentials, no refresh, no token management
         assertThat(response.scope()).isEqualTo("openid profile");
         assertThat(api(response.accessToken()).getName()).isEqualTo("frank");
-        assertThat(api(response.accessToken()).getScopes()).containsExactlyInAnyOrder("openid", "profile", "api", "mcp");
+        assertThat(api(response.accessToken()).getScopes()).containsExactlyInAnyOrder(
+            "openid",
+            "profile",
+            "api",
+            "mcp"
+        );
     }
 
     @Test
@@ -643,7 +663,7 @@ class TokenGrantsTest {
 
         Map<String, String> params = exchangeParams(login.accessToken(), ACCESS_TOKEN_TYPE, PAT_TYPE, "openid");
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_REQUEST, () -> token(params, publicClient()));
         assertThat(jwtTokenService.findPersonalAccessTokens("dave")).isEmpty();
     }
 
@@ -658,7 +678,7 @@ class TokenGrantsTest {
             "openid"
         );
 
-        assertThrows(IllegalArgumentException.class, () -> token(params, publicClient()));
+        assertTokenError(OAuth2ErrorCodes.INVALID_REQUEST, () -> token(params, publicClient()));
     }
 
     /*
@@ -691,6 +711,12 @@ class TokenGrantsTest {
     @SuppressWarnings("unchecked")
     private static Tokens tokens(TokenResponse response) {
         return new Tokens(new ObjectMapper().convertValue(response, Map.class));
+    }
+
+    //token endpoint error (RFC 6749 §5.2) with the given code
+    private static void assertTokenError(String code, Executable call) {
+        OAuth2AuthenticationException e = assertThrows(OAuth2AuthenticationException.class, call);
+        assertThat(e.getError().getErrorCode()).isEqualTo(code);
     }
 
     private Tokens token(Map<String, String> parameters, Authentication client) {

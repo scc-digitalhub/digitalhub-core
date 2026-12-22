@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.authorization.exceptions;
 
+import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+
 public class JwtTokenServiceException extends RuntimeException {
 
     public JwtTokenServiceException(String message, Throwable cause) {
@@ -31,5 +33,12 @@ public class JwtTokenServiceException extends RuntimeException {
 
     public JwtTokenServiceException(String message) {
         super(message);
+    }
+
+    /**
+     * A failure of the token store (the cause), not a rejected token
+     */
+    public boolean isStoreFailure() {
+        return getCause() instanceof StoreException;
     }
 }

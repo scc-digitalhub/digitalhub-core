@@ -24,6 +24,7 @@ package it.smartcommunitylabdhub.authorization.grants;
 
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
@@ -110,7 +111,7 @@ public class ClientCredentialsGranter implements TokenGranter {
         //sanity check
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
         if (!type().getValue().equals(grantType)) {
-            throw new IllegalArgumentException("invalid grant type");
+            throw TokenErrors.unsupportedGrantType("invalid grant type");
         }
 
         //space separated (RFC 6749 §3.3)

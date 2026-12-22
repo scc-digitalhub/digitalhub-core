@@ -23,23 +23,38 @@
 
 package it.smartcommunitylabdhub.authorization.controllers;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrorException;
+import it.smartcommunitylabdhub.authorization.exceptions.TokenErrors;
 import it.smartcommunitylabdhub.authorization.grants.TokenGranter;
 import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
+import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.CurrentSecurityContext;
 import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -53,6 +68,8 @@ public class TokenEndpoint implements InitializingBean {
     public static final String TOKEN_URL = "/auth/token";
     public static final String TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
     public static final String ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+    //not a token endpoint code in RFC 6749, used for failures of core as Spring Authorization Server does
+    public static final String SERVER_ERROR = OAuth2ErrorCodes.SERVER_ERROR;
 
     @Value("${jwt.client-id}")
     private String clientId;
@@ -105,7 +122,6 @@ public class TokenEndpoint implements InitializingBean {
         // }
     }
 
-    //TODO add errorHandling
     @RequestMapping(value = TOKEN_URL, method = { RequestMethod.POST, RequestMethod.GET })
     public TokenResponse token(
         @RequestParam Map<String, String> parameters,
@@ -124,6 +140,9 @@ public class TokenEndpoint implements InitializingBean {
 
         //select flow
         String grantType = parameters.get(OAuth2ParameterNames.GRANT_TYPE);
+        if (!StringUtils.hasText(grantType)) {
+            throw TokenErrors.invalidRequest("missing grant_type");
+        }
         log.debug("token request for {}", grantType);
         if (log.isTraceEnabled()) {
             log.trace("authentication name {}", authentication.getName());
@@ -148,12 +167,130 @@ public class TokenEndpoint implements InitializingBean {
         //     return tokenExchange(parameters, authentication);
         // }
 
-        throw new IllegalArgumentException("invalid or unsupported grant type");
+        throw TokenErrors.unsupportedGrantType("unsupported grant type");
     }
 
+    /*
+     * Error responses (RFC 6749 §5.2): JSON with the error code, 400 or 401 for
+     * invalid_client, 500 server_error for failures of core itself (never a rejected
+     * grant: clients would drop a valid credential), never cached. Handled here so
+     * the rest of the API keeps its own error format.
+     */
+
+    private static final ObjectMapper ERROR_MAPPER = new ObjectMapper();
+    private static final String BASIC_PREFIX = "Basic ";
+
+    /**
+     * Entry point for the token filter chain: client authentication via the
+     * Authorization header failed, answered as invalid_client like the errors of
+     * the endpoint
+     */
+    public static AuthenticationEntryPoint clientAuthenticationEntryPoint() {
+        return (request, response, authException) -> {
+            OAuth2Error error = new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT, "invalid client authentication", null);
+            HttpHeaders headers = errorHeaders(error, request);
+            headers.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
+            response.setStatus(errorStatus(error).value());
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.getWriter().write(ERROR_MAPPER.writeValueAsString(errorBody(error)));
+        };
+    }
+
+    //errors raised by the granters
+    @ExceptionHandler(TokenErrorException.class)
+    public ResponseEntity<Map<String, String>> handleTokenError(TokenErrorException ex, HttpServletRequest request) {
+        return errorResponse(ex.getError(), request);
+    }
+
+    //errors of Spring's providers (ex. invalid_token from a bearer token verifier) are about the presented grant
+    @ExceptionHandler(OAuth2AuthenticationException.class)
+    public ResponseEntity<Map<String, String>> handleOAuth2Exception(
+        OAuth2AuthenticationException ex,
+        HttpServletRequest request
+    ) {
+        return errorResponse(
+            new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, ex.getError().getDescription(), null),
+            request
+        );
+    }
+
+    //client authentication failed
+    @ExceptionHandler(InsufficientAuthenticationException.class)
+    public ResponseEntity<Map<String, String>> handleClientException(
+        InsufficientAuthenticationException ex,
+        HttpServletRequest request
+    ) {
+        return errorResponse(new OAuth2Error(OAuth2ErrorCodes.INVALID_CLIENT, ex.getMessage(), null), request);
+    }
+
+    //token service failures (store, signing) are failures of core: rejected tokens are mapped by the granters
     @ExceptionHandler(JwtTokenServiceException.class)
-    public ResponseEntity<String> handleServiceException(JwtTokenServiceException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+    public ResponseEntity<Map<String, String>> handleServiceException(
+        JwtTokenServiceException ex,
+        HttpServletRequest request
+    ) {
+        log.error("token service error: {}", ex.getMessage(), ex);
+        return errorResponse(new OAuth2Error(SERVER_ERROR, "token service error", null), request);
+    }
+
+    //internal failures of Spring's providers (ex. upstream keys not reachable)
+    @ExceptionHandler(AuthenticationServiceException.class)
+    public ResponseEntity<Map<String, String>> handleAuthenticationServiceException(
+        AuthenticationServiceException ex,
+        HttpServletRequest request
+    ) {
+        log.error("authentication service error: {}", ex.getMessage(), ex);
+        return errorResponse(new OAuth2Error(SERVER_ERROR, "authentication service error", null), request);
+    }
+
+    private static ResponseEntity<Map<String, String>> errorResponse(OAuth2Error error, HttpServletRequest request) {
+        return ResponseEntity.status(errorStatus(error))
+            .headers(errorHeaders(error, request))
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(errorBody(error));
+    }
+
+    private static Map<String, String> errorBody(OAuth2Error error) {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("error", error.getErrorCode());
+        if (StringUtils.hasText(error.getDescription())) {
+            body.put("error_description", error.getDescription());
+        }
+        if (StringUtils.hasText(error.getUri())) {
+            body.put("error_uri", error.getUri());
+        }
+        return body;
+    }
+
+    private static HttpStatus errorStatus(OAuth2Error error) {
+        if (OAuth2ErrorCodes.INVALID_CLIENT.equals(error.getErrorCode())) {
+            return HttpStatus.UNAUTHORIZED;
+        }
+        if (SERVER_ERROR.equals(error.getErrorCode())) {
+            return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        return HttpStatus.BAD_REQUEST;
+    }
+
+    private static HttpHeaders errorHeaders(OAuth2Error error, HttpServletRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setCacheControl(CacheControl.noStore());
+        headers.setPragma("no-cache");
+
+        //challenge only a client which authenticated via Basic (the only client authentication scheme):
+        //a challenge to a browser opens a login dialog
+        if (OAuth2ErrorCodes.INVALID_CLIENT.equals(error.getErrorCode())) {
+            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (
+                authorization != null &&
+                authorization.regionMatches(true, 0, BASIC_PREFIX, 0, BASIC_PREFIX.length())
+            ) {
+                headers.set(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"" + TOKEN_URL + "\"");
+            }
+        }
+
+        return headers;
     }
     // private TokenResponse refreshToken(Map<String, String> parameters, Authentication authentication) {
     //     if (refreshTokenAuthProvider == null) {

@@ -99,13 +99,25 @@ Access tokens carry the user, the granted scopes (`scope` claim, space separated
 
 | Grant | Input | Notes |
 |---|---|---|
-| `authorization_code` | code from `/auth/authorize`, PKCE or client secret | upstream OIDC only |
+| `authorization_code` | code from `/auth/authorize`, PKCE or client secret | upstream OIDC only; a `code_challenge` sent to `/auth/authorize` always requires the `code_verifier`, client secret or not |
 | `password` | `username`, `password`, `client_id` | basic only |
 | `refresh_token` | refresh token, `client_id` | a new access and refresh token |
 | `client_credentials` | client id and secret (`jwt.client-id`, `jwt.client-secret`) | acts as the client user (`ROLE_ADMIN`, assigned at startup) |
 | `token-exchange` | `subject_token` + `subject_token_type` | upstream access token or PAT → access token; never issues a PAT, core access tokens are refused |
 
 The token response carries the granted scopes (`scope`): they may differ from the requested ones.
+
+Errors follow RFC 6749 §5.2: a JSON body with `error` and `error_description`, `Cache-Control: no-store`, handled by `TokenEndpoint` itself (the rest of the API keeps its own error format). Granters throw them via `TokenErrors`; a failed Basic client authentication is answered the same way by the token filter chain (`TokenEndpoint.clientAuthenticationEntryPoint`).
+
+| `error` | Status | When |
+|---|---|---|
+| `invalid_request` | 400 | a missing or malformed parameter (`grant_type`, `client_id`, `code`, `redirect_uri`, `refresh_token`, `username`/`password`, `subject_token`, unsupported token types); for token exchange also a subject token not verified, expired or issued by core (RFC 8693 §2.2.2) |
+| `invalid_client` | 401 | client authentication failed (wrong Basic credentials, wrong client secret, no secret nor PKCE), or a `client_id` other than the configured one; `WWW-Authenticate: Basic` only when the client authenticated with Basic (a challenge to a browser would open a login dialog) |
+| `invalid_grant` | 400 | the grant is not valid: wrong username or password, a refresh token unknown, already used or expired, a user no longer valid, an authorization code or PKCE verifier not matching or missing |
+| `unsupported_grant_type` | 400 | a grant type unknown or not enabled |
+| `server_error` | 500 | a failure of core, never of the presented credential: token store, signing, upstream keys not reachable. Not a token endpoint code in RFC 6749, used as Spring Authorization Server does |
+
+Clients tell a rejected credential (`invalid_grant`: log in again) from a transient failure (5xx, network: retry) by the `error` code and status only: a failure of core never answers `invalid_grant`, so a client never drops a refresh token that is still valid. Token service failures carry the store error as cause (`JwtTokenServiceException.isStoreFailure`), which granters pass through instead of rejecting the token.
 
 ### Scopes
 

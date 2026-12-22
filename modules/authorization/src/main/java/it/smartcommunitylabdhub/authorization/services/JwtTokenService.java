@@ -297,9 +297,13 @@ public class JwtTokenService implements InitializingBean {
                     );
 
                     return principal;
-                } catch (StoreException | JwtTokenServiceException e) {
+                } catch (StoreException e) {
+                    //a failure of the store, not a rejected token: keep the cause
                     log.debug("error introspecting personal access token", e);
-                    throw new JwtTokenServiceException(e.getMessage());
+                    throw new JwtTokenServiceException(e.getMessage(), e);
+                } catch (JwtTokenServiceException e) {
+                    log.debug("error introspecting personal access token", e);
+                    throw e;
                 }
             }
         };
@@ -520,6 +524,11 @@ public class JwtTokenService implements InitializingBean {
         }
     }
 
+    /**
+     * Consume a refresh token. A token unknown, already used or expired is rejected with a
+     * {@link JwtTokenServiceException}; a failure of the store carries its cause, see
+     * {@link JwtTokenServiceException#isStoreFailure()}
+     */
     @Transactional(dontRollbackOn = { PessimisticLockingFailureException.class, SQLTimeoutException.class })
     public @NotNull RefreshToken consume(String refreshToken) {
         // try {
@@ -563,7 +572,8 @@ public class JwtTokenService implements InitializingBean {
             //     throw new JwtTokenServiceException("Error verifying JWT token", e);
             // }
         } catch (StoreException e) {
-            throw new JwtTokenServiceException(e.getMessage());
+            //a failure of the store, not a rejected token: keep the cause
+            throw new JwtTokenServiceException(e.getMessage(), e);
         }
     }
 
