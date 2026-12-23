@@ -49,7 +49,7 @@ public class EntityAuditEvent<T extends Serializable, E extends BaseDTO> extends
 Every field is required: an event with nothing to add carries an empty payload record. Events and targets are immutable, in `it.smartcommunitylabdhub.commons.audit`, and their constructors reject a missing field (blank strings included): the producer gets the error while building the event, before publishing.
 
 - **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.issue`). It is the identity of the event for sinks and consumers, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
-- **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation with no entity (a file uploaded to the project store, an upload before the object exists) targets the project.
+- **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation on an object not stored yet (an upload before create) targets that object by type and id (see "File events").
 - **`result`**: the outcome of the audited operation, as a free string (`ok`, `error: <message>`, `rejected: <reason>`). It answers "did it happen", never "what did the operation report": a run reporting COMPLETED through a rejected callback has result `rejected`, and COMPLETED goes in the payload.
 - **`payload`**: what else describes this operation, as a serializable value. Its content is decided per event type.
 
@@ -213,7 +213,7 @@ The verifiability extension truncates `time` to the second: the full timestamp i
 The trail must survive erasure requests (GDPR) while staying verifiable. Erasing data from a chained record would break the chain. So **no personal data enters the chain**:
 
 - actor and owner, and the id of a target that is a user, are **opaque user ids** from the core user record, never usernames;
-- payloads and results carry ids only (see "Rules for producers").
+- payloads and results carry ids only (see "Rules for producers"), with the names users give to objects and files (entity names, file paths): they are what a trail must show, and are accepted as such.
 
 The one exception is chosen by the admin: entity content in `full` form (see "Entity events") puts the objects, with their personal data, into the chain, and erasure can no longer reach them. The default (`digest`) keeps the rule.
 
@@ -270,7 +270,7 @@ audit:
 | tokens (access, refresh, personal access) | `token.issue`, `token.revoke` |
 | users | `user.login`, `user.create`, `user.delete` |
 | secret values | `secret.read`, `secret.write` |
-| files | `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.download_url`, `files.delete` |
+| files (links issued, folders removed) | `files.download_url`, `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.delete` |
 | integrity | `audit.checkpoint` |
 
 Not recorded: status writes for progress and metrics, repository events (`EntityEvent`), runtime callbacks, single parts of multipart uploads.
@@ -314,6 +314,28 @@ A `full` payload past `max-payload-size` is recorded as `digest`, with a warning
 - reads and writes of the values as `secret.read` and `secret.write`, one per secret, in `getSecretData(id)` and `storeSecretData(id, value)`: the calls for a project with a list of names go through them, so a run reading three secrets records three `secret.read`, in the trace of the action that builds the run. The initiator is the actor of that action, or its owner for asynchronous work.
 
 `secret.read` and `secret.write` target the secret, with payload `{ name, provider }` (the provider of the spec): never the value, its length or a hash of it (a short value is found again from its hash). **Only successful reads and writes are recorded**: authorization happens before the service, so what fails inside it (provider missing or failing, invalid names) is operational and logged, and a failed read handed nothing out. Names that match no secret are not recorded.
+
+### File events
+
+Core records the **links it issues** and the folders it removes. Presigned links are signed inside core with the credentials of the user (not a `credentials.issue`: they never leave core); the link is the grant, so the event records what was granted (path, expiry), never the link. Clients writing to the store with their own keys ask core for nothing and leave no `files.*` event: their uploads show as the `entity.perform` (upload) and the transition to `READY` of the object.
+
+Published by `BaseFilesService` (`component-files`), for every entity type and for extensions, whatever the caller:
+
+| type | method | when |
+|---|---|---|
+| `files.download_url` | `downloadFileAsUrl` (object, or a path in it) | a link issued |
+| `files.upload_url` | `uploadFileAsUrl` | a link issued: a call without a file name returns the folder only, not recorded |
+| `files.upload_start` | `startMultiPartUpload` | a multipart upload started |
+| `files.upload_complete` | `completeMultiPartUpload` | a multipart upload completed by core |
+| `files.delete` | `BaseFilesFinalizer`, `ProjectChildrenFinalizer` | a folder actually removed: the own folder of a deleted object, the project base. Files kept (not owned, still referenced, outside the layout, malformed base) are not recorded. In the trace of the `entity.delete` |
+
+Not recorded: single parts of multipart uploads, files info (read or stored: a status write of the client).
+
+**Target.** A stored object is the target, through its entity publisher (kind, project in the envelope); `files.delete` of the project base targets the project. An upload before the object exists (pre-create) targets the object to be, `(type, id)`, through the generic publisher, with `project` and `name` in the payload (no envelope project: a known limit). Without an id from the client the folder gets a random id, and that id is the target; a multipart complete without an id targets its `upload_id`, which links it to its start. The random ids may never match an object (the client can create it with another id): a limit of the pre-create flow, to be fixed with it, not by the trail. Uploads of an extension through its parent target the parent, owner of the folder, with the extension name as `name`.
+
+**Payload**: `path` granted (the store path of the info, or the folder removed), `expires_in` (seconds, when the link expires), `upload_id` (multipart). Never the link. Paths are recorded **without credentials** (`PathUtils.withoutCredentials`): user info (`user:password@`) is removed, and for web urls (http, https, ftp, which the http store returns as links themselves) query and fragment (signatures, tokens); object store keys are kept whole.
+
+**Failures**: refusals of the service are recorded as `rejected: <class>`, with the path asked: uploads outside `UPLOADING`, paths outside the allowed folder, invalid paths. Objects not found (nothing to target), store errors and stores returning nothing (nothing granted) are logged, not recorded. Removals are recorded only when done: a store error fails the finalizer, and the delete stays `DELETING`.
 
 ### Identity events
 

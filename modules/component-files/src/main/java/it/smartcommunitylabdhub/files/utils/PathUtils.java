@@ -77,4 +77,41 @@ public final class PathUtils {
         String self = prefix.substring(0, prefix.length() - 1);
         return p.equals(self) || p.startsWith(prefix);
     }
+
+    /**
+     * The path without what may carry credentials, for records (audit): the user info of the authority
+     * ("user:password@") and, for web urls (http, https, ftp), the query and the fragment (signatures, tokens).
+     * Paths of object stores keep their keys whole: "?" and "#" are valid characters there.
+     */
+    public static @Nullable String withoutCredentials(@Nullable String path) {
+        if (path == null) {
+            return null;
+        }
+
+        String p = path;
+        String lower = p.toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("ftp://")) {
+            int query = p.indexOf('?');
+            int fragment = p.indexOf('#');
+            int cut = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
+            if (cut >= 0) {
+                p = p.substring(0, cut);
+            }
+        }
+
+        int scheme = p.indexOf(SCHEME_SEPARATOR);
+        if (scheme >= 0) {
+            int start = scheme + SCHEME_SEPARATOR.length();
+            int end = p.indexOf('/', start);
+            if (end < 0) {
+                end = p.length();
+            }
+            int at = p.lastIndexOf('@', end - 1);
+            if (at >= start) {
+                p = p.substring(0, start) + p.substring(at + 1);
+            }
+        }
+
+        return p;
+    }
 }
