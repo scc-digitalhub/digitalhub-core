@@ -64,7 +64,7 @@ security:
     username-attribute-name: ${DH_AUTH_OIDC_USERNAME:preferred_username}
 ```
 
-Core acts as an OIDC **client** of the IdP. `/auth/authorize` sends the user to the IdP (`/auth/authorization/oidc`, callback `/auth/code/oidc`), then answers the core client with an authorization code; the `authorization_code` grant exchanges it for core tokens. Redirect URIs allowed for the core client: `jwt.redirect-uris`.
+Core acts as an OIDC **client** of the IdP. `/auth/authorize` sends the user to the IdP (`/auth/authorization/oidc`, callback `/auth/code/oidc`), then answers the core client with an authorization code; the `authorization_code` grant exchanges it for core tokens. Redirect URIs allowed for the core client: `jwt.redirect-uris`, each an exact URI or `scheme://host:*` for any port and path on that host (by default `localhost`, `127.0.0.1` and `[::1]` over http, for native clients such as the CLI and IDE agents).
 
 ### Upstream tokens (token exchange)
 

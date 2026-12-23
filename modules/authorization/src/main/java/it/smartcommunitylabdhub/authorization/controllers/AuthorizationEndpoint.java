@@ -226,8 +226,12 @@ public class AuthorizationEndpoint implements InitializingBean {
     }
 
     private boolean matches(String redirectUri) {
-        //simple matcher to authorize requests
-        if (jwtRedirectUris == null || jwtRedirectUris.isEmpty() || redirectUri == null) {
+        return matches(jwtRedirectUris, redirectUri);
+    }
+
+    //simple matcher to authorize requests: exact match, or an entry scheme://host:* allowing any port/path on that host
+    static boolean matches(List<String> allowed, String redirectUri) {
+        if (allowed == null || allowed.isEmpty() || redirectUri == null) {
             return false;
         }
 
@@ -236,7 +240,7 @@ public class AuthorizationEndpoint implements InitializingBean {
             URI uri = new URI(redirectUri);
 
             //exact match
-            Optional<String> exact = jwtRedirectUris
+            Optional<String> exact = allowed
                 .stream()
                 .filter(u -> redirectUri.toLowerCase().equals(u.toLowerCase()))
                 .findFirst();
@@ -244,18 +248,12 @@ public class AuthorizationEndpoint implements InitializingBean {
                 return true;
             }
 
-            //localhost relaxed match: any port/path is valid
-            String localhost = "http://localhost:*";
-            Optional<String> localhostMatch = jwtRedirectUris
-                .stream()
-                .filter(u -> u.toLowerCase().equals(localhost))
-                .findFirst();
-
-            if (localhostMatch.isPresent() && uri.getHost().equals("localhost")) {
-                return true;
+            //relaxed match: any port/path is valid on a host listed as scheme://host:*
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return false;
             }
-
-            return false;
+            String origin = (uri.getScheme() + "://" + uri.getHost() + ":*").toLowerCase();
+            return allowed.stream().anyMatch(u -> u.toLowerCase().equals(origin));
         } catch (URISyntaxException e) {
             //invalid uri
             return false;
