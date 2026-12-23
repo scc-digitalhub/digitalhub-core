@@ -69,7 +69,7 @@ public class K8sJobMonitor extends K8sBaseMonitor<K8sJobRunnable> {
     public K8sJobRunnable refresh(K8sJobRunnable runnable) {
         try {
             log.debug("load job for {}", runnable.getId());
-            V1Job job = framework.get(framework.build(runnable));
+            V1Job job = framework.get(framework.ref(runnable));
 
             if (job == null) {
                 //defensive: the API throws on missing resources

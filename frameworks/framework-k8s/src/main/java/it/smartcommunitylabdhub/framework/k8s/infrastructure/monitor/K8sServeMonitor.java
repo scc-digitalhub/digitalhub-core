@@ -81,8 +81,8 @@ public class K8sServeMonitor extends K8sBaseMonitor<K8sServeRunnable> {
     @Override
     public K8sServeRunnable refresh(K8sServeRunnable runnable) {
         try {
-            V1Deployment deployment = deploymentFramework.get(serveFramework.buildDeployment(runnable));
-            V1Service service = serveFramework.get(serveFramework.build(runnable));
+            V1Deployment deployment = deploymentFramework.get(serveFramework.refDeployment(runnable));
+            V1Service service = serveFramework.get(serveFramework.ref(runnable));
 
             // check status
             // if ERROR signal, otherwise let RUNNING
@@ -263,7 +263,7 @@ public class K8sServeMonitor extends K8sBaseMonitor<K8sServeRunnable> {
                 for (String serviceName : runnable.getServiceNames()) {
                     try {
                         //build service with additional name
-                        V1Service additionalService = serveFramework.build(runnable, serviceName);
+                        V1Service additionalService = serveFramework.ref(runnable, serviceName);
                         additionalService = serveFramework.get(additionalService);
                         if (additionalService == null || additionalService.getStatus() == null) {
                             // something is missing, skip

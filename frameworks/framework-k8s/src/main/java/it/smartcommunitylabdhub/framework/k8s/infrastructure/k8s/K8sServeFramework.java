@@ -479,7 +479,7 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
         }
 
         //stop deployment
-        V1Deployment deployment = get(buildDeployment(runnable));
+        V1Deployment deployment = get(refDeployment(runnable));
 
         // if (deployment != null) {
         //     log.info("stop deployment for {}", String.valueOf(deployment.getMetadata().getName()));
@@ -532,7 +532,7 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
         }
 
         //resume deployment
-        V1Deployment deployment = get(buildDeployment(runnable));
+        V1Deployment deployment = get(refDeployment(runnable));
         if (deployment != null) {
             log.info("resume deployment for {}", String.valueOf(deployment.getMetadata().getName()));
             //resume by setting replicas as per spec

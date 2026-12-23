@@ -378,7 +378,7 @@ public class K8sDeploymentFramework extends K8sBaseFramework<K8sDeploymentRunnab
             log.trace("runnable: {}", runnable);
         }
 
-        V1Deployment deployment = get(build(runnable));
+        V1Deployment deployment = get(ref(runnable));
 
         // runnable.setMessage(String.format("deployment %s deleted", deployment.getMetadata().getName()));
         // // //stop by setting replicas to 0
@@ -425,7 +425,7 @@ public class K8sDeploymentFramework extends K8sBaseFramework<K8sDeploymentRunnab
             log.trace("runnable: {}", runnable);
         }
 
-        V1Deployment deployment = get(build(runnable));
+        V1Deployment deployment = get(ref(runnable));
 
         //resume by setting replicas as per spec
         int replicas = Optional.ofNullable(runnable.getReplicas()).orElse(1);

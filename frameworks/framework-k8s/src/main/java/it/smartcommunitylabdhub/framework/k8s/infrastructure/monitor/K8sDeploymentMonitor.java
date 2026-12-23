@@ -71,7 +71,7 @@ public class K8sDeploymentMonitor extends K8sBaseMonitor<K8sDeploymentRunnable> 
     @Override
     public K8sDeploymentRunnable refresh(K8sDeploymentRunnable runnable) {
         try {
-            V1Deployment deployment = framework.get(framework.build(runnable));
+            V1Deployment deployment = framework.get(framework.ref(runnable));
 
             // check status
             // if ERROR signal, otherwise let RUNNING

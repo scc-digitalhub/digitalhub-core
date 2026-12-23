@@ -70,7 +70,7 @@ public class K8sCRMonitor extends K8sBaseMonitor<K8sCRRunnable> {
     public K8sCRRunnable refresh(K8sCRRunnable runnable) {
         try {
             DynamicKubernetesApi dynamicApi = framework.getDynamicKubernetesApi(runnable);
-            DynamicKubernetesObject cr = framework.get(framework.build(runnable), dynamicApi);
+            DynamicKubernetesObject cr = framework.get(framework.ref(runnable), dynamicApi);
 
             // check status
             // if ERROR signal, otherwise let RUNNING
