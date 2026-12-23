@@ -68,7 +68,8 @@ public class K8sWatcherConfig {
         @Value("${kubernetes.namespace}") String namespace,
         @Value("${kubernetes.watchers.threads:2}") int threads,
         @Value("${kubernetes.watchers.quiet-delay:2}") int quietDelay,
-        @Value("${kubernetes.watchers.max-delay:10}") int maxDelay
+        @Value("${kubernetes.watchers.max-delay:10}") int maxDelay,
+        @Value("${kubernetes.watchers.retry-max-delay:300}") int retryMaxDelay
     ) {
         //monitors by framework label
         Map<String, K8sBaseMonitor<?>> monitors = new HashMap<>();
@@ -112,6 +113,7 @@ public class K8sWatcherConfig {
             scheduler,
             coalescer
         );
+        watcher.setRetryMaxDelay(Duration.ofSeconds(retryMaxDelay));
         watcher.start();
 
         return watcher;

@@ -32,7 +32,7 @@ Monitors are observers: they never wait for the runnable turn (`EntityLockManage
 
 A stored runnable that can not be read (ex. after an incompatible change) is an observation too: the monitor publishes it as ERROR and removes the row, so an active run moves to ERROR and its cleanup deletes the resources, instead of the row failing silently on every pass.
 
-Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried.
+Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried. A relist (after a failed list or watch, or an expired resource version) delivers every object again as an update with the same resource version: those are not changes and never refresh. A failed list or watch is retried by the client library after one second, so the watcher backs the retries off (1s doubling, capped by `kubernetes.watchers.retry-max-delay`) and resets on the first real event of the kind.
 
 Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
 

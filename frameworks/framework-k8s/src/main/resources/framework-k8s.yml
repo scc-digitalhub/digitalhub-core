@@ -35,6 +35,8 @@ kubernetes:
     # seconds
     quiet-delay: ${K8S_WATCHERS_QUIET_DELAY:2}
     max-delay: ${K8S_WATCHERS_MAX_DELAY:10}
+    # cap of the backoff between retries of a failed list or watch (seconds)
+    retry-max-delay: ${K8S_WATCHERS_RETRY_MAX_DELAY:300}
   init:
     image: ${K8S_INIT_IMAGE:ghcr.io/scc-digitalhub/digitalhub-core-builder-tool:latest}
     command: "/bin/bash,-c,/app/builder-tool.sh"
