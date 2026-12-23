@@ -1,0 +1,26 @@
+# Values for the DigitalHub proxy chart (github.com/scc-digitalhub/envoy-proxy),
+# installed by up.sh in the runs namespace. Every value is documented in the
+# chart (helm show values oci://ghcr.io/scc-digitalhub/charts/digitalhub-proxy).
+#
+# up.sh adds the values that follow core.env, so that they stay in sync with core:
+#   proxyEndpoint, publicScheme  <- PROXY_URL
+#   localDomain                  <- K8S_NAMESPACE
+#   cors.exactOrigins            <- DH_ENDPOINT (the console origin)
+#   jwt.issuer                   <- DH_ENDPOINT
+#   jwt.audience                 <- DH_NAME
+#   core.host, core.port         <- DH_ENDPOINT (core on the host, resolved by CoreDNS)
+
+# plain http on the host: no TLS, no ingress controller
+publicScheme: http
+
+k8s:
+  replicas: 1
+  # Service only: proxy-nodeport.yaml publishes it on the host (kind-config.yaml)
+  expose: none
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

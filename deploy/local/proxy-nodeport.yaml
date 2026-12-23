@@ -1,0 +1,16 @@
+# Publishes the DigitalHub proxy (installed by up.sh with proxy-values.yaml) on
+# NodePort 30890, mapped to host port 8090 by kind-config.yaml (loopback only).
+# The selector is the chart's (app: <k8s.name>).
+apiVersion: v1
+kind: Service
+metadata:
+  name: platform-proxy-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: platform-proxy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30890
