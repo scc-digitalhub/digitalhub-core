@@ -23,11 +23,17 @@
 
 package it.smartcommunitylabdhub.secrets;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.annotations.common.Identifier;
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.DuplicatedEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
+import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.commons.models.secret.Secret;
 import it.smartcommunitylabdhub.commons.models.specs.Spec;
 import it.smartcommunitylabdhub.commons.repositories.EntityRepository;
@@ -42,8 +48,13 @@ import it.smartcommunitylabdhub.secrets.persistence.SecretEntity;
 import it.smartcommunitylabdhub.secrets.specs.SecretBaseSpec;
 import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
+import java.io.Serializable;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -54,11 +65,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.BindException;
 
 @Service
@@ -84,6 +98,32 @@ public class SecretServiceImpl implements SecretService {
     private SpecValidator validator;
 
     private Map<String, SecretsProvider> providers = new HashMap<>();
+
+    //audit of operations on secrets: none when audit is not configured
+    private EntityAuditPublisher<Secret> entityAuditPublisher;
+
+    //content of the secrets in audit records, set by the admin: digests (default) or the whole object
+    private String auditContent = AUDIT_CONTENT_DIGEST;
+    private long auditMaxPayloadSize = DataSize.ofMegabytes(1).toBytes();
+
+    @Autowired(required = false)
+    public void setEntityAuditPublisher(EntityAuditPublisher<Secret> entityAuditPublisher) {
+        this.entityAuditPublisher = entityAuditPublisher;
+    }
+
+    @Autowired
+    public void setAuditContent(
+        @Value("${audit.entity.content:" + AUDIT_CONTENT_DIGEST + "}") String content,
+        @Value("${audit.queue.max-payload-size:1MB}") DataSize maxPayloadSize
+    ) {
+        if (!AUDIT_CONTENT_DIGEST.equals(content) && !AUDIT_CONTENT_FULL.equals(content)) {
+            throw new IllegalArgumentException(
+                "audit.entity.content must be " + AUDIT_CONTENT_DIGEST + " or " + AUDIT_CONTENT_FULL
+            );
+        }
+        this.auditContent = content;
+        this.auditMaxPayloadSize = maxPayloadSize.toBytes();
+    }
 
     @Autowired(required = false)
     public void setProviders(List<SecretsProvider> providers) {
@@ -220,7 +260,9 @@ public class SecretServiceImpl implements SecretService {
             }
 
             // store in DB, do not create physically the secret
-            return entityRepository.create(dto);
+            Secret res = entityRepository.create(dto);
+            audit(AUDIT_CREATE, res, AUDIT_OK, auditPayload(res, null, true));
+            return res;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -235,11 +277,18 @@ public class SecretServiceImpl implements SecretService {
             //fetch current and merge
             Secret current = entityRepository.get(id);
 
-            //keep spec
-            dto.setSpec(current.getSpec());
+            try {
+                //keep spec
+                dto.setSpec(current.getSpec());
 
-            //update
-            return entityRepository.update(id, dto);
+                //update
+                Secret res = entityRepository.update(id, dto);
+                audit(AUDIT_UPDATE, res, AUDIT_OK, auditPayload(res, current, true));
+                return res;
+            } catch (StoreException | RuntimeException e) {
+                audit(AUDIT_UPDATE, current, auditResult(e), auditPayload(current, null, false));
+                throw e;
+            }
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -252,35 +301,41 @@ public class SecretServiceImpl implements SecretService {
         try {
             Secret secret = findSecret(id);
             if (secret != null) {
-                //read spec and call provider
-                SecretBaseSpec secretSpec = new SecretBaseSpec();
-                secretSpec.configure(secret.getSpec());
+                try {
+                    //read spec and call provider
+                    SecretBaseSpec secretSpec = new SecretBaseSpec();
+                    secretSpec.configure(secret.getSpec());
 
-                String path = secretSpec.getPath();
-                String provider = secretSpec.getProvider();
-                Matcher matcher = PATH_PATTERN.matcher(path);
+                    String path = secretSpec.getPath();
+                    String provider = secretSpec.getProvider();
+                    Matcher matcher = PATH_PATTERN.matcher(path);
 
-                if (
-                    StringUtils.hasText(path) &&
-                    StringUtils.hasText(provider) &&
-                    matcher.matches() &&
-                    providers != null &&
-                    providers.containsKey(provider)
-                ) {
-                    log.debug(
-                        "cascade delete secret data for secret with id {} via provider {}",
-                        String.valueOf(id),
-                        provider
-                    );
+                    if (
+                        StringUtils.hasText(path) &&
+                        StringUtils.hasText(provider) &&
+                        matcher.matches() &&
+                        providers != null &&
+                        providers.containsKey(provider)
+                    ) {
+                        log.debug(
+                            "cascade delete secret data for secret with id {} via provider {}",
+                            String.valueOf(id),
+                            provider
+                        );
 
-                    String key = matcher.group(1);
-                    providers
-                        .get(provider)
-                        .clearSecretData(getSecretPath(provider, getProjectSecretName(secret.getProject()), key));
+                        String key = matcher.group(1);
+                        providers
+                            .get(provider)
+                            .clearSecretData(getSecretPath(provider, getProjectSecretName(secret.getProject()), key));
+                    }
+
+                    //delete the secret
+                    entityRepository.delete(id);
+                } catch (StoreException | RuntimeException e) {
+                    audit(AUDIT_DELETE, secret, auditResult(e), auditPayload(secret, null, false));
+                    throw e;
                 }
-
-                //delete the secret
-                entityRepository.delete(id);
+                audit(AUDIT_DELETE, secret, AUDIT_OK, auditPayload(secret, null, false));
             }
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
@@ -335,6 +390,9 @@ public class SecretServiceImpl implements SecretService {
                     .get(provider)
                     .readSecretData(getSecretPath(provider, getProjectSecretName(secret.getProject()), key));
 
+                //only successful reads: failures are operational, logged
+                audit(AUDIT_SECRET_READ, secret, AUDIT_OK, auditDataPayload(secret, provider));
+
                 return Map.entry(key, value);
             }
 
@@ -371,6 +429,9 @@ public class SecretServiceImpl implements SecretService {
                 providers
                     .get(provider)
                     .writeSecretData(getSecretPath(provider, getProjectSecretName(secret.getProject()), key), value);
+
+                //only successful writes: failures are operational, logged
+                audit(AUDIT_SECRET_WRITE, secret, AUDIT_OK, auditDataPayload(secret, provider));
             } else {
                 throw new StoreException("invalid or unavailable provider");
             }
@@ -462,6 +523,113 @@ public class SecretServiceImpl implements SecretService {
     //     }
     //     return result.isEmpty() ? Map.of() : result;
     // }
+
+    /*
+     * Audit: same events and payloads as the entity services (see BaseEntityServiceImpl), plus reads and writes of
+     * the values, never the values themselves
+     */
+    public static final String AUDIT_CREATE = "entity.create";
+    public static final String AUDIT_UPDATE = "entity.update";
+    public static final String AUDIT_DELETE = "entity.delete";
+    public static final String AUDIT_SECRET_READ = "secret.read";
+    public static final String AUDIT_SECRET_WRITE = "secret.write";
+    public static final String AUDIT_OK = "ok";
+    public static final String AUDIT_CONTENT_DIGEST = "digest";
+    public static final String AUDIT_CONTENT_FULL = "full";
+
+    //digests: CBOR with map keys sorted, so equal content gives equal digests
+    private static final ObjectMapper AUDIT_DIGEST_MAPPER = JacksonMapper.CBOR_OBJECT_MAPPER.copy()
+        .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+    //room in the payload for the other fields of a full record
+    private static final int AUDIT_PAYLOAD_MARGIN = 4096;
+
+    private void audit(String type, @Nullable Secret dto, String result, LinkedHashMap<String, Serializable> payload) {
+        if (entityAuditPublisher != null && dto != null) {
+            //never throws
+            entityAuditPublisher.publish(type, dto, result, payload);
+        }
+    }
+
+    /**
+     * Outcome of a failed operation: the exception class only, messages may hold names and values
+     */
+    private static String auditResult(Throwable e) {
+        boolean rejected =
+            e instanceof IllegalArgumentException ||
+            e instanceof BindException ||
+            e instanceof DuplicatedEntityException ||
+            e instanceof NoSuchEntityException;
+        return (rejected ? "rejected: " : "error: ") + e.getClass().getSimpleName();
+    }
+
+    /**
+     * Name and provider of a secret whose value was read or written
+     */
+    private static LinkedHashMap<String, Serializable> auditDataPayload(@NotNull Secret dto, String provider) {
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("name", dto.getName());
+        payload.put("provider", provider);
+        return payload;
+    }
+
+    /**
+     * Name and state, with the content when asked: the whole object (full, as CBOR) or the digests of metadata,
+     * spec and status (after, and before for updates). A full payload past the size limit is recorded as digests.
+     */
+    private LinkedHashMap<String, Serializable> auditPayload(
+        @NotNull Secret dto,
+        @Nullable Secret before,
+        boolean content
+    ) {
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("name", dto.getName());
+        payload.put("state", StatusFieldAccessor.with(dto.getStatus()).getState());
+        if (!content) {
+            return payload;
+        }
+
+        try {
+            if (AUDIT_CONTENT_FULL.equals(auditContent)) {
+                String entity = Base64.getEncoder().encodeToString(JacksonMapper.CBOR_OBJECT_MAPPER.writeValueAsBytes(dto));
+                if (entity.length() + AUDIT_PAYLOAD_MARGIN <= auditMaxPayloadSize) {
+                    payload.put("content", AUDIT_CONTENT_FULL);
+                    payload.put("entity", entity);
+                    return payload;
+                }
+                log.warn("audit content of secret {} too large, recorded as digests", dto.getId());
+            }
+
+            payload.put("content", AUDIT_CONTENT_DIGEST);
+            if (before != null) {
+                LinkedHashMap<String, Serializable> digests = new LinkedHashMap<>();
+                digests.put("before", auditDigests(before));
+                digests.put("after", auditDigests(dto));
+                payload.put("digests", digests);
+            } else {
+                payload.put("digests", auditDigests(dto));
+            }
+        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+            //no content rather than no record
+            log.error("audit content of secret {} not serialized: {}", dto.getId(), e.getMessage());
+            payload.remove("content");
+        }
+        return payload;
+    }
+
+    private static LinkedHashMap<String, Serializable> auditDigests(Secret dto)
+        throws JsonProcessingException, NoSuchAlgorithmException {
+        LinkedHashMap<String, Serializable> digests = new LinkedHashMap<>();
+        digests.put("metadata", auditDigest(dto.getMetadata()));
+        digests.put("spec", auditDigest(dto.getSpec()));
+        digests.put("status", auditDigest(dto.getStatus()));
+        return digests;
+    }
+
+    private static String auditDigest(@Nullable Map<String, Serializable> map)
+        throws JsonProcessingException, NoSuchAlgorithmException {
+        byte[] bytes = AUDIT_DIGEST_MAPPER.writeValueAsBytes(map != null ? map : Map.of());
+        return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
 
     private String getProjectSecretName(String project) {
         //use only allowed chars in k8s resource names!

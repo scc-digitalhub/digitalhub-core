@@ -264,12 +264,12 @@ audit:
 
 | source | types |
 |---|---|
-| entity services (create, update, delete) | `entity.create`, `entity.update`, `entity.delete` |
+| entity services and the secret service (create, update, delete) | `entity.create`, `entity.update`, `entity.delete` |
 | lifecycle (actions, callbacks) | `entity.perform`, `entity.handle` |
 | credentials (token responses, runs) | `credentials.issue` |
 | tokens (access, refresh, personal access) | `token.issue`, `token.revoke` |
 | users | `user.login`, `user.create`, `user.delete` |
-| secrets | `secret.read`, `secret.write` |
+| secret values | `secret.read`, `secret.write` |
 | files | `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.download_url`, `files.delete` |
 | integrity | `audit.checkpoint` |
 
@@ -305,6 +305,15 @@ Payloads:
 - `full`: `content: "full"`, `entity`: the object as stored, CBOR, Base64. Numbers of any kind are safe inside it, and the chain hashes a string. The previous content is the `entity` of the previous record. **Personal data enters the chain**: free text of the user (descriptions, labels, parameters, code) and the username of the creator (`user`) can never be erased without breaking it. The admin chooses it knowingly.
 
 A `full` payload past `max-payload-size` is recorded as `digest`, with a warning: the record is never lost for its size.
+
+### Secret events
+
+`SecretServiceImpl` (`entity-secret`) is not an entity service, and publishes through the entity publisher of `Secret` itself:
+
+- create, update and delete as `entity.create`, `entity.update`, `entity.delete`, with the rules, results and payloads of the entity events (content by `audit.entity.content`). Metadata and spec of a secret hold its path and provider, never its value. Deleting the secrets of a project deletes them one by one: one `entity.delete` each;
+- reads and writes of the values as `secret.read` and `secret.write`, one per secret, in `getSecretData(id)` and `storeSecretData(id, value)`: the calls for a project with a list of names go through them, so a run reading three secrets records three `secret.read`, in the trace of the action that builds the run. The initiator is the actor of that action, or its owner for asynchronous work.
+
+`secret.read` and `secret.write` target the secret, with payload `{ name, provider }` (the provider of the spec): never the value, its length or a hash of it (a short value is found again from its hash). **Only successful reads and writes are recorded**: authorization happens before the service, so what fails inside it (provider missing or failing, invalid names) is operational and logged, and a failed read handed nothing out. Names that match no secret are not recorded.
 
 ### Identity events
 
