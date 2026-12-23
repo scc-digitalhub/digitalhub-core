@@ -14,9 +14,12 @@ import it.smartcommunitylabdhub.authorization.model.TokenResponse;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import jakarta.validation.constraints.NotNull;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -62,6 +65,13 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
     public PasswordGranter(TokenService tokenService) {
         Assert.notNull(tokenService, "token service is required");
         this.tokenService = tokenService;
+    }
+
+    private AuditPublisher auditPublisher;
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
     }
 
     @Autowired
@@ -155,7 +165,26 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
             //login: resolve the identity from the user record
             UserAuthentication user = authenticationManager.authenticate(auth);
 
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
+            //interactive login
+            UserAuthenticationHelper.publish(
+                user,
+                UserAuthenticationHelper.AUDIT_USER_LOGIN,
+                "ok",
+                new LinkedHashMap<>(),
+                auditPublisher != null ? auditPublisher::publish : null
+            );
+
+            return tokenService.generateAccessToken(
+                user,
+                withCredentials,
+                withRefresh,
+                false,
+                withTokens,
+                withMcp,
+                null,
+                type().getValue(),
+                null
+            );
         } catch (TokenErrorException | AuthenticationServiceException e) {
             //grant errors as they are, internal failures are not a rejected grant
             throw e;

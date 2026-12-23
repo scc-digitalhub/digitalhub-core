@@ -143,7 +143,18 @@ public class RefreshTokenGranter implements TokenGranter {
             UserAuthentication user = authenticationManager.login(username);
 
             //new access token + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, true, false, withTokens, withMcp);
+            //the refresh token presented, by id
+            return tokenService.generateAccessToken(
+                user,
+                withCredentials,
+                true,
+                false,
+                withTokens,
+                withMcp,
+                null,
+                type().getValue(),
+                refreshToken.getId()
+            );
         } catch (TokenErrorException | AuthenticationServiceException e) {
             //grant errors as they are, internal failures are not a rejected grant
             throw e;

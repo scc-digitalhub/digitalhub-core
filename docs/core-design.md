@@ -4,7 +4,7 @@ This document explains how entities are described and stored and how their lifec
 
 The rules stated here are binding for code changes (see `AGENTS.md`): a change of behavior in these areas must be agreed and then documented here.
 
-Scope: the core, that is `modules/` and `application/`, including the contracts runtimes and frameworks implement (`runtime-base`). Separate modules have their own design: runtimes (`runtimes/`) in [runtimes-design.md](runtimes-design.md), frameworks (`frameworks/`) in [frameworks-design.md](frameworks-design.md), triggers and their actuators (`trigger-base`, `triggers/`) in [triggers-design.md](triggers-design.md), credentials and configuration providers in [providers.md](providers.md).
+Scope: the core, that is `modules/` and `application/`, including the contracts runtimes and frameworks implement (`runtime-base`). Separate modules have their own design: runtimes (`runtimes/`) in [runtimes-design.md](runtimes-design.md), frameworks (`frameworks/`) in [frameworks-design.md](frameworks-design.md), triggers and their actuators (`trigger-base`, `triggers/`) in [triggers-design.md](triggers-design.md), credentials and configuration providers in [providers.md](providers.md), the audit trail in [audit-design.md](audit-design.md).
 
 ## Overview
 
@@ -235,11 +235,12 @@ caller: perform(DELETE)                         detached execution (virtual thre
 - A `perform`/`handle` started from the detached execution of the **same** object writes its step now, and its detached part is scheduled again, delayed. With the same state it keeps the same registry entry: the start time is kept, attempts are counted and drive the backoff (1s base, 1h cap by default).
 - Detached work of **other** objects reached from a detached execution (a project deleting its children) runs **inline** in the same thread and is never registered: the parent sees the result when the call returns.
 - At most one live execution per object and state: launches collapse into it.
+- The execution runs as the owner (the security context is captured explicitly when the operation is scheduled) and continues the **trace** of the operation that scheduled it, retries included: `DetachedOperations` applies a task decorator in the scheduling thread, set by the application to carry the trace only ([audit-design.md](audit-design.md)).
 
 The registry (`detached_operations` table, JDBC) is the ledger of executions in progress:
 
 - after the **timeout** (12h by default, `lifecycle.detached.timeout`) the execution is interrupted (cooperatively) and the object moves to ERROR;
-- after a **restart**, entries left without an execution move their object to ERROR (`DetachedRecovery`). They are never re-run: effects and services may have held state in memory, so resuming autonomously is not safe. The ERROR is visible to the user, on the object and in parent/child views, and the user can operate again from ERROR. The reason goes in the status message, never as a transition input.
+- after a **restart**, entries left without an execution move their object to ERROR (`DetachedRecovery`). They are never re-run: effects and services may have held state in memory, so resuming autonomously is not safe. The ERROR is visible to the user, on the object and in parent/child views, and the user can operate again from ERROR. The reason goes in the status message, never as a transition input. Every recovered entry is observed on its own (`detached.recovery`), with its own trace.
 
 Transitions without an event are a design feature: they can be reached only via `handle`, for example `DELETING → DELETED`.
 
@@ -372,8 +373,8 @@ The reason is consistency and safety. Runtimes build credentials from the curren
 
 How it works:
 
-- `OwnerContextManager.asOwner` switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
-- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor). The auditor writes the actor into `updatedBy`: "B stopped A's workspace" stays visible.
+- `OwnerContextManager.asOwner` (`authorization`, package `authorization.owner`, with `DelegatedSecurityContext`; core's implementation in `application`) switches the security context to the owner, taken from the stored object, never from the caller's DTO. Scopes nest (deleting a child owned by someone else switches again) and restore the previous context when closed.
+- The installed `DelegatedSecurityContext` carries the owner's authentication, used for execution and credentials, and the real user who asked (the actor): its name and, when known, its authentication (`getActorAuthentication()`), from which the audit trail reads the opaque user id and the flow. A nested switch keeps the first actor, name and authentication together. The auditor writes the actor's name into `updatedBy`: "B stopped A's workspace" stays visible. The audit trail records both, actor and owner, as opaque user ids ([audit-design.md](audit-design.md)).
 - Creation runs as the creator, who becomes the owner.
 - Asynchronous paths (operations, events, runtime callbacks) restore the owner. Runnables are always stamped with the run's owner, so all later callbacks act as the owner.
 - Work handed to executor threads receives the current security context explicitly.

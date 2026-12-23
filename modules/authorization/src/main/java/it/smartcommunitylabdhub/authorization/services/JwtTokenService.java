@@ -44,10 +44,15 @@ import it.smartcommunitylabdhub.authorization.components.JWKSetKeyStore;
 import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
 import it.smartcommunitylabdhub.authorization.model.PersonalAccessToken;
 import it.smartcommunitylabdhub.authorization.model.RefreshToken;
+import it.smartcommunitylabdhub.authorization.model.User;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.repositories.PersonalAccessTokenRepository;
 import it.smartcommunitylabdhub.authorization.repositories.RefreshTokenRepository;
+import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.utils.SecureKeyGenerator;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditEvent;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import jakarta.annotation.Nullable;
@@ -55,10 +60,13 @@ import jakarta.transaction.Transactional;
 import jakarta.validation.constraints.NotNull;
 import java.sql.SQLTimeoutException;
 import java.time.Instant;
+import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +117,18 @@ public class JwtTokenService implements InitializingBean {
 
     public static final String CLAIM_AUTHORITIES = "authorities";
 
+    //audit: every token generated or removed here, whoever asks
+    public static final String AUDIT_TOKEN_ISSUE = "token.issue";
+    public static final String AUDIT_TOKEN_REVOKE = "token.revoke";
+    //token types (RFC 7009 short forms), personal access tokens are core's own
+    public static final String TOKEN_TYPE_ACCESS = "access_token";
+    public static final String TOKEN_TYPE_REFRESH = "refresh_token";
+    public static final String TOKEN_TYPE_PAT = "pat";
+    //grant of personal access tokens, core's own
+    public static final String GRANT_TYPE_PAT = "pat";
+
+    private AuditPublisher auditPublisher;
+
     @Autowired
     //TODO move to JDBC!
     private RefreshTokenRepository refreshTokenRepository;
@@ -140,6 +160,19 @@ public class JwtTokenService implements InitializingBean {
 
     //keygen
     private StringKeyGenerator keyGenerator;
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
+
+    //owners of revoked tokens, by opaque id, when the revoker is not the owner
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    public void setUserRepository(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
     public JwtTokenService() {
         log.debug("create jwks service");
@@ -392,6 +425,22 @@ public class JwtTokenService implements InitializingBean {
         boolean includeCredentials,
         @Nullable Collection<String> scopes
     ) throws JwtTokenServiceException {
+        return generateAccessToken(authentication, audiences, duration, includeCredentials, scopes, null, null);
+    }
+
+    /**
+     * Access token with the given scopes, for the given grant (OAuth `grant_type`, when known) and the token presented
+     * to obtain it (`subject_token`, its id: ex. the refresh token of a refresh grant), both recorded in the audit
+     */
+    public SignedJWT generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        List<String> audiences,
+        int duration,
+        boolean includeCredentials,
+        @Nullable Collection<String> scopes,
+        @Nullable String grantType,
+        @Nullable String subjectToken
+    ) throws JwtTokenServiceException {
         if (signer == null) {
             throw new UnsupportedOperationException("signer not available");
         }
@@ -456,9 +505,31 @@ public class JwtTokenService implements InitializingBean {
             SignedJWT jwt = new SignedJWT(header, claimsSet);
             jwt.sign(signer);
 
+            auditIssue(
+                authentication,
+                "ok",
+                grantType,
+                TOKEN_TYPE_ACCESS,
+                claimsSet.getJWTID(),
+                audiences,
+                scopes,
+                duration,
+                subjectToken
+            );
             return jwt;
         } catch (JOSEException e) {
             log.error("Error generating JWT token", e);
+            auditIssue(
+                authentication,
+                "error: " + e.getClass().getSimpleName(),
+                grantType,
+                TOKEN_TYPE_ACCESS,
+                null,
+                audiences,
+                scopes,
+                duration,
+                subjectToken
+            );
             return null;
         }
     }
@@ -481,6 +552,19 @@ public class JwtTokenService implements InitializingBean {
         @NotNull UserAuthentication authentication,
         @NotNull SignedJWT accessToken,
         @Nullable Collection<String> scopes
+    ) throws JwtTokenServiceException {
+        return generateRefreshToken(authentication, accessToken, scopes, null, null);
+    }
+
+    /**
+     * Refresh token for the given grant and presented token (ids only), recorded in the audit
+     */
+    public String generateRefreshToken(
+        @NotNull UserAuthentication authentication,
+        @NotNull SignedJWT accessToken,
+        @Nullable Collection<String> scopes,
+        @Nullable String grantType,
+        @Nullable String subjectToken
     ) throws JwtTokenServiceException {
         log.debug("generate refresh token for {}", authentication.getName());
         if (log.isTraceEnabled()) {
@@ -518,8 +602,31 @@ public class JwtTokenService implements InitializingBean {
             //save
             refreshTokenRepository.store(id, refreshToken);
 
+            //the issuer is the only party a refresh token is presented to
+            auditIssue(
+                authentication,
+                "ok",
+                grantType,
+                TOKEN_TYPE_REFRESH,
+                id,
+                List.of(issuer),
+                scopes,
+                refreshTokenDuration,
+                subjectToken
+            );
             return refreshToken.getToken();
         } catch (StoreException e) {
+            auditIssue(
+                authentication,
+                "error: " + e.getClass().getSimpleName(),
+                grantType,
+                TOKEN_TYPE_REFRESH,
+                id,
+                List.of(issuer),
+                scopes,
+                refreshTokenDuration,
+                subjectToken
+            );
             throw new JwtTokenServiceException(e.getMessage());
         }
     }
@@ -610,6 +717,7 @@ public class JwtTokenService implements InitializingBean {
 
             //remove
             refreshTokenRepository.remove(id);
+            auditRevoke(user, TOKEN_TYPE_REFRESH, id);
         } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
         }
@@ -687,8 +795,31 @@ public class JwtTokenService implements InitializingBean {
             //save
             personalAccessTokenRepository.store(id, personalAccessToken);
 
+            //valid for core, as introspection reports it
+            auditIssue(
+                authentication,
+                "ok",
+                GRANT_TYPE_PAT,
+                TOKEN_TYPE_PAT,
+                id,
+                List.of(audience),
+                scopes,
+                personalTokenDuration,
+                null
+            );
             return personalAccessToken.getToken();
         } catch (StoreException e) {
+            auditIssue(
+                authentication,
+                "error: " + e.getClass().getSimpleName(),
+                GRANT_TYPE_PAT,
+                TOKEN_TYPE_PAT,
+                id,
+                List.of(audience),
+                scopes,
+                personalTokenDuration,
+                null
+            );
             throw new JwtTokenServiceException(e.getMessage());
         }
     }
@@ -749,8 +880,73 @@ public class JwtTokenService implements InitializingBean {
 
             //remove
             personalAccessTokenRepository.remove(personalAccessToken);
+            auditRevoke(user, TOKEN_TYPE_PAT, personalAccessToken);
         } catch (StoreException e) {
             throw new JwtTokenServiceException(e.getMessage());
+        }
+    }
+
+    /*
+     * Audit: ids and grant metadata, never token values
+     */
+    private void auditIssue(
+        UserAuthentication authentication,
+        String result,
+        @Nullable String grantType,
+        String tokenType,
+        @Nullable String id,
+        @Nullable Collection<String> audiences,
+        @Nullable Collection<String> scopes,
+        int expiresIn,
+        @Nullable String subjectToken
+    ) {
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        if (grantType != null) {
+            payload.put("grant_type", grantType);
+        }
+        payload.put("issued_token_type", tokenType);
+        if (id != null) {
+            payload.put("id", id);
+        }
+        payload.put("audience", audiences != null ? new ArrayList<>(audiences) : new ArrayList<>());
+        payload.put("scope", scopes != null ? String.join(" ", scopes) : "");
+        payload.put("expires_in", expiresIn);
+        if (subjectToken != null) {
+            payload.put("subject_token", subjectToken);
+        }
+        UserAuthenticationHelper.publish(
+            authentication,
+            AUDIT_TOKEN_ISSUE,
+            result,
+            payload,
+            auditPublisher != null ? auditPublisher::publish : null
+        );
+    }
+
+    private void auditRevoke(String user, String tokenType, String id) {
+        if (auditPublisher == null) {
+            return;
+        }
+
+        //under the identity asking: the owner of the token, or whoever revoked a token of another user. The target
+        //is always the owner
+        UserAuthentication current = UserAuthenticationHelper.getUserAuthentication();
+        String owner = current != null && user.equals(current.getName()) ? current.getId() : null;
+        if (owner == null && userRepository != null) {
+            User stored = userRepository.find(user);
+            owner = stored != null ? stored.getId() : null;
+        }
+        if (owner == null) {
+            log.warn("token {} of {} revoked, owner has no record: not audited", id, user);
+            return;
+        }
+
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("token_type_hint", tokenType);
+        payload.put("id", id);
+        AuditEvent<?, ?> event = UserAuthenticationHelper.event(owner, AUDIT_TOKEN_REVOKE, "ok", payload);
+        if (event != null) {
+            auditPublisher.publish(event);
         }
     }
 

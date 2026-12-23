@@ -28,6 +28,10 @@ import it.smartcommunitylabdhub.authorization.services.CredentialsService;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
 import it.smartcommunitylabdhub.commons.accessors.fields.KeyAccessor;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
+import it.smartcommunitylabdhub.commons.audit.AuditEvent;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
+import it.smartcommunitylabdhub.commons.audit.AuditTarget;
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
@@ -50,8 +54,12 @@ import it.smartcommunitylabdhub.files.service.FilesInfoService;
 import it.smartcommunitylabdhub.files.service.FilesService;
 import it.smartcommunitylabdhub.files.utils.PathUtils;
 import jakarta.validation.constraints.NotNull;
+import java.io.Serializable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -79,6 +87,10 @@ public abstract class BaseFilesService<
     protected FilesService filesService;
     protected FilesInfoService filesInfoService;
     protected CredentialsService credentialsService;
+
+    //audit of the links issued: objects via their entity publisher, objects not stored yet via the generic one
+    protected EntityAuditPublisher<D> entityAuditPublisher;
+    protected AuditPublisher auditPublisher;
 
     @SuppressWarnings("unchecked")
     protected BaseFilesService() {
@@ -136,6 +148,16 @@ public abstract class BaseFilesService<
         this.credentialsService = credentialsService;
     }
 
+    @Autowired(required = false)
+    public void setEntityAuditPublisher(EntityAuditPublisher<D> entityAuditPublisher) {
+        this.entityAuditPublisher = entityAuditPublisher;
+    }
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
+
     @Override
     public void afterPropertiesSet() throws Exception {
         Assert.notNull(entityService, "entity service can not be null");
@@ -182,6 +204,7 @@ public abstract class BaseFilesService<
                 log.trace("download url for entity with id {}: {} -> {}", id, path, info);
             }
 
+            auditDownload(dto, info);
             return info;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
@@ -225,6 +248,7 @@ public abstract class BaseFilesService<
                 log.trace("download url for dto with id {} and path {}: {} -> {}", id, sub, path, info);
             }
 
+            auditDownload(dto, info);
             return info;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
@@ -354,6 +378,102 @@ public abstract class BaseFilesService<
         return resolveBasePath(project, null, id, null) + "/";
     }
 
+    /*
+     * Audit: links issued (never the links), refusals of the service; store errors are only logged
+     */
+    public static final String AUDIT_DOWNLOAD_URL = "files.download_url";
+    public static final String AUDIT_UPLOAD_URL = "files.upload_url";
+    public static final String AUDIT_UPLOAD_START = "files.upload_start";
+    public static final String AUDIT_UPLOAD_COMPLETE = "files.upload_complete";
+    public static final String AUDIT_OK = "ok";
+
+    private void auditDownload(@NotNull D dto, @Nullable DownloadInfo info) {
+        if (info != null) {
+            audit(AUDIT_DOWNLOAD_URL, dto, null, null, null, AUDIT_OK, auditPayload(info.getPath(), info.getExpiration(), null));
+        }
+    }
+
+    /**
+     * Event on a stored object (entity publisher), or on one not stored yet (pre-create): target type and id,
+     * project and name in the payload
+     */
+    protected void audit(
+        String event,
+        @Nullable D dto,
+        @Nullable String project,
+        @Nullable String name,
+        @Nullable String id,
+        String result,
+        LinkedHashMap<String, Serializable> payload
+    ) {
+        if (dto != null) {
+            if (entityAuditPublisher != null) {
+                //never throws
+                entityAuditPublisher.publish(event, dto, result, payload);
+            }
+            return;
+        }
+
+        audit(event, type, id, project, name, result, payload);
+    }
+
+    /**
+     * Event on an object not stored yet, or on a folder owned by another object (extensions via the parent)
+     */
+    protected void audit(
+        String event,
+        Class<?> targetType,
+        @Nullable String id,
+        @Nullable String project,
+        @Nullable String name,
+        String result,
+        LinkedHashMap<String, Serializable> payload
+    ) {
+        if (auditPublisher == null) {
+            return;
+        }
+
+        LinkedHashMap<String, Serializable> data = new LinkedHashMap<>();
+        if (StringUtils.hasText(project)) {
+            data.put("project", project);
+        }
+        if (StringUtils.hasText(name)) {
+            data.put("name", name);
+        }
+        data.putAll(payload);
+
+        try {
+            auditPublisher.publish(new AuditEvent<>(event, new AuditTarget<>(targetType, id), result, data));
+        } catch (IllegalArgumentException e) {
+            log.error("audit event {} not built: {}", event, e.getMessage());
+        }
+    }
+
+    protected static String auditRejected(Throwable e) {
+        return "rejected: " + e.getClass().getSimpleName();
+    }
+
+    /**
+     * Path granted (without credentials), seconds to expiration, multipart upload id: never the link
+     */
+    protected static LinkedHashMap<String, Serializable> auditPayload(
+        @Nullable String path,
+        @Nullable Instant expiration,
+        @Nullable String uploadId
+    ) {
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        if (StringUtils.hasText(path)) {
+            payload.put("path", PathUtils.withoutCredentials(path));
+        }
+        if (StringUtils.hasText(uploadId)) {
+            payload.put("upload_id", uploadId);
+        }
+        if (expiration != null) {
+            payload.put("expires_in", Math.max(0L, Duration.between(Instant.now(), expiration).getSeconds()));
+        }
+        return payload;
+    }
+
     private D find(@Nullable String id) throws StoreException {
         return id != null ? entityService.find(id) : null;
     }
@@ -383,8 +503,28 @@ public abstract class BaseFilesService<
         try {
             //existing objects follow their upload rules, missing ones the pre-create folder
             D dto = find(id);
-            String folder = dto != null ? uploadFolder(dto) : preCreateFolder(project, name, id);
-            return uploadFileAsUrl(folder, filename);
+            //missing id: the random id of the folder is the target, until the pre-create flow is fixed
+            String folderId = id != null ? id : UUID.randomUUID().toString();
+            try {
+                String folder = dto != null ? uploadFolder(dto) : preCreateFolder(project, name, folderId);
+                UploadInfo info = uploadFileAsUrl(folder, filename);
+                if (info != null && StringUtils.hasText(info.getUrl())) {
+                    //only links issued, not the bare folder
+                    audit(
+                        AUDIT_UPLOAD_URL,
+                        dto,
+                        project,
+                        name,
+                        folderId,
+                        AUDIT_OK,
+                        auditPayload(info.getPath(), info.getExpiration(), null)
+                    );
+                }
+                return info;
+            } catch (IllegalArgumentException e) {
+                audit(AUDIT_UPLOAD_URL, dto, project, name, folderId, auditRejected(e), auditPayload(filename, null, null));
+                throw e;
+            }
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -418,8 +558,27 @@ public abstract class BaseFilesService<
         log.debug("start upload url for dto with id {}: {}", String.valueOf(id), filename);
         try {
             D dto = find(id);
-            String folder = dto != null ? uploadFolder(dto) : preCreateFolder(project, name, id);
-            return startMultiPartUpload(folder, filename);
+            //missing id: the random id of the folder is the target, until the pre-create flow is fixed
+            String folderId = id != null ? id : UUID.randomUUID().toString();
+            try {
+                String folder = dto != null ? uploadFolder(dto) : preCreateFolder(project, name, folderId);
+                UploadInfo info = startMultiPartUpload(folder, filename);
+                if (info != null) {
+                    audit(
+                        AUDIT_UPLOAD_START,
+                        dto,
+                        project,
+                        name,
+                        folderId,
+                        AUDIT_OK,
+                        auditPayload(info.getPath(), info.getExpiration(), info.getUploadId())
+                    );
+                }
+                return info;
+            } catch (IllegalArgumentException e) {
+                audit(AUDIT_UPLOAD_START, dto, project, name, folderId, auditRejected(e), auditPayload(filename, null, null));
+                throw e;
+            }
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -489,8 +648,20 @@ public abstract class BaseFilesService<
         log.debug("complete upload url for dto {}: {}", String.valueOf(id), path);
         try {
             D dto = find(id);
-            String folder = dto != null ? uploadFolder(dto) : preCreateBase(project, id);
-            return completeMultiPartUpload(folder, path, uploadId, eTagPartList);
+            //missing id: the upload id is the target, it links the start of the same upload
+            String targetId = id != null ? id : uploadId;
+            try {
+                String folder = dto != null ? uploadFolder(dto) : preCreateBase(project, id);
+                UploadInfo info = completeMultiPartUpload(folder, path, uploadId, eTagPartList);
+                if (info != null) {
+                    String completed = StringUtils.hasText(info.getPath()) ? info.getPath() : path;
+                    audit(AUDIT_UPLOAD_COMPLETE, dto, project, null, targetId, AUDIT_OK, auditPayload(completed, null, uploadId));
+                }
+                return info;
+            } catch (IllegalArgumentException e) {
+                audit(AUDIT_UPLOAD_COMPLETE, dto, project, null, targetId, auditRejected(e), auditPayload(path, null, uploadId));
+                throw e;
+            }
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());

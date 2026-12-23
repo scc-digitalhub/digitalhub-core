@@ -32,6 +32,7 @@ The design is documented in `docs/`: core (`modules/`, `application/`) in `docs/
 | Files, stores, paths, uploads, ownership of folders | `docs/core-design.md` "Files and ownership" |
 | On whose behalf operations run (owner context) | `docs/core-design.md` "Identity and ownership" |
 | Authentication, tokens, user record, credentials, authorization rules (`@PreAuthorize`) | `docs/core-design.md` "Authentication and core identity", `docs/auth.md` |
+| Audit trail: events, publishers, envelope, sinks, integrity, personal data | `docs/audit-design.md` |
 | Entity metrics | `docs/metrics.md` |
 | Console build and extensions | `docs/CONSOLE.md`, `docs/CONSOLE_EXTENSIONS.md` |
 

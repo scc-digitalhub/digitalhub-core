@@ -22,7 +22,12 @@
 
 package it.smartcommunitylabdhub.runtimes.lifecycle;
 
+import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
+import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
+import it.smartcommunitylabdhub.commons.infrastructure.SecuredRunnable;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
 import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.core.lifecycle.BaseLifecycleManager;
@@ -36,8 +41,10 @@ import it.smartcommunitylabdhub.runtimes.events.RunnableMessagePublisher;
 import it.smartcommunitylabdhub.runtimes.store.RunnableStore;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.function.BiConsumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +71,16 @@ public class RunLifecycleManager<
         super(Run.class);
         //set fsm factory
         this.setFsmFactory(fsmFactory);
+    }
+
+    //audit of the credentials handed to the workload
+    public static final String AUDIT_CREDENTIALS_ISSUE = "credentials.issue";
+
+    protected AuditPublisher auditPublisher;
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
     }
 
     @Autowired(required = false)
@@ -178,6 +195,11 @@ public class RunLifecycleManager<
             runnable.setUser(run.getUser());
         }
 
+        //credentials leave core with the runnable: recorded for the user they belong to (the owner context)
+        if (runnable instanceof SecuredRunnable secured) {
+            auditCredentials(secured.getCredentials());
+        }
+
         //publish to dispatcher, we will receive a callback
         if (runnablePublisher != null) {
             if (log.isTraceEnabled()) {
@@ -190,5 +212,25 @@ public class RunLifecycleManager<
             }
             this.eventPublisher.publishEvent(operation);
         }
+    }
+
+    private void auditCredentials(Collection<Credentials> credentials) {
+        if (credentials == null || credentials.isEmpty()) {
+            return;
+        }
+
+        UserAuthentication user = UserAuthenticationHelper.getUserAuthentication();
+        ArrayList<String> types = new ArrayList<>(
+            credentials.stream().filter(c -> c != null).map(c -> c.getClass().getSimpleName()).toList()
+        );
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("credentials", types);
+        UserAuthenticationHelper.publish(
+            user,
+            AUDIT_CREDENTIALS_ISSUE,
+            "ok",
+            payload,
+            auditPublisher != null ? auditPublisher::publish : null
+        );
     }
 }

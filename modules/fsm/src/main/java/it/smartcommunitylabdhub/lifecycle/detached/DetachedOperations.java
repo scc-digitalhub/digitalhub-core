@@ -22,6 +22,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskDecorator;
 import org.springframework.util.Assert;
 
 /**
@@ -74,6 +75,9 @@ public class DetachedOperations implements AutoCloseable {
     //expiry of entries without a live execution in this process (ex. lost after a failure)
     private Consumer<DetachedEntry> orphanExpiryHandler;
 
+    //applied to executions and expiry handlers when scheduled, in the scheduling thread
+    private TaskDecorator taskDecorator;
+
     public DetachedOperations(@NotNull DetachedRegistry registry) {
         Assert.notNull(registry, "registry is required");
         this.registry = registry;
@@ -112,6 +116,14 @@ public class DetachedOperations implements AutoCloseable {
      */
     public void setOrphanExpiryHandler(@Nullable Consumer<DetachedEntry> handler) {
         this.orphanExpiryHandler = handler;
+    }
+
+    /**
+     * Decorator applied to the execution and to the expiry handler of an operation when it is scheduled, in the
+     * thread scheduling it: ex. to carry thread bound state (trace) to the detached execution
+     */
+    public void setTaskDecorator(@Nullable TaskDecorator taskDecorator) {
+        this.taskDecorator = taskDecorator;
     }
 
     public synchronized void setCheckInterval(@NotNull Duration interval) {
@@ -186,8 +198,11 @@ public class DetachedOperations implements AutoCloseable {
     ) {
         Assert.notNull(task, "task can not be null");
         String key = DetachedEntry.key(type, id, state);
+        //decorated here, in the scheduling thread
+        Runnable execution = taskDecorator != null ? taskDecorator.decorate(task) : task;
+        Runnable expiry = taskDecorator != null && onExpire != null ? taskDecorator.decorate(onExpire) : onExpire;
 
-        Live next = new Live(onExpire);
+        Live next = new Live(expiry);
         Live current = live.compute(key, (k, existing) -> {
             if (existing != null && existing.owner != Thread.currentThread()) {
                 //collapse: someone else is running or will run it
@@ -220,7 +235,7 @@ public class DetachedOperations implements AutoCloseable {
                 if (live.get(key) != next) {
                     return;
                 }
-                next.future = executor.submit(() -> run(key, next, task));
+                next.future = executor.submit(() -> run(key, next, execution));
             },
             delay.toMillis(),
             TimeUnit.MILLISECONDS

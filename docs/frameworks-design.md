@@ -11,7 +11,7 @@ A listener receives commands and performs them within the runnable's turn (`Enti
 - `RUN` uses the transported definition; a live runnable already stored means the command was performed. `STOP`, `RESUME` and `DELETE` act on the stored runnable, with the transported one as fallback.
 - Nothing is written in flight: the runnable store only receives outcomes, after acting. An interrupted action leaves the store as it was, and the open command in the log is performed again. The `previousState` of the published event is the state stored before acting.
 - One pending command per runnable: a newer one replaces it, since commands are whole intentions and the run FSM already orders them. `DELETE` is terminal: only another `DELETE` replaces it.
-- Failures are retried by HTTP status: server errors and throttling (5xx, 429) may succeed later and are retried with backoff until a timeout (`kubernetes.commands.*`); any other failure gives the same answer again, so the command fails now and the runnable moves to ERROR. Exhausted retries publish an ERROR outcome: for a cleanup of a finished run the core ignores it today, leaving room for a future resolution.
+- Failures are retried by HTTP status: server errors and throttling (5xx, 429) may succeed later and are retried with backoff until a timeout (`kubernetes.commands.*`); any other failure gives the same answer again, so the command fails now and the runnable moves to ERROR. Exhausted retries publish an ERROR outcome: for a cleanup of a finished run the core ignores it today, leaving room for a future resolution. Every retry is observed (`runnable.command`) as a continuation of the command: it keeps the command's trace. A command resumed at startup has no trace and starts its own.
 - Making a repeated call a no-op (ex. `RUN` finding its resources) is the framework's job.
 - A turn not available in time fails the command: actors wait or fail, never skip.
 
@@ -31,6 +31,8 @@ Monitors are observers: they never wait for the runnable turn (`EntityLockManage
 A stored runnable that can not be read (ex. after an incompatible change) is an observation too: the monitor publishes it as ERROR and removes the row, so an active run moves to ERROR and its cleanup deletes the resources, instead of the row failing silently on every pass.
 
 Watchers avoid waiting for the poll cycle: one informer per resource kind (pods, jobs, deployments) with our labels, shared by every framework, turns any change into a signal for the runnable named by the run label. Signals are coalesced per runnable (refresh at the end of a burst, within a max delay), the refresh is the full monitor refresh, and a busy runnable is retried.
+
+The refresh of one runnable is a unit of work, observed on its own (`runnable.refresh`): from the poll loop or a watcher signal, where no trace is current, it starts a new trace, carried by everything the refresh causes (the published event, the run lifecycle, its effects). A loop refreshing many runnables is not a unit: every runnable gets its own trace. Called within a traced operation, the refresh is part of it.
 
 Listeners are actors: they reconcile commands, so they wait for the turn or fail, never skip.
 

@@ -8,7 +8,7 @@ package it.smartcommunitylabdhub.core.test;
 
 import it.smartcommunitylabdhub.core.events.EntityEvent;
 import it.smartcommunitylabdhub.core.repositories.BaseEntityRepositoryImpl;
-import it.smartcommunitylabdhub.core.security.OwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
 import java.time.Duration;
 import java.util.List;

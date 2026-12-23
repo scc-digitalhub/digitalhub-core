@@ -30,6 +30,8 @@ import it.smartcommunitylabdhub.files.models.UploadInfo;
 import it.smartcommunitylabdhub.files.utils.PathUtils;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
+import java.io.Serializable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -143,7 +145,14 @@ public class ExtensionsFilesService extends BaseFilesService<Extension> {
     public UploadInfo uploadFileAsUrl(@NotNull BaseDTO parent, @NotNull String name, @Nullable String filename)
         throws SystemException {
         try {
-            return uploadFileAsUrl(folder(parent, name), filename);
+            UploadInfo info = uploadFileAsUrl(folder(parent, name), filename);
+            if (info != null && StringUtils.hasText(info.getUrl())) {
+                auditParent(AUDIT_UPLOAD_URL, parent, name, AUDIT_OK, auditPayload(info.getPath(), info.getExpiration(), null));
+            }
+            return info;
+        } catch (IllegalArgumentException e) {
+            auditParent(AUDIT_UPLOAD_URL, parent, name, auditRejected(e), auditPayload(filename, null, null));
+            throw e;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -153,7 +162,20 @@ public class ExtensionsFilesService extends BaseFilesService<Extension> {
     public UploadInfo startMultiPartUpload(@NotNull BaseDTO parent, @NotNull String name, @NotNull String filename)
         throws SystemException {
         try {
-            return startMultiPartUpload(folder(parent, name), filename);
+            UploadInfo info = startMultiPartUpload(folder(parent, name), filename);
+            if (info != null) {
+                auditParent(
+                    AUDIT_UPLOAD_START,
+                    parent,
+                    name,
+                    AUDIT_OK,
+                    auditPayload(info.getPath(), info.getExpiration(), info.getUploadId())
+                );
+            }
+            return info;
+        } catch (IllegalArgumentException e) {
+            auditParent(AUDIT_UPLOAD_START, parent, name, auditRejected(e), auditPayload(filename, null, null));
+            throw e;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
@@ -183,10 +205,31 @@ public class ExtensionsFilesService extends BaseFilesService<Extension> {
         @NotNull List<String> eTagPartList
     ) throws SystemException {
         try {
-            return completeMultiPartUpload(folder(parent, name), path, uploadId, eTagPartList);
+            UploadInfo info = completeMultiPartUpload(folder(parent, name), path, uploadId, eTagPartList);
+            if (info != null) {
+                String completed = StringUtils.hasText(info.getPath()) ? info.getPath() : path;
+                auditParent(AUDIT_UPLOAD_COMPLETE, parent, name, AUDIT_OK, auditPayload(completed, null, uploadId));
+            }
+            return info;
+        } catch (IllegalArgumentException e) {
+            auditParent(AUDIT_UPLOAD_COMPLETE, parent, name, auditRejected(e), auditPayload(path, null, uploadId));
+            throw e;
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
         }
+    }
+
+    /**
+     * Uploads via the parent target the parent, which owns the folder: the extension may not exist yet
+     */
+    private void auditParent(
+        String event,
+        BaseDTO parent,
+        String name,
+        String result,
+        LinkedHashMap<String, Serializable> payload
+    ) {
+        audit(event, parent.getClass(), parent.getId(), parent.getProject(), name, result, payload);
     }
 }

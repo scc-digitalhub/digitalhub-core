@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.trigger.scheduler.quartz;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import it.smartcommunitylabdhub.commons.jackson.JacksonMapper;
 import it.smartcommunitylabdhub.trigger.scheduler.models.ScheduledTriggerJob;
 import it.smartcommunitylabdhub.triggers.infrastructure.TriggerRun;
@@ -47,6 +49,16 @@ public class SchedulerJob extends QuartzJobBean {
 
     ApplicationEventPublisher applicationEventPublisher;
 
+    //every firing is a unit of work, observed on its own: its own trace, carried to the run it creates
+    ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
+
+    @Autowired(required = false)
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        if (observationRegistry != null) {
+            this.observationRegistry = observationRegistry;
+        }
+    }
+
     @Autowired
     public void setApplicationEventPublisher(ApplicationEventPublisher applicationEventPublisher) {
         this.applicationEventPublisher = applicationEventPublisher;
@@ -54,6 +66,15 @@ public class SchedulerJob extends QuartzJobBean {
 
     @Override
     protected void executeInternal(@NonNull JobExecutionContext context) throws JobExecutionException {
+        Observation
+            .createNotStarted("trigger.fire", observationRegistry)
+            .contextualName("fire scheduled trigger")
+            .lowCardinalityKeyValue("actuator", "scheduler")
+            .highCardinalityKeyValue("job", context.getJobDetail().getKey().getName())
+            .observe(() -> fire(context));
+    }
+
+    private void fire(JobExecutionContext context) {
         if (applicationEventPublisher == null) {
             log.error("applicationEventPublisher is null");
             return;

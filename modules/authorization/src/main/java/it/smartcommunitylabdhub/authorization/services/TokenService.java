@@ -124,6 +124,22 @@ public interface TokenService {
         @Nullable Collection<String> scopes
     );
 
+    /**
+     * As above, for the given grant (OAuth `grant_type`) and the token presented to obtain it (`subject_token`, its id
+     * only): recorded with the tokens in the audit
+     */
+    TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens,
+        boolean withMcp,
+        @Nullable Collection<String> scopes,
+        @Nullable String grantType,
+        @Nullable String subjectToken
+    );
+
     //TODO evaluate common interface for all token types
     public List<PersonalAccessToken> getPersonalAccessTokens(@NotNull UserAuthentication authentication);
 

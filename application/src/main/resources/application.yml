@@ -26,6 +26,10 @@ spring:
   batch:
     jdbc:
       initialize-schema: always
+  integration:
+    management:
+      # messages carry the trace (traceparent header) across channels, delays included
+      observation-patterns: "*"
   flyway:
     enabled: true
     locations: classpath:db/${spring.sql.init.platform}
@@ -66,6 +70,11 @@ spring.org.quartz.scheduler.classLoadHelper.class: org.quartz.simpl.ThreadContex
 management:
   server:
     port: ${MANAGEMENT_PORT:8081}
+  tracing:
+    # W3C trace context for correlation (audit, logs): trace ids are generated and propagated whatever the sampling,
+    # sampled spans are recorded but not exported (no exporter configured)
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.0}
   endpoints:
     access:
       default: none
@@ -96,6 +105,49 @@ lifecycle:
     max-delay: ${LIFECYCLE_DETACHED_MAX_DELAY:1h}
     check-interval: ${LIFECYCLE_DETACHED_CHECK_INTERVAL:1m}
 
+
+# Audit trail (docs/audit-design.md)
+audit:
+  enabled: ${AUDIT_ENABLED:true}
+  queue:
+    capacity: ${AUDIT_QUEUE_CAPACITY:10000}
+    offer-timeout: ${AUDIT_QUEUE_OFFER_TIMEOUT:50ms}
+    # the publisher keeps accepting for this long at shutdown: a shutdown takes at least this
+    drain-timeout: ${AUDIT_QUEUE_DRAIN_TIMEOUT:10s}
+    max-payload-size: ${AUDIT_MAX_PAYLOAD_SIZE:1MB}
+  entity:
+    # content of entity records: digest (digests of metadata, spec, status) or full (the object, personal data included)
+    content: ${AUDIT_ENTITY_CONTENT:digest}
+  integrity:
+    checkpoint-every: ${AUDIT_CHECKPOINT_EVERY:1000}
+    checkpoint-interval: ${AUDIT_CHECKPOINT_INTERVAL:60s}
+    checkpoint-grace: ${AUDIT_CHECKPOINT_GRACE:5s}
+    keystore:
+      # JWK set with the audit signing key: none means unsigned checkpoints
+      path: ${AUDIT_KEYSTORE_PATH:}
+      kid: ${AUDIT_KEYSTORE_KID:}
+  sink:
+    type: ${AUDIT_SINK_TYPE:file}
+    file:
+      path: ${AUDIT_FILE_PATH:./data/audit}
+      # MB
+      rotate-size: ${AUDIT_FILE_ROTATE_SIZE:100}
+    # own datasource, never core's database: the table is created by the admin (see docs/audit-design.md)
+    jdbc:
+      url: ${AUDIT_JDBC_URL:}
+      username: ${AUDIT_JDBC_USERNAME:}
+      password: ${AUDIT_JDBC_PASSWORD:}
+      table: ${AUDIT_JDBC_TABLE:audit_records}
+    # own client and credentials, never the files stores: PutObject only, bucket with Object Lock (see docs/audit-design.md)
+    s3:
+      bucket: ${AUDIT_S3_BUCKET:}
+      prefix: ${AUDIT_S3_PREFIX:audit/}
+      endpoint: ${AUDIT_S3_ENDPOINT:}
+      region: ${AUDIT_S3_REGION:us-east-1}
+      path-style: ${AUDIT_S3_PATH_STYLE:false}
+      # empty: the default credentials chain of the SDK (workload identity, instance roles, environment)
+      access-key: ${AUDIT_S3_ACCESS_KEY:}
+      secret-key: ${AUDIT_S3_SECRET_KEY:}
 
 # Application endpoint
 application:

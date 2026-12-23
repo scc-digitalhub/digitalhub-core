@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.framework.k8s.listeners;
 
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import it.smartcommunitylabdhub.commons.exceptions.FrameworkException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.RunRunnable;
@@ -107,6 +109,9 @@ public abstract class K8sRunnableListener<R extends K8sRunnable>
 
     private ScheduledExecutorService scheduler = SHARED_SCHEDULER;
 
+    //retries continue the observation (trace) of their command, replayed commands start their own
+    private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
+
     private Duration timeout = Duration.ofHours(12);
     private Duration baseDelay = Duration.ofSeconds(1);
     private Duration maxDelay = Duration.ofHours(1);
@@ -121,6 +126,13 @@ public abstract class K8sRunnableListener<R extends K8sRunnable>
 
         this.clazz = (Class<R>) runnableStore.getResolvableType().resolve();
         log.debug("started listener for {} with framework {}", clazz.getName(), k8sFramework.getClass().getName());
+    }
+
+    @Autowired(required = false)
+    public void setObservationRegistry(ObservationRegistry observationRegistry) {
+        if (observationRegistry != null) {
+            this.observationRegistry = observationRegistry;
+        }
     }
 
     @Autowired(required = false)
@@ -394,12 +406,23 @@ public abstract class K8sRunnableListener<R extends K8sRunnable>
         return delay.compareTo(maxDelay) > 0 ? maxDelay : delay;
     }
 
+    /**
+     * Perform the command again later, as a unit of work observed on its own: a retry continues the observation of
+     * the command scheduling it (its trace), a command resumed at startup has none and starts its own
+     */
     private void schedule(RunnableOperationEntry entry, Duration delay) {
+        Observation parent = observationRegistry.getCurrentObservation();
         scheduler.schedule(
             () ->
                 Thread.ofVirtual().start(() -> {
                     try {
-                        execute(entry);
+                        Observation
+                            .createNotStarted("runnable.command", observationRegistry)
+                            .contextualName("perform " + entry.operation().getAction())
+                            .parentObservation(parent)
+                            .lowCardinalityKeyValue("action", String.valueOf(entry.operation().getAction()))
+                            .highCardinalityKeyValue("runnable", entry.id())
+                            .observe(() -> execute(entry));
                     } catch (RuntimeException e) {
                         log.error("error retrying {} on runnable {}: {}", entry.operation().getAction(), entry.id(), e.getMessage());
                     }

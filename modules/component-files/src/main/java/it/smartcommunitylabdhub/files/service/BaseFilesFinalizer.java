@@ -9,6 +9,7 @@ package it.smartcommunitylabdhub.files.service;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.services.CredentialsService;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
@@ -22,6 +23,7 @@ import it.smartcommunitylabdhub.files.utils.PathUtils;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +48,14 @@ public abstract class BaseFilesFinalizer<D extends BaseDTO & SpecDTO & StatusDTO
     protected FilesInfoService filesInfoService;
     protected CredentialsService credentialsService;
 
+    //audit of the folders removed: none when audit is not configured
+    protected EntityAuditPublisher<D> entityAuditPublisher;
+
+    @Autowired(required = false)
+    public void setEntityAuditPublisher(EntityAuditPublisher<D> entityAuditPublisher) {
+        this.entityAuditPublisher = entityAuditPublisher;
+    }
+
     @Autowired(required = false)
     public void setFilesService(FilesService filesService) {
         this.filesService = filesService;
@@ -66,6 +76,8 @@ public abstract class BaseFilesFinalizer<D extends BaseDTO & SpecDTO & StatusDTO
      *
      * @param base the project base path, ending with "/"
      */
+    public static final String AUDIT_FILES_DELETE = "files.delete";
+
     @Nullable
     protected String ownedFolder(@NotNull D dto, @NotNull String base) {
         return null;
@@ -107,6 +119,13 @@ public abstract class BaseFilesFinalizer<D extends BaseDTO & SpecDTO & StatusDTO
                     : null;
 
                 filesService.remove(folder, credentials);
+
+                //only folders actually removed
+                if (entityAuditPublisher != null) {
+                    LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+                    payload.put("path", PathUtils.withoutCredentials(folder));
+                    entityAuditPublisher.publish(AUDIT_FILES_DELETE, dto, "ok", payload);
+                }
             } else if (StringUtils.hasText(path)) {
                 log.debug("files at {} not owned by {} {}, keep them", path, dto.getClass().getSimpleName(), id);
             }

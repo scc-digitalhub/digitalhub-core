@@ -34,7 +34,7 @@ import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties.OidcAuthenticationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import it.smartcommunitylabdhub.core.authorization.ConcreteClassRuleExpressionHandler;
-import it.smartcommunitylabdhub.core.security.OwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Arrays;

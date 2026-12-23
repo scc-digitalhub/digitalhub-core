@@ -22,6 +22,7 @@
 
 package it.smartcommunitylabdhub.core.authorization;
 
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManager;
 import it.smartcommunitylabdhub.authorization.UserAuthenticationManagerBuilder;
 import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
@@ -50,8 +51,14 @@ public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationM
     private AuthenticationEventPublisher eventPublisher;
     private MessageSource messageSource;
     private UserRepository userRepository;
+    private AuditPublisher auditPublisher;
     private String issuer;
     private List<String> rolesClaims = Collections.emptyList();
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
 
     @Autowired(required = false)
     public void setUserRepository(UserRepository userRepository) {
@@ -108,6 +115,7 @@ public class UserAuthenticationManagerBuilderImpl implements UserAuthenticationM
         manager.setProviders(credentialsProviders);
         manager.setProjectAuthHelper(projectAuthHelper);
         manager.setUserRepository(userRepository);
+        manager.setAuditPublisher(auditPublisher);
         manager.setIssuer(issuer);
         manager.setRolesClaims(rolesClaims);
 

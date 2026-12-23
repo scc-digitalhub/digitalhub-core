@@ -33,7 +33,10 @@ import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.services.AuthorizableAwareEntityService;
 import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
+import it.smartcommunitylabdhub.authorization.utils.OpaqueIdGenerator;
 import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import it.smartcommunitylabdhub.projects.Project;
 import jakarta.annotation.Nullable;
@@ -43,6 +46,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,12 +62,14 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.OAuth2TokenIntrospectionClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.introspection.OAuth2IntrospectionAuthenticatedPrincipal;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 /**
@@ -73,6 +79,9 @@ import org.springframework.util.StringUtils;
  * plus the roles mapped from the upstream claims, project authorities (always recomputed), attributes, credentials
  * from the providers. Core access tokens only build the identity, any other credential is a login: upstream claims
  * are copied as they are under the "oidc" namespace and the attribute changes are stored.
+ *
+ * The identity carries the opaque id of the user record. A user with no record yet (first login) gets a new id, which
+ * the login stores with the record.
  */
 @Slf4j
 public class UserAuthenticationManagerImpl extends ProviderManager implements UserAuthenticationManager {
@@ -87,6 +96,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private List<CredentialsProvider<?>> providers = Collections.emptyList();
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private UserRepository userRepository;
+    private AuditPublisher auditPublisher;
+    private StringKeyGenerator idGenerator = new OpaqueIdGenerator();
 
     //core tokens issuer
     private String issuer;
@@ -114,6 +125,15 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
     public void setUserRepository(UserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
+
+    public void setIdGenerator(StringKeyGenerator idGenerator) {
+        Assert.notNull(idGenerator, "id generator can not be null");
+        this.idGenerator = idGenerator;
     }
 
     public void setIssuer(String issuer) {
@@ -156,11 +176,13 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 Set<String> scopes = new LinkedHashSet<>(Arrays.asList(StringUtils.tokenizeToStringArray(scope, " ")));
                 scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
                 user = build(username, scopes);
+                user.setFlow(UserAuthentication.FLOW_TOKEN);
             } else {
-                user = login(username, jwt.getToken().getClaims(), Set.of());
+                //upstream tokens are verified only for the exchange
+                user = login(username, jwt.getToken().getClaims(), Set.of(), UserAuthentication.FLOW_EXCHANGE);
             }
         } else if (auth instanceof OAuth2AuthenticationToken oauth) {
-            user = login(username, oauth.getPrincipal().getAttributes(), Set.of());
+            user = login(username, oauth.getPrincipal().getAttributes(), Set.of(), UserAuthentication.FLOW_OIDC);
         } else if (
             auth instanceof BearerTokenAuthentication pat &&
             pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
@@ -170,10 +192,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             Set<String> scopes = new LinkedHashSet<>(principal.getScopes() != null ? principal.getScopes() : List.of());
             scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
             scopes.removeIf(s -> ScopeUtils.covers(TokenService.SCOPE_TOKENS, s));
-            user = login(username, null, scopes);
+            user = login(username, null, scopes, UserAuthentication.FLOW_PAT);
         } else {
             //basic, any other verified credential: no scopes
-            user = login(username, null, Set.of());
+            user = login(username, null, Set.of(), UserAuthentication.FLOW_BASIC);
         }
 
         user.setDetails(auth.getDetails());
@@ -182,7 +204,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
     @Override
     public UserAuthentication login(@NotNull String username) {
-        return login(username, null, null);
+        return login(username, null, null, null);
     }
 
     @Override
@@ -197,7 +219,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private UserAuthentication login(
         String username,
         @Nullable Map<String, Object> upstreamClaims,
-        @Nullable Collection<String> scopes
+        @Nullable Collection<String> scopes,
+        @Nullable String flow
     ) {
         log.debug("login user {}", username);
         User stored = find(username);
@@ -210,17 +233,38 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             attributes.put(UPSTREAM_NAMESPACE, normalize(upstreamClaims));
         }
 
-        UserAuthentication user = create(username, stored != null ? stored.getRoles() : null, attributes, scopes);
+        //first login: a new id, stored with the record below
+        String id = stored != null ? stored.getId() : idGenerator.generateKey();
+        String[] assigned = stored != null ? stored.getRoles() : null;
+        UserAuthentication user = create(id, username, assigned, attributes, scopes);
         process(user);
+        user.setFlow(flow);
 
         //store changes, creating the user at the first login
         Map<String, Map<String, Object>> changes = diff(before, user.getAttributes());
         if (userRepository != null && (stored == null || !changes.isEmpty())) {
+            User saved;
             try {
-                userRepository.merge(username, changes);
+                saved = userRepository.merge(username, id, changes);
             } catch (RuntimeException e) {
                 log.error("error storing attributes of user {}: {}", username, e.getMessage());
                 throw new AuthenticationServiceException("error storing user attributes", e);
+            }
+
+            //concurrent first logins: the record keeps the id of the first one, never return another
+            if (!id.equals(saved.getId())) {
+                user = create(saved.getId(), username, assigned, attributes, scopes);
+                process(user);
+                user.setFlow(flow);
+            } else if (stored == null) {
+                //the first login created the record
+                UserAuthenticationHelper.publish(
+                    user,
+                    UserAuthenticationHelper.AUDIT_USER_CREATE,
+                    "ok",
+                    new LinkedHashMap<>(),
+                    auditPublisher != null ? auditPublisher::publish : null
+                );
             }
         }
 
@@ -232,6 +276,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         User stored = find(username);
 
         UserAuthentication user = create(
+            stored != null ? stored.getId() : idGenerator.generateKey(),
             username,
             stored != null ? stored.getRoles() : null,
             stored != null ? stored.getAttributes() : null,
@@ -247,6 +292,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
      */
 
     private UserAuthentication create(
+        String id,
         String username,
         @Nullable String[] assigned,
         @Nullable Map<String, Map<String, Object>> attributes,
@@ -321,7 +367,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 .forEach(p -> authorities.add(new SimpleGrantedAuthority(p + ":" + ROLE_USER)));
         }
 
-        return new UserAuthentication(username, roles.toArray(String[]::new), attributes, authorities);
+        return new UserAuthentication(id, username, roles.toArray(String[]::new), attributes, authorities);
     }
 
     private void process(UserAuthentication user) {

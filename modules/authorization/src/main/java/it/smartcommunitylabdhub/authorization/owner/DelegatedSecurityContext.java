@@ -20,7 +20,7 @@
  * limitations under the License.
  *
  */
-package it.smartcommunitylabdhub.core.security;
+package it.smartcommunitylabdhub.authorization.owner;
 
 import jakarta.annotation.Nullable;
 import org.springframework.security.core.Authentication;
@@ -30,15 +30,26 @@ import org.springframework.security.core.context.SecurityContextImpl;
  * Security context for operations performed ON BEHALF of the owner of an object.
  *
  * The authentication is the OWNER's one: every execution (credentials, runtimes, dispatched work)
- * uses it. The actor is the REAL user who requested the operation, kept only for auditing.
+ * uses it. The actor is the REAL user who requested the operation, kept only for auditing: its name (as in
+ * updatedBy) and, when known, its authentication (the audit trail reads the user id and the flow from it).
  */
 public class DelegatedSecurityContext extends SecurityContextImpl {
 
     private final String actor;
+    private final Authentication actorAuthentication;
 
     public DelegatedSecurityContext(Authentication owner, @Nullable String actor) {
+        this(owner, actor, null);
+    }
+
+    public DelegatedSecurityContext(
+        Authentication owner,
+        @Nullable String actor,
+        @Nullable Authentication actorAuthentication
+    ) {
         super(owner);
         this.actor = actor;
+        this.actorAuthentication = actorAuthentication;
     }
 
     /**
@@ -48,17 +59,28 @@ public class DelegatedSecurityContext extends SecurityContextImpl {
         return actor;
     }
 
+    /**
+     * The authentication of the real user who requested the operation, if known
+     */
+    public @Nullable Authentication getActorAuthentication() {
+        return actorAuthentication;
+    }
+
     @Override
     public boolean equals(Object obj) {
         if (!(obj instanceof DelegatedSecurityContext other)) {
             return false;
         }
-        return super.equals(obj) && java.util.Objects.equals(actor, other.actor);
+        return (
+            super.equals(obj) &&
+            java.util.Objects.equals(actor, other.actor) &&
+            java.util.Objects.equals(actorAuthentication, other.actorAuthentication)
+        );
     }
 
     @Override
     public int hashCode() {
-        return 31 * super.hashCode() + (actor != null ? actor.hashCode() : 0);
+        return java.util.Objects.hash(super.hashCode(), actor, actorAuthentication);
     }
 
     @Override

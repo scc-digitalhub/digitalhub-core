@@ -14,6 +14,7 @@ import it.smartcommunitylabdhub.authorization.services.ResourceSharingService;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.annotations.common.EffectType;
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
@@ -24,6 +25,7 @@ import it.smartcommunitylabdhub.commons.services.EntityService;
 import it.smartcommunitylabdhub.commons.services.SecretService;
 import it.smartcommunitylabdhub.containerimage.ContainerImage;
 import it.smartcommunitylabdhub.dataitems.DataItem;
+import it.smartcommunitylabdhub.files.service.BaseFilesFinalizer;
 import it.smartcommunitylabdhub.files.service.FilesService;
 import it.smartcommunitylabdhub.files.utils.PathUtils;
 import it.smartcommunitylabdhub.functions.Function;
@@ -36,6 +38,7 @@ import it.smartcommunitylabdhub.workflows.Workflow;
 import jakarta.annotation.Nullable;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
@@ -71,6 +74,14 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
 
     private FilesService filesService;
     private CredentialsService credentialsService;
+
+    //audit of the project files removed: none when audit is not configured
+    private EntityAuditPublisher<Project> projectAuditPublisher;
+
+    @Autowired(required = false)
+    public void setProjectAuditPublisher(EntityAuditPublisher<Project> projectAuditPublisher) {
+        this.projectAuditPublisher = projectAuditPublisher;
+    }
 
     @Autowired(required = false)
     public void setTriggerService(EntityService<Trigger> triggerService) {
@@ -194,7 +205,7 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
         }
 
         //project files (raw files included), before secrets: removal may need project credentials
-        removeFiles(id);
+        removeFiles(project);
 
         if (secretService != null) {
             log.debug("cascade delete secrets for project with id {}", id);
@@ -234,7 +245,8 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
      * Remove the whole project base path. Acts only on a well formed base ending with "/<project>/":
      * a misconfigured store must never lead to removing anything else.
      */
-    private void removeFiles(String project) {
+    private void removeFiles(Project dto) {
+        String project = dto.getId();
         if (filesService == null) {
             return;
         }
@@ -255,6 +267,13 @@ public class ProjectChildrenFinalizer implements Effect<Project> {
                 : null;
 
             filesService.remove(normalized, credentials);
+
+            //only a base actually removed
+            if (projectAuditPublisher != null) {
+                LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+                payload.put("path", PathUtils.withoutCredentials(normalized));
+                projectAuditPublisher.publish(BaseFilesFinalizer.AUDIT_FILES_DELETE, dto, "ok", payload);
+            }
         } catch (StoreException e) {
             log.error("error deleting files for project {}: {}", project, e.getMessage());
             throw new CoreRuntimeException("error deleting project files: " + e.getMessage(), e);

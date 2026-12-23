@@ -22,6 +22,7 @@
 
 package it.smartcommunitylabdhub.core.lifecycle;
 
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
 import it.smartcommunitylabdhub.commons.exceptions.CoreRuntimeException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
@@ -47,8 +48,9 @@ import it.smartcommunitylabdhub.commons.models.status.Status;
 import it.smartcommunitylabdhub.commons.models.status.StatusDTO;
 import it.smartcommunitylabdhub.commons.utils.EntityUtils;
 import it.smartcommunitylabdhub.commons.utils.MapUtils;
+import it.smartcommunitylabdhub.core.services.BaseEntityServiceImpl;
 import it.smartcommunitylabdhub.core.events.EntityOperationsPublisher;
-import it.smartcommunitylabdhub.core.security.OwnerContextManager;
+import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager;
 import it.smartcommunitylabdhub.events.EntityAction;
 import it.smartcommunitylabdhub.events.EntityOperation;
 import it.smartcommunitylabdhub.fsm.Fsm;
@@ -67,8 +69,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -181,6 +185,9 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
     protected OwnerContextManager ownerContextManager;
 
+    //audit of operations on objects of this type: none when audit is not configured
+    protected EntityAuditPublisher<D> entityAuditPublisher;
+
     //fallback resolved lazily: wired managers never create the shared instance
     private DetachedOperations detachedOperations;
 
@@ -272,6 +279,11 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         if (effectExecutor != null) {
             this.effectExecutor = effectExecutor;
         }
+    }
+
+    @Autowired(required = false)
+    public void setEntityAuditPublisher(EntityAuditPublisher<D> entityAuditPublisher) {
+        this.entityAuditPublisher = entityAuditPublisher;
     }
 
     @Autowired(required = false)
@@ -438,12 +450,30 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
         Assert.hasText(event, "event can not be null or empty");
 
         ActionDefinition<D> action = actionRegistry != null ? actionRegistry.getAction(event, dto.getKind()) : null;
-        if (action != null) {
-            return (O) act(dto, action, input);
-        }
 
-        //genuine: an fsm event on the object itself
-        return (O) perform(dto, event, input, null);
+        //the entry point of actions (users, agents): recorded once, whatever runs inside
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("action", event);
+        payload.put("logical", action != null);
+        try {
+            O res = action != null
+                ? (O) act(dto, action, input)
+                //genuine: an fsm event on the object itself
+                : (O) perform(dto, event, input, null);
+
+            if (action != null && res != null) {
+                //what the logical action produced, by reference
+                LinkedHashMap<String, Serializable> output = new LinkedHashMap<>();
+                output.put("type", EntityUtils.getEntityName(res.getClass()));
+                output.put("id", res.getId());
+                payload.put("output", output);
+            }
+            audit(AUDIT_PERFORM, dto, BaseEntityServiceImpl.AUDIT_OK, payload);
+            return res;
+        } catch (RuntimeException e) {
+            audit(AUDIT_PERFORM, dto, BaseEntityServiceImpl.auditResult(e), payload);
+            throw e;
+        }
     }
 
     /**
@@ -540,7 +570,41 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
     @Override
     public <I extends Serializable> D handle(@NotNull D dto, String nextState, @Nullable I input, boolean traverse) {
-        return handle(dto, nextState, input, null, traverse);
+        //the entry point of callbacks (observed states): recorded once, whatever runs inside, when the state changes.
+        //An observation that leaves the state as it is (a monitor poll of a running run, a repeated observation) is
+        //not an event
+        String from = state(dto);
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("from", from);
+        try {
+            D res = handle(dto, nextState, input, null, traverse);
+            String to = state(res);
+            if (!Objects.equals(from, to)) {
+                payload.put("to", to);
+                audit(AUDIT_HANDLE, res, BaseEntityServiceImpl.AUDIT_OK, payload);
+            }
+            return res;
+        } catch (RuntimeException e) {
+            //the requested state, not reached
+            if (!Objects.equals(from, nextState)) {
+                payload.put("to", nextState);
+                audit(AUDIT_HANDLE, dto, BaseEntityServiceImpl.auditResult(e), payload);
+            }
+            throw e;
+        }
+    }
+
+    /*
+     * Audit
+     */
+    public static final String AUDIT_PERFORM = "entity.perform";
+    public static final String AUDIT_HANDLE = "entity.handle";
+
+    protected void audit(String type, @Nullable D dto, String result, LinkedHashMap<String, Serializable> payload) {
+        if (entityAuditPublisher != null && dto != null) {
+            //never throws
+            entityAuditPublisher.publish(type, dto, result, payload);
+        }
     }
 
     public <I extends Serializable, R extends Serializable> D handle(

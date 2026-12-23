@@ -30,6 +30,8 @@ import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.NoOpAuthenticationProvider;
 import it.smartcommunitylabdhub.authorization.repositories.AuthorizationRequestStore;
 import it.smartcommunitylabdhub.authorization.utils.SecureKeyGenerator;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.config.SecurityProperties;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +41,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,6 +81,13 @@ public class AuthorizationEndpoint implements InitializingBean {
 
     @Value("${jwt.redirect-uris}")
     private List<String> jwtRedirectUris;
+
+    private AuditPublisher auditPublisher;
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
 
     @Autowired
     private SecurityProperties securityProperties;
@@ -209,6 +219,15 @@ public class AuthorizationEndpoint implements InitializingBean {
         String key = requestStore.store(request, user);
 
         log.debug("stored auth request for {} with key {}", authentication.getName(), key);
+
+        //interactive login: the tokens follow with the code
+        UserAuthenticationHelper.publish(
+            user,
+            UserAuthenticationHelper.AUDIT_USER_LOGIN,
+            "ok",
+            new LinkedHashMap<>(),
+            auditPublisher != null ? auditPublisher::publish : null
+        );
 
         //build response
         AuthorizationResponse response = AuthorizationResponse.builder()

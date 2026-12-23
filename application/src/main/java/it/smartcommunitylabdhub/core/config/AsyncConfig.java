@@ -23,6 +23,8 @@
 
 package it.smartcommunitylabdhub.core.config;
 
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.tracing.Tracer;
 import it.smartcommunitylabdhub.commons.infrastructure.RunnableOperation;
 import it.smartcommunitylabdhub.core.events.EntityEventDispatcher;
 import it.smartcommunitylabdhub.core.events.EntityOperationsDispatcher;
@@ -33,6 +35,8 @@ import it.smartcommunitylabdhub.runtimes.events.RunnableMessagePublisher;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +45,7 @@ import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.context.event.SimpleApplicationEventMulticaster;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskDecorator;
 import org.springframework.integration.channel.DirectChannel;
 import org.springframework.integration.channel.ExecutorChannel;
 import org.springframework.integration.channel.PartitionedChannel;
@@ -63,6 +68,17 @@ public class AsyncConfig implements AsyncConfigurer {
 
     private static final int CORE_POOL_SIZE = 5;
     private static final int QUEUE_CAPACITY = 10000;
+
+    //tasks keep the trace of the thread submitting them, only the trace (channels carry it as a message header)
+    private TaskDecorator tracing;
+
+    @Autowired
+    public void setTracing(
+        ObjectProvider<Tracer> tracerProvider,
+        ObjectProvider<ObservationRegistry> observationRegistryProvider
+    ) {
+        this.tracing = new TracingTaskDecorator(tracerProvider, observationRegistryProvider);
+    }
 
     @Bean(name = "applicationEventMulticaster")
     ApplicationEventMulticaster applicationEventMulticaster(@Qualifier("taskExecutor") Executor taskExecutor) {
@@ -187,6 +203,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(QUEUE_CAPACITY);
         executor.setThreadNamePrefix("eev-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setTaskDecorator(tracing);
         executor.initialize();
 
         // use a delegating executor to propagate security context
@@ -239,6 +256,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(1000);
         executor.setThreadNamePrefix("async-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setTaskDecorator(tracing);
         executor.initialize();
 
         // use a delegating executor to propagate security context
@@ -255,6 +273,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(100 * CORE_POOL_SIZE);
         executor.setThreadNamePrefix("processor-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setTaskDecorator(tracing);
         executor.initialize();
 
         // propagate security context from calling thread to processor threads
@@ -271,6 +290,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(100 * CORE_POOL_SIZE);
         executor.setThreadNamePrefix("fsm-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setTaskDecorator(tracing);
         executor.initialize();
 
         // security context is propagated explicitly by the lifecycle manager
@@ -289,6 +309,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setRejectedExecutionHandler((r, e) ->
             log.error("effect executor full, effect dropped")
         );
+        executor.setTaskDecorator(tracing);
         executor.initialize();
 
         // security context is propagated explicitly by the lifecycle manager
@@ -300,6 +321,9 @@ public class AsyncConfig implements AsyncConfigurer {
         ThreadPoolTaskScheduler threadPoolTaskScheduler = new ThreadPoolTaskScheduler();
         threadPoolTaskScheduler.setPoolSize(10);
         threadPoolTaskScheduler.setThreadNamePrefix("scheduler-");
+        //scheduled tasks keep the trace of the thread scheduling them (ex. delayed messages). Periodic tasks keep it
+        //for every run: schedule them at startup, with no trace, never from a request
+        threadPoolTaskScheduler.setTaskDecorator(tracing);
         return threadPoolTaskScheduler;
     }
 }
