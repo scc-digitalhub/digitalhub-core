@@ -74,8 +74,8 @@ public class K8sServeMonitor extends K8sBaseMonitor<K8sServeRunnable> {
     @Override
     protected boolean exists(K8sServeRunnable runnable) throws K8sFrameworkException {
         //main resources of the runnable
-        return found(() -> deploymentFramework.get(serveFramework.buildDeployment(runnable))) ||
-            found(() -> serveFramework.get(serveFramework.build(runnable)));
+        return found(() -> deploymentFramework.get(serveFramework.refDeployment(runnable))) ||
+            found(() -> serveFramework.get(serveFramework.ref(runnable)));
     }
 
     @Override

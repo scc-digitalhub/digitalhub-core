@@ -310,7 +310,7 @@ public class K8sJobFramework extends K8sBaseFramework<K8sJobRunnable, V1Job> {
 
         V1Job job = null;
         try {
-            job = get(build(runnable));
+            job = get(ref(runnable));
         } catch (K8sFrameworkException e) {
             //missing means already deleted, any other failure is an error on the main resource
             if (!e.isNotFound()) {
@@ -414,6 +414,15 @@ public class K8sJobFramework extends K8sBaseFramework<K8sJobRunnable, V1Job> {
         }
 
         return runnable;
+    }
+
+    /**
+     * The job of the runnable by name only, never built: the name derives from runtime, task and id, so a
+     * runnable that can not be built (ex. unknown template) is still resolved for delete and existence checks
+     */
+    public V1Job ref(K8sJobRunnable runnable) {
+        String jobName = k8sBuilderHelper.getJobName(runnable.getRuntime(), runnable.getTask(), runnable.getId());
+        return new V1Job().metadata(new V1ObjectMeta().name(jobName).namespace(namespace));
     }
 
     public V1Job build(K8sJobRunnable runnable) throws K8sFrameworkException {

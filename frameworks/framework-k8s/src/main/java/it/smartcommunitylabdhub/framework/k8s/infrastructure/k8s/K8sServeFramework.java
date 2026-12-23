@@ -313,7 +313,7 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
         V1Deployment deployment;
         try {
             // Retrieve the deployment
-            deployment = get(buildDeployment(runnable));
+            deployment = get(refDeployment(runnable));
         } catch (K8sFrameworkException e) {
             //missing means already deleted, any other failure is an error on the main resource
             if (!e.isNotFound()) {
@@ -397,7 +397,7 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
         V1Service service = null;
         try {
             // Retrieve the service
-            service = get(build(runnable));
+            service = get(ref(runnable));
         } catch (K8sFrameworkException e) {
             //missing means already deleted, any other failure is an error on the main resource
             if (!e.isNotFound() && exception == null) {
@@ -420,7 +420,7 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
             for (String serviceName : runnable.getServiceNames()) {
                 //build service with additional name
                 try {
-                    V1Service additionalService = get(build(runnable, serviceName));
+                    V1Service additionalService = get(ref(runnable, serviceName));
                     //check for label match to avoid removing services for different runs
                     if (
                         additionalService == null ||
@@ -573,6 +573,23 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
         }
 
         return runnable;
+    }
+
+    /**
+     * The service of the runnable by name only, never built: the name derives from runtime, task and id (or the
+     * project and the suffix for additional services), so a runnable that can not be built (ex. unknown template)
+     * is still resolved for delete and existence checks
+     */
+    public V1Service ref(K8sServeRunnable runnable) {
+        return ref(runnable, null);
+    }
+
+    public V1Service ref(K8sServeRunnable runnable, @Nullable String serviceNameSuffix) {
+        String serviceName =
+            serviceNameSuffix == null
+                ? k8sBuilderHelper.getServiceName(runnable.getRuntime(), runnable.getTask(), runnable.getId())
+                : k8sBuilderHelper.getServiceName(runnable.getRuntime(), runnable.getProject(), serviceNameSuffix);
+        return new V1Service().metadata(new V1ObjectMeta().name(serviceName).namespace(namespace));
     }
 
     public V1Service build(K8sServeRunnable runnable) throws K8sFrameworkException {
@@ -751,6 +768,18 @@ public class K8sServeFramework extends K8sBaseFramework<K8sServeRunnable, V1Serv
     /*
      * K8s deployment
      */
+
+    /**
+     * The deployment of the runnable by name only, never built (see {@link #ref(K8sServeRunnable)})
+     */
+    public V1Deployment refDeployment(K8sServeRunnable runnable) {
+        String deploymentName = k8sBuilderHelper.getDeploymentName(
+            runnable.getRuntime(),
+            runnable.getTask(),
+            runnable.getId()
+        );
+        return new V1Deployment().metadata(new V1ObjectMeta().name(deploymentName).namespace(namespace));
+    }
 
     public V1Deployment buildDeployment(K8sServeRunnable runnable) throws K8sFrameworkException {
         log.debug("build deployment for {}", runnable.getId());

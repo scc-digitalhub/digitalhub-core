@@ -200,7 +200,7 @@ public class K8sCRFramework extends K8sBaseFramework<K8sCRRunnable, DynamicKuber
         DynamicKubernetesApi dynamicApi = getDynamicKubernetesApi(runnable);
         DynamicKubernetesObject cr;
         try {
-            cr = get(build(runnable), dynamicApi);
+            cr = get(ref(runnable), dynamicApi);
         } catch (K8sFrameworkException e) {
             //missing means already deleted, any other failure is an error on the main resource
             if (!e.isNotFound()) {
@@ -274,6 +274,24 @@ public class K8sCRFramework extends K8sBaseFramework<K8sCRRunnable, DynamicKuber
         String message = response.getStatus() != null ? response.getStatus().getMessage() : "error reading " + crName;
         log.info("Error with k8s: {}", message);
         throw new K8sFrameworkException(message, message, response.getHttpStatusCode());
+    }
+
+    /**
+     * The CR of the runnable by name only, never built (the spec is not converted): the name is the runnable name or
+     * id, so a runnable that can not be built is still resolved for delete and existence checks
+     */
+    public DynamicKubernetesObject ref(K8sCRRunnable runnable) {
+        DynamicKubernetesObject obj = new DynamicKubernetesObject();
+
+        String crName = StringUtils.hasText(runnable.getName())
+            ? K8sBuilderHelper.sanitizeNames(runnable.getName())
+            : runnable.getId();
+
+        obj.setApiVersion(runnable.getApiGroup() + "/" + runnable.getApiVersion());
+        obj.setKind(runnable.getKind());
+        obj.setMetadata(new V1ObjectMeta().name(crName).namespace(namespace));
+
+        return obj;
     }
 
     public DynamicKubernetesObject build(K8sCRRunnable runnable) {

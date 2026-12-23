@@ -20,6 +20,8 @@ A listener receives commands and performs them within the runnable's turn (`Enti
 1. The listener, holding the runnable's turn, asks the framework to delete it and stores the outcome, `DELETING`. "Not found" (404) means already deleted; server errors are retried, any other failure on the main resource fails the delete (the run moves to ERROR); secondary resources are only logged.
 2. The monitor re-reads each runnable within its turn; for a `DELETING` runnable it checks whether the main resources still exist, and only when they are gone (HTTP 404, `K8sFrameworkException.isNotFound()`) marks it `DELETED` and removes it from the store.
 
+The main resources are resolved **by name** (`ref`), never built: the job, deployment and service names derive from runtime, task and id (additional services from project and suffix), the CR name from the runnable. A runnable that can not be built, for example with an unknown template, therefore has nothing to delete and its delete concludes, instead of waiting for a check that can never be evaluated; and the resources of a runnable whose template was removed later are still found and removed. Building (`build`) is for creating the resources and for reading a live runnable (`RUN`, `STOP`, `RESUME`, refresh).
+
 The run lifecycle sees the runnable leave the store and concludes the run delete.
 
 ## Monitors and watchers

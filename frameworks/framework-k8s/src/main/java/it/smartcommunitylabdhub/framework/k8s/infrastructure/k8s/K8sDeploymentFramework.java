@@ -266,7 +266,7 @@ public class K8sDeploymentFramework extends K8sBaseFramework<K8sDeploymentRunnab
 
         V1Deployment deployment;
         try {
-            deployment = get(build(runnable));
+            deployment = get(ref(runnable));
         } catch (K8sFrameworkException e) {
             //missing means already deleted, any other failure is an error on the main resource
             if (!e.isNotFound()) {
@@ -466,6 +466,19 @@ public class K8sDeploymentFramework extends K8sBaseFramework<K8sDeploymentRunnab
     /*
      * K8s
      */
+    /**
+     * The deployment of the runnable by name only, never built: the name derives from runtime, task and id, so a
+     * runnable that can not be built (ex. unknown template) is still resolved for delete and existence checks
+     */
+    public V1Deployment ref(K8sDeploymentRunnable runnable) {
+        String deploymentName = k8sBuilderHelper.getDeploymentName(
+            runnable.getRuntime(),
+            runnable.getTask(),
+            runnable.getId()
+        );
+        return new V1Deployment().metadata(new V1ObjectMeta().name(deploymentName).namespace(namespace));
+    }
+
     public V1Deployment build(K8sDeploymentRunnable runnable) throws K8sFrameworkException {
         log.debug("build for {}", runnable.getId());
         if (log.isTraceEnabled()) {
