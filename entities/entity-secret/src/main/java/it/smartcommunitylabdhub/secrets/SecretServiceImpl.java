@@ -297,7 +297,7 @@ public class SecretServiceImpl implements SecretService {
             entityRepository
                 .searchAll(specification)
                 .stream()
-                .forEach(s -> deleteSecret(s.getName()));
+                .forEach(s -> deleteSecret(s.getId()));
         } catch (StoreException e) {
             log.error("store error: {}", e.getMessage());
             throw new SystemException(e.getMessage());
