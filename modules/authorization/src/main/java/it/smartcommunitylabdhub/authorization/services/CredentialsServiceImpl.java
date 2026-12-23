@@ -30,12 +30,16 @@ import it.smartcommunitylabdhub.authorization.model.TokenResponse.TokenResponseB
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.providers.AccessCredentialsProvider;
 import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotNull;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -50,6 +54,14 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
 
     private final List<CredentialsProvider<? extends Credentials>> providers;
     private JwtTokenService jwtTokenService;
+    private AuditPublisher auditPublisher;
+
+    public static final String AUDIT_CREDENTIALS_ISSUE = "credentials.issue";
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
+    }
 
     @Autowired(required = false)
     public void setJwtTokenService(JwtTokenService jwtTokenService) {
@@ -157,6 +169,31 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         boolean withMcp,
         @Nullable Collection<String> scopes
     ) {
+        return generateAccessToken(
+            authentication,
+            withCredentials,
+            withRefresh,
+            withExchange,
+            withTokens,
+            withMcp,
+            scopes,
+            null,
+            null
+        );
+    }
+
+    @Override
+    public TokenResponse generateAccessToken(
+        @NotNull UserAuthentication authentication,
+        boolean withCredentials,
+        boolean withRefresh,
+        boolean withExchange,
+        boolean withTokens,
+        boolean withMcp,
+        @Nullable Collection<String> scopes,
+        @Nullable String grantType,
+        @Nullable String subjectToken
+    ) {
         log.info("generate credentials for user {}", authentication.getName());
 
         //scopes derived from the logical request, never read from the identity
@@ -209,7 +246,9 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
                 audiences,
                 jwtTokenService.getAccessTokenDuration(),
                 true,
-                granted
+                granted,
+                grantType,
+                subjectToken
             );
 
             //build token response
@@ -221,12 +260,21 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
             response.scope(String.join(" ", granted));
 
             if (withRefresh) {
-                String refreshToken = jwtTokenService.generateRefreshToken(authentication, accessToken, granted);
+                String refreshToken = jwtTokenService.generateRefreshToken(
+                    authentication,
+                    accessToken,
+                    granted,
+                    grantType,
+                    subjectToken
+                );
                 response.refreshToken(refreshToken);
             }
         }
 
         if (withCredentials) {
+            //credentials leave core: in the access token claims and in the response
+            auditCredentials(authentication, authentication.getCredentials());
+
             //derive full credentials as map
             response.credentials(
                 credentialsProviders
@@ -239,6 +287,22 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         }
 
         return response.build();
+    }
+
+    /**
+     * Record credentials handed out for a user: their types only, never values
+     */
+    public void auditCredentials(@NotNull UserAuthentication authentication, @Nullable List<Credentials> credentials) {
+        if (credentials == null || credentials.isEmpty()) {
+            return;
+        }
+
+        ArrayList<String> types = new ArrayList<>(
+            credentials.stream().filter(c -> c != null).map(c -> c.getClass().getSimpleName()).toList()
+        );
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("credentials", types);
+        UserAuthenticationHelper.publish(auditPublisher, authentication, AUDIT_CREDENTIALS_ISSUE, "ok", payload);
     }
 
     @Override

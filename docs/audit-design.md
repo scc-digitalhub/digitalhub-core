@@ -48,7 +48,7 @@ public class EntityAuditEvent<T extends Serializable, E extends BaseDTO> extends
 
 Every field is required: an event with nothing to add carries an empty payload record. Events and targets are immutable, in `it.smartcommunitylabdhub.commons.audit`, and their constructors reject a missing field (blank strings included): the producer gets the error while building the event, before publishing.
 
-- **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.exchange`). It is the identity of the event for sinks and consumers, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
+- **`type`**: the stable name of the event (`entity.create`, `secret.read`, `token.issue`). It is the identity of the event for sinks and consumers, independent of Java class names. Types are generic where the operation is generic (`entity.create` for every entity, with the entity in the target).
 - **`target`**: what the operation acted on, as class and id. The name follows CADF: in audit and authorization vocabulary the *subject* is the actor, which is in the envelope. Any class can be a target of an `AuditEvent`; the target of an `EntityAuditEvent` is an entity, and the event also carries its kind. An operation with no entity (a file uploaded to the project store, an upload before the object exists) targets the project.
 - **`result`**: the outcome of the audited operation, as a free string (`ok`, `error: <message>`, `rejected: <reason>`). It answers "did it happen", never "what did the operation report": a run reporting COMPLETED through a rejected callback has result `rejected`, and COMPLETED goes in the payload.
 - **`payload`**: what else describes this operation, as a serializable value. Its content is decided per event type.
@@ -266,9 +266,9 @@ audit:
 |---|---|
 | entity services (create, update, delete) | `entity.create`, `entity.update`, `entity.delete` |
 | lifecycle (actions, callbacks) | `entity.perform`, `entity.handle` |
-| credentials for runs | `credentials.issue` |
-| tokens | `token.issue`, `token.exchange`, `token.revoke`, `pat.create`, `pat.revoke` |
-| login | `user.login`, `user.create` |
+| credentials (token responses, runs) | `credentials.issue` |
+| tokens (access, refresh, personal access) | `token.issue`, `token.revoke` |
+| users | `user.login`, `user.create`, `user.delete` |
 | secrets | `secret.read`, `secret.write` |
 | files | `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.download_url`, `files.delete` |
 | integrity | `audit.checkpoint` |
@@ -305,6 +305,30 @@ Payloads:
 - `full`: `content: "full"`, `entity`: the object as stored, CBOR, Base64. Numbers of any kind are safe inside it, and the chain hashes a string. The previous content is the `entity` of the previous record. **Personal data enters the chain**: free text of the user (descriptions, labels, parameters, code) and the username of the creator (`user`) can never be erased without breaking it. The admin chooses it knowingly.
 
 A `full` payload past `max-payload-size` is recorded as `digest`, with a warning: the record is never lost for its size.
+
+### Identity events
+
+Users, tokens and credentials. The target is always the **user record** (`User`, by opaque id), and the event is published **under the identity of that user**: the initiator is the user who logged in, received the token or the credentials. When the current identity is already that user it is kept as is (a delegated actor stays); otherwise (ex. a token endpoint authenticated by the client) the user's identity is set only while publishing, then the previous one is restored. No project: credentials are for a user. Authentication failures are not recorded yet.
+
+| type | published by | when |
+|---|---|---|
+| `user.login` | `AuthorizationEndpoint` (upstream OIDC login), `PasswordGranter` | interactive logins only: token exchange, refresh, client credentials and personal access tokens are not logins |
+| `user.create` | `UserAuthenticationManagerImpl` | the first login, when the user record is created |
+| `user.delete` | `MyUserManager.deleteMyUser` | a user deleting themselves; `error: <class>` when a finalizer failed |
+| `token.issue` | `JwtTokenService` | every token generated, one event each: an access token and its refresh token are two events. Published where tokens are made, so any caller is recorded, grant or not |
+| `token.revoke` | `JwtTokenService` | a refresh or personal access token actually removed for its user: revocation, and every token removed by the user delete (same trace as `user.delete`). A refresh token consumed by a refresh grant is not revoked: the `subject_token` of the tokens issued records it |
+| `credentials.issue` | `CredentialsServiceImpl`, `RunLifecycleManager.dispatch` | credentials returned with a token response, or attached to a runnable (`SecuredRunnable`) dispatched for a run |
+
+Payloads use the OAuth names ([RFC 6749](https://www.rfc-editor.org/rfc/rfc6749), [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693), [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)):
+
+| type | payload |
+|---|---|
+| `token.issue` | `grant_type` (when known: `authorization_code`, `password`, `client_credentials`, `refresh_token`, `urn:ietf:params:oauth:grant-type:token-exchange`, `pat`), `issued_token_type` (`access_token`, `refresh_token`, `pat`), `id` (jti of the access token, id of the refresh or personal access token), `audience` (list: core's audience for access and personal access tokens, the issuer for refresh tokens), `scope` (space separated), `expires_in` (seconds), `subject_token` (the id of the refresh token presented, in a refresh grant) |
+| `token.revoke` | `token_type_hint` (`refresh_token`, `pat`), `id` |
+| `credentials.issue` | `credentials`: the simple class names of the credentials, never their values or provider. A provider can publish its own events |
+| `user.*` | empty |
+
+Exchange is a grant (`token.issue` with `grant_type` token exchange), not an event of its own. Credentials are not part of `token.issue`: the scope of the token shows that they were asked, `credentials.issue` in the same trace shows which. If credentials become scoped per project, `credentials.issue` will carry the project in its payload.
 
 ## Looking ahead
 

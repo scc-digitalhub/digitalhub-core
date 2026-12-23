@@ -23,15 +23,30 @@
 
 package it.smartcommunitylabdhub.authorization.utils;
 
+import it.smartcommunitylabdhub.authorization.model.User;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
+import it.smartcommunitylabdhub.commons.audit.AuditEvent;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
+import it.smartcommunitylabdhub.commons.audit.AuditTarget;
+import java.io.Serializable;
+import java.util.LinkedHashMap;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Read the core identity of the current context. Read only: the identity is built only by the identity builder
  * ({@code UserAuthenticationManager}), never here.
  */
+@Slf4j
 public class UserAuthenticationHelper {
+
+    //audit of users: interactive logins, the record created at the first login, the user deleted
+    public static final String AUDIT_USER_LOGIN = "user.login";
+    public static final String AUDIT_USER_CREATE = "user.create";
+    public static final String AUDIT_USER_DELETE = "user.delete";
 
     /**
      * @return the core identity of the current context, null when there is none (ex. anonymous)
@@ -39,6 +54,47 @@ public class UserAuthenticationHelper {
     public static UserAuthentication getUserAuthentication() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth instanceof UserAuthentication user ? user : null;
+    }
+
+    /**
+     * Publish an audit event about a user (target: the user record, by opaque id) under the identity of that user: the
+     * current context when it already is that user (a delegating actor is kept), otherwise the user alone for the
+     * time of the publish. Never throws.
+     */
+    public static void publish(
+        @Nullable AuditPublisher publisher,
+        @Nullable UserAuthentication user,
+        String type,
+        String result,
+        LinkedHashMap<String, Serializable> payload
+    ) {
+        if (publisher == null || user == null || user.getId() == null) {
+            return;
+        }
+
+        AuditEvent<LinkedHashMap<String, Serializable>, User> event;
+        try {
+            event = new AuditEvent<>(type, new AuditTarget<>(User.class, user.getId()), result, payload);
+        } catch (IllegalArgumentException e) {
+            log.error("audit event {} not recorded: {}", type, e.getMessage());
+            return;
+        }
+
+        UserAuthentication current = getUserAuthentication();
+        if (current != null && user.getId().equals(current.getId())) {
+            publisher.publish(event);
+            return;
+        }
+
+        SecurityContext previous = SecurityContextHolder.getContext();
+        try {
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(user);
+            SecurityContextHolder.setContext(context);
+            publisher.publish(event);
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
     }
 
     private UserAuthenticationHelper() {}

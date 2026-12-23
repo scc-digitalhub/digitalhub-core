@@ -232,7 +232,17 @@ public class AuthorizationCodeGranter implements TokenGranter {
             }
 
             //generate full credentials + new refresh
-            return tokenService.generateAccessToken(user, withCredentials, withRefresh, false, withTokens, withMcp);
+            return tokenService.generateAccessToken(
+                user,
+                withCredentials,
+                withRefresh,
+                false,
+                withTokens,
+                withMcp,
+                null,
+                type().getValue(),
+                null
+            );
         } catch (TokenErrorException | AuthenticationServiceException e) {
             //grant errors as they are, internal failures are not a rejected grant
             throw e;

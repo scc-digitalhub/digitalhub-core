@@ -329,7 +329,9 @@ public class TokenExchangeGranter implements TokenGranter, InitializingBean {
                 false,
                 withTokens,
                 withMcp,
-                stored
+                stored,
+                type().getValue(),
+                null
             );
             response.setIssuedTokenType(ACCESS_TOKEN_TYPE);
 

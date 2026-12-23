@@ -18,6 +18,7 @@ package it.smartcommunitylabdhub.core.user;
 
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.exceptions.NoSuchEntityException;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
 import it.smartcommunitylabdhub.commons.exceptions.SystemException;
@@ -28,6 +29,7 @@ import it.smartcommunitylabdhub.projects.Project;
 import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -53,6 +55,13 @@ public class MyUserManager {
             .stream()
             .filter(s -> s.getType() != null)
             .collect(Collectors.toMap(s -> EntityUtils.getEntityName(s.getType()), s -> s));
+    }
+
+    private AuditPublisher auditPublisher;
+
+    @Autowired(required = false)
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
     }
 
     @Autowired(required = false)
@@ -205,7 +214,8 @@ public class MyUserManager {
      */
 
     public void deleteMyUser() {
-        String user = curUser();
+        UserAuthentication auth = curAuth();
+        String user = auth.getName();
         log.debug("delete user {}", user);
 
         //every finalizer runs, in order, even when a previous one fails: tokens are revoked last
@@ -220,7 +230,22 @@ public class MyUserManager {
         }
 
         if (!errors.isEmpty()) {
+            UserAuthenticationHelper.publish(
+                auditPublisher,
+                auth,
+                UserAuthenticationHelper.AUDIT_USER_DELETE,
+                "error: " + SystemException.class.getSimpleName(),
+                new LinkedHashMap<>()
+            );
             throw new SystemException("error deleting user " + user + ": " + String.join("; ", errors));
         }
+
+        UserAuthenticationHelper.publish(
+            auditPublisher,
+            auth,
+            UserAuthenticationHelper.AUDIT_USER_DELETE,
+            "ok",
+            new LinkedHashMap<>()
+        );
     }
 }

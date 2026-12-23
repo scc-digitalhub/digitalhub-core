@@ -35,6 +35,8 @@ import it.smartcommunitylabdhub.authorization.services.CredentialsProvider;
 import it.smartcommunitylabdhub.authorization.services.TokenService;
 import it.smartcommunitylabdhub.authorization.utils.OpaqueIdGenerator;
 import it.smartcommunitylabdhub.authorization.utils.ScopeUtils;
+import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.infrastructure.Credentials;
 import it.smartcommunitylabdhub.projects.Project;
 import jakarta.annotation.Nullable;
@@ -44,6 +46,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +96,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private List<CredentialsProvider<?>> providers = Collections.emptyList();
     private AuthorizableAwareEntityService<Project> projectAuthHelper;
     private UserRepository userRepository;
+    private AuditPublisher auditPublisher;
     private StringKeyGenerator idGenerator = new OpaqueIdGenerator();
 
     //core tokens issuer
@@ -121,6 +125,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
     public void setUserRepository(UserRepository userRepository) {
         this.userRepository = userRepository;
+    }
+
+    public void setAuditPublisher(AuditPublisher auditPublisher) {
+        this.auditPublisher = auditPublisher;
     }
 
     public void setIdGenerator(StringKeyGenerator idGenerator) {
@@ -171,12 +179,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
                 user.setFlow(UserAuthentication.FLOW_TOKEN);
             } else {
                 //upstream tokens are verified only for the exchange
-                user = login(username, jwt.getToken().getClaims(), Set.of());
-                user.setFlow(UserAuthentication.FLOW_EXCHANGE);
+                user = login(username, jwt.getToken().getClaims(), Set.of(), UserAuthentication.FLOW_EXCHANGE);
             }
         } else if (auth instanceof OAuth2AuthenticationToken oauth) {
-            user = login(username, oauth.getPrincipal().getAttributes(), Set.of());
-            user.setFlow(UserAuthentication.FLOW_OIDC);
+            user = login(username, oauth.getPrincipal().getAttributes(), Set.of(), UserAuthentication.FLOW_OIDC);
         } else if (
             auth instanceof BearerTokenAuthentication pat &&
             pat.getPrincipal() instanceof OAuth2IntrospectionAuthenticatedPrincipal principal &&
@@ -186,12 +192,10 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             Set<String> scopes = new LinkedHashSet<>(principal.getScopes() != null ? principal.getScopes() : List.of());
             scopes.removeIf(s -> !TokenService.SUPPORTED_SCOPES.contains(ScopeUtils.base(s)));
             scopes.removeIf(s -> ScopeUtils.covers(TokenService.SCOPE_TOKENS, s));
-            user = login(username, null, scopes);
-            user.setFlow(UserAuthentication.FLOW_PAT);
+            user = login(username, null, scopes, UserAuthentication.FLOW_PAT);
         } else {
             //basic, any other verified credential: no scopes
-            user = login(username, null, Set.of());
-            user.setFlow(UserAuthentication.FLOW_BASIC);
+            user = login(username, null, Set.of(), UserAuthentication.FLOW_BASIC);
         }
 
         user.setDetails(auth.getDetails());
@@ -200,7 +204,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
 
     @Override
     public UserAuthentication login(@NotNull String username) {
-        return login(username, null, null);
+        return login(username, null, null, null);
     }
 
     @Override
@@ -215,7 +219,8 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
     private UserAuthentication login(
         String username,
         @Nullable Map<String, Object> upstreamClaims,
-        @Nullable Collection<String> scopes
+        @Nullable Collection<String> scopes,
+        @Nullable String flow
     ) {
         log.debug("login user {}", username);
         User stored = find(username);
@@ -233,6 +238,7 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
         String[] assigned = stored != null ? stored.getRoles() : null;
         UserAuthentication user = create(id, username, assigned, attributes, scopes);
         process(user);
+        user.setFlow(flow);
 
         //store changes, creating the user at the first login
         Map<String, Map<String, Object>> changes = diff(before, user.getAttributes());
@@ -249,6 +255,16 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             if (!id.equals(saved.getId())) {
                 user = create(saved.getId(), username, assigned, attributes, scopes);
                 process(user);
+                user.setFlow(flow);
+            } else if (stored == null) {
+                //the first login created the record
+                UserAuthenticationHelper.publish(
+                    auditPublisher,
+                    user,
+                    UserAuthenticationHelper.AUDIT_USER_CREATE,
+                    "ok",
+                    new LinkedHashMap<>()
+                );
             }
         }
 
