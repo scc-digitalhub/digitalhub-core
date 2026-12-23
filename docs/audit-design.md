@@ -105,7 +105,9 @@ public record AuditRecord(
 - **`initiator`**:
   - `actor`: the real user who asked (`DelegatedSecurityContext.getActor()`, see "Identity and ownership" in [core-design.md](core-design.md)); on asynchronous paths, where no user asked, the owner;
   - `owner`: on whose behalf the operation runs, the current authentication;
-  - `flow`: how the actor's credential was verified at the boundary (`UserAuthentication.getFlow()`: `token` for a core access token, `exchange`, `oidc`, `pat`, `basic`), read with the actor (`DelegatedSecurityContext.getActorAuthentication()`); `internal` for identities built within core (asynchronous paths), `anonymous` when core runs open. The client is not recorded for now;
+  - `flow`: how the actor's credential was verified at the boundary (`UserAuthentication.getFlow()`: `token` for a core access token, `exchange`, `oidc`, `pat`, `basic`), read with the actor (`DelegatedSecurityContext.getActorAuthentication()`); `internal` for identities built within core (asynchronous paths). The client is not recorded for now;
+  - when core runs open: `anonymous` for actor, owner and flow;
+  - an authentication that is not a core identity (no opaque id): `unknown` for actor, owner and flow, never its name;
   - with no authentication at all (startup, schedulers): `system` and `internal` (flow).
 
   Actor and owner are **opaque user ids**, never usernames (see "Personal data").
@@ -121,7 +123,7 @@ The transport is internal to core: a bounded Spring Integration `QueueChannel`, 
 - **Full channel**: `publish()` waits up to a configured timeout, then drops the record and logs it at error level. Bursts are absorbed; a stuck pipeline does not stop core.
 - **At most once**: the listener hands each record to the sink once and never redelivers. The sink handles it as it sees fit: it may retry only when a retry can not duplicate (for example by record id as primary key). Records can be lost (crash, full channel, failing sink): every loss is logged with record id and type. There is no outbox: persisting before the handoff would put a synchronous write in every caller's path.
 - **Order**: only causal order exists and is kept. Events published by the same thread, and events on the same target published inside its turns (`EntityLockManager`, "Per-object turns" in [core-design.md](core-design.md)), reach the sink in publish order. Concurrent events have no defined order, and none is invented: there is no sequence number. Consumers relate events by trace (causality across asynchronous work) and target.
-- **Shutdown**: the listener drains the channel within a time limit, then calls the sink's `flush()`.
+- **Shutdown**: the publisher stops accepting records (later ones are dropped and logged), the listener drains the channel within `drain-timeout`, drops what is left (logged with its count), closes the chain (see "Checkpoints"), then calls the sink's `flush()`.
 
 **No filter.** What core records is decided by its developers, through the sources that publish (see "Events recorded"), not by configuration: every published record reaches the sink. Whoever collects the trail selects what they keep in their own system.
 
@@ -132,13 +134,22 @@ The transport is internal to core: a bounded Spring Integration `QueueChannel`, 
 ```java
 public interface AuditSink {
     void check() throws Exception;
-    void write(AuditRecord record) throws Exception;
+    void write(AuditEntry entry) throws Exception;
     void flush() throws Exception;
 }
+
+public record AuditEntry(
+    AuditRecord record,               // the envelope
+    Map<String, String> attributes,   // every CloudEvents attribute, in output order, chain attributes included
+    byte[] data,                      // the canonical payload (JCS), as hashed
+    byte[] json                       // the structured CloudEvent, as written by the file sink
+) {}
 ```
 
+The listener serializes, hashes, chains and signs; the sink only persists what it receives. Serialization runs once per record and every sink writes the same output.
+
 - **`check()`** runs at startup and probes the store without writing records. With audit enabled, a failing check stops the startup: core does not run with an audit trail it can not write.
-- **`write()`** runs in the listener thread, one record at a time, in delivery order. Buffering and batching are the sink's choice, by the needs of its store. A sink that buffers owns the records in its buffer: losing them is the sink's loss. A failing write is logged with the record id; core keeps running.
+- **`write()`** runs in the listener thread, one entry at a time, in chain order. Buffering and batching are the sink's choice, by the needs of its store. A sink that buffers owns the records in its buffer: losing them is the sink's loss. A failing write is logged with the record id; core keeps running.
 - **`flush()`** runs at shutdown, after the channel is drained.
 
 Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format of their own.
@@ -154,7 +165,7 @@ Audit is never written to application logs: they are configured and read for oth
 
 The output follows **CloudEvents 1.0**: the model is ours (event and envelope), the structure is the CloudEvents attributes, the representation is chosen per sink. The canonical representation is structured JSON. `AuditRecordSerializer` defines it once; every sink writes the same thing, and consumers can rely on it. It is our own writer on Jackson, not the CloudEvents SDK: the digest covers exactly the bytes written, which a library re-serializing `data` would not guarantee. The output is standard: any CloudEvents SDK reads it.
 
-**`data` is canonical JSON** (RFC 8785, JCS): keys sorted by UTF-16 code units, strings escaped as the RFC defines, no whitespace. The canonical bytes are hashed and written as they are, so verification never depends on how a writer formats the payload, in any representation. Payloads carry no non-integer numbers: a payload holding one is rejected (logged, not recorded), since their canonical form is not worth its cost for ids, names and counts.
+**`data` is canonical JSON** (RFC 8785, JCS): keys sorted by UTF-16 code units, strings escaped as the RFC defines, no whitespace. The canonical bytes are hashed and written as they are, so verification never depends on how a writer formats the payload, in any representation. Payloads carry no non-integer numbers: a payload holding one is rejected (logged, not recorded), since their canonical form is not worth its cost for ids, names and counts. Integers are limited to ±(2^53−1), the range JSON numbers carry exactly (I-JSON, RFC 7493): a larger one is rejected too. A canonical payload larger than `max-payload-size` (1 MB by default) is rejected the same way.
 
 | CloudEvents attribute | from |
 |---|---|
@@ -162,7 +173,7 @@ The output follows **CloudEvents 1.0**: the model is ours (event and envelope), 
 | `time` | timestamp |
 | `type` | event type |
 | `source` | sender class |
-| `subject` | target as `<name>/<id>`: the entity name (`EntityUtils.getEntityName`) for entity targets, the fully qualified class name otherwise |
+| `subject` | target as `<name>/<id>`: the entity name (`EntityUtils.getEntityName`, uppercase, ex. `RUN/<id>`) for entity targets, the fully qualified class name otherwise |
 | `data`, `datacontenttype` | payload as canonical JSON (JCS), `application/json` |
 | `traceparent` | trace (distributed tracing extension) |
 | extensions | `actor`, `owner`, `authflow`, `project` (absent when null), `instance`, `kind` (entity events), `result`, `chainid`, `prevhash` |
@@ -183,6 +194,7 @@ hash = SHA256(prevhash ‖ CORE_DIGEST ‖ EXT_DIGEST)
 
 - `CORE_DIGEST`: the nine attributes of the extension in its order (`id`, `source`, `specversion` = `1.0`, `type`, `datacontenttype` = `application/json`, `dataschema` absent, `subject`, `time` truncated to the second, `data`), `data` being the canonical bytes written (an empty payload is `{}`);
 - `EXT_DIGEST`: a **fixed list, in this order**: `actor`, `owner`, `authflow`, `project`, `instance`, `kind`, `result`, `traceparent`, `chainid`. All are strings (UTF-8); an absent one (no project, no kind) hashes the empty input. `prevhash` enters the link directly, `dssematerial` signs the record and is not part of it. The list is not carried by the records: changing it is a change of format;
+- the algorithm **as the extension writes it** is the reference: its published `CORE_DIGEST` examples (test vectors, walkthrough) can not be reproduced from it, and the walkthrough signature does not verify with its test key, while its `EXT_DIGEST` vectors and the signatures of its test cases do. Where the examples disagree with the text, the text wins;
 - in the link, `prevhash` enters as its raw 32 bytes (Base64 is only how the attribute is written). Records carry `chainid` and `prevhash` (Base64, as the digests of the extension); verifiers recompute `hash`. Every process start opens a new chain: `chainid` is a UUIDv7, so chains sort by start, and the first record of a chain has a zero `prevhash` (32 zero bytes). There is no genesis record. Chains of different starts are not linked: deleting the whole chain of one run of core is not detected by the chain, only by the gap in the start times.
 
 A changed, removed, inserted or reordered record breaks the chain. The chain orders delivery, not the events: it claims nothing about concurrent events.
@@ -226,16 +238,20 @@ Core provides the layout that makes deletion safe:
 
 ```yaml
 audit:
-  enabled: true
-  queue:     { capacity: 10000, offer-timeout: 500ms }
+  enabled: true                      # AUDIT_ENABLED
+  queue:
+    capacity: 10000                  # AUDIT_QUEUE_CAPACITY
+    offer-timeout: 500ms             # AUDIT_QUEUE_OFFER_TIMEOUT: then the record is dropped
+    drain-timeout: 10s               # AUDIT_QUEUE_DRAIN_TIMEOUT: at shutdown, then the rest is dropped
+    max-payload-size: 1MB            # AUDIT_MAX_PAYLOAD_SIZE: larger canonical payloads are rejected
   integrity:                         # all set by the admin
     checkpoint-every: 1000           # AUDIT_CHECKPOINT_EVERY: records
     checkpoint-interval: 60s         # AUDIT_CHECKPOINT_INTERVAL: also when idle
     checkpoint-grace: 5s             # AUDIT_CHECKPOINT_GRACE: cadence tolerance, late warning
     keystore: { path: , kid: }       # AUDIT_KEYSTORE_PATH, AUDIT_KEYSTORE_KID: none = unsigned
   sink:
-    type: file                       # file | jdbc
-    file: { path: ./data/audit, rotate-size: 100 }   # AUDIT_FILE_PATH; MB
+    type: file                       # AUDIT_SINK_TYPE: file | jdbc
+    file: { path: ./data/audit, rotate-size: 100 }   # AUDIT_FILE_PATH, AUDIT_FILE_ROTATE_SIZE (MB)
     jdbc: { url: , username: , password: , table: audit_records }
 ```
 

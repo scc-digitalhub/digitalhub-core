@@ -36,6 +36,7 @@
     <modules>
         <module>modules/commons</module>
         <module>modules/authorization</module>
+        <module>modules/component-audit</module>
         <module>modules/fsm</module>
         <module>modules/component-templates</module>
         <module>modules/component-cloud</module>

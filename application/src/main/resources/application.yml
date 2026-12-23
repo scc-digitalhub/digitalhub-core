@@ -106,6 +106,29 @@ lifecycle:
     check-interval: ${LIFECYCLE_DETACHED_CHECK_INTERVAL:1m}
 
 
+# Audit trail (docs/audit-design.md)
+audit:
+  enabled: ${AUDIT_ENABLED:true}
+  queue:
+    capacity: ${AUDIT_QUEUE_CAPACITY:10000}
+    offer-timeout: ${AUDIT_QUEUE_OFFER_TIMEOUT:500ms}
+    drain-timeout: ${AUDIT_QUEUE_DRAIN_TIMEOUT:10s}
+    max-payload-size: ${AUDIT_MAX_PAYLOAD_SIZE:1MB}
+  integrity:
+    checkpoint-every: ${AUDIT_CHECKPOINT_EVERY:1000}
+    checkpoint-interval: ${AUDIT_CHECKPOINT_INTERVAL:60s}
+    checkpoint-grace: ${AUDIT_CHECKPOINT_GRACE:5s}
+    keystore:
+      # JWK set with the audit signing key: none means unsigned checkpoints
+      path: ${AUDIT_KEYSTORE_PATH:}
+      kid: ${AUDIT_KEYSTORE_KID:}
+  sink:
+    type: ${AUDIT_SINK_TYPE:file}
+    file:
+      path: ${AUDIT_FILE_PATH:./data/audit}
+      # MB
+      rotate-size: ${AUDIT_FILE_ROTATE_SIZE:100}
+
 # Application endpoint
 application:
   endpoint: ${DH_ENDPOINT:http://localhost:8080}
