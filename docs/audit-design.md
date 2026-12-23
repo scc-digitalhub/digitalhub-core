@@ -62,7 +62,8 @@ Every field is required: an event with nothing to add carries an empty payload r
 - **No personal data** in payload or result: ids only. An error message naming a user leaks.
 - **No secret values, no bearer material** (presigned URLs, tokens, credentials): record what was granted (path, scopes, expiry), never the grant itself.
 - **No action input**: inputs are user data and end up in the resulting object anyway.
-- Do not publish internal bookkeeping (status writes for progress or metrics): the meaningful part of a status change is the state transition, which has its own event.
+- **Publish at entry points of actors, not inside the machinery**: processors, effects and FSM steps are not actors. A request (user, agent) or a callback is one event, whatever steps run inside it.
+- Do not publish internal bookkeeping (status writes for progress or metrics).
 
 ### Publishers
 
@@ -214,6 +215,8 @@ The trail must survive erasure requests (GDPR) while staying verifiable. Erasing
 - actor and owner, and the id of a target that is a user, are **opaque user ids** from the core user record, never usernames;
 - payloads and results carry ids only (see "Rules for producers").
 
+The one exception is chosen by the admin: entity content in `full` form (see "Entity events") puts the objects, with their personal data, into the chain, and erasure can no longer reach them. The default (`digest`) keeps the rule.
+
 Erasure removes or anonymizes the user record: the mapping from opaque id to person is gone, the trail becomes anonymous for that person, and no record is touched. While the mapping exists the trail is pseudonymous, which is still personal data: who may resolve ids is an authorization matter of core.
 
 The core identity (`UserAuthentication`) carries the id of the user record (`getId()`); its name stays the username, so `createdBy`, `updatedBy` and metadata keep the username. Only a login writes the user record: at the first login the identity gets a new id, stored with the record. Identities built for work on behalf of a user (`build`, owner context) never write: a user with no record yet carries a fresh id, not stored, until the next login.
@@ -244,6 +247,8 @@ audit:
     offer-timeout: 500ms             # AUDIT_QUEUE_OFFER_TIMEOUT: then the record is dropped
     drain-timeout: 10s               # AUDIT_QUEUE_DRAIN_TIMEOUT: at shutdown, then the rest is dropped
     max-payload-size: 1MB            # AUDIT_MAX_PAYLOAD_SIZE: larger canonical payloads are rejected
+  entity:
+    content: digest                  # AUDIT_ENTITY_CONTENT: digest | full (see "Entity events")
   integrity:                         # all set by the admin
     checkpoint-every: 1000           # AUDIT_CHECKPOINT_EVERY: records
     checkpoint-interval: 60s         # AUDIT_CHECKPOINT_INTERVAL: also when idle
@@ -260,7 +265,7 @@ audit:
 | source | types |
 |---|---|
 | entity services (create, update, delete) | `entity.create`, `entity.update`, `entity.delete` |
-| lifecycle (actions, state transitions) | `entity.perform`, `entity.transition` |
+| lifecycle (actions, callbacks) | `entity.perform`, `entity.handle` |
 | credentials for runs | `credentials.issue` |
 | tokens | `token.issue`, `token.exchange`, `token.revoke`, `pat.create`, `pat.revoke` |
 | login | `user.login`, `user.create` |
@@ -269,6 +274,37 @@ audit:
 | integrity | `audit.checkpoint` |
 
 Not recorded: status writes for progress and metrics, repository events (`EntityEvent`), runtime callbacks, single parts of multipart uploads.
+
+### Entity events
+
+Published by `BaseEntityServiceImpl` and `BaseLifecycleManager` (`entity-base`) through the entity publisher of their type (`EntityAuditPublisher<D>`, one per injection point, built by `component-audit` for the injected type; with audit disabled it records nothing). The sender is the base class that publishes: the target names the entity type.
+
+| type | published by | when |
+|---|---|---|
+| `entity.create` | `create` | once the object is stored and, when a state was asked, after the walk to it. A create that fails before storing has nothing to target and is not recorded |
+| `entity.update` | `update` | every call, internal callers included (runtimes setting a built image, container images): sender and initiator tell them apart. A state change asked by the update is part of it |
+| `entity.delete` | `delete` | every object deleted, one each: bulk deletes (`deleteBy*`), cascades through the operations bus and finalizers all reach `delete(id)`, and share the trace of the request that started them |
+| `entity.perform` | `perform(dto, event, input)` | the entry point of actions (users, agents), once per call. The internal `perform` with a caller effect (the `DELETE` of a delete) is not recorded |
+| `entity.handle` | `handle(dto, state, input, traverse)` | the entry point of callbacks (observed states, ex. runnables), once per call. The internal `handle` used by create, update and delete, and `DetachedRecovery`, are not recorded |
+
+`result`: `ok`; on failure the exception class only, never its message (messages carry names and values): `rejected: <class>` for caller errors (`IllegalArgumentException`, `BindException`, `DuplicatedEntityException`, `NoSuchEntityException`, `InvalidTransitionException`), `error: <class>` otherwise.
+
+Payloads:
+
+| type | payload |
+|---|---|
+| `entity.create` | `name`, `state`, content |
+| `entity.update` | `name`, `state`, content (with `digests` as `{ before, after }`); a failed update carries `name` and `state` only |
+| `entity.delete` | `name`, `state` (`DELETING` while the lifecycle finalizes, `DELETED` when gone) |
+| `entity.perform` | `action`, `logical`; for a logical action that produced an object, `output: { type, id }` (a reference) |
+| `entity.handle` | `from`, `to` (the state reached; the requested one when rejected) |
+
+**Content** of create and update, chosen by the admin (`audit.entity.content`):
+
+- `digest` (default): `content: "digest"`, `digests: { metadata, spec, status }`, each the SHA-256 (Base64) of the CBOR encoding of the map with keys sorted (an absent map as `{}`). The trail proves which content an object had, when and by whom; the content itself is read from the store (versions, backups), and a store that was changed no longer matches.
+- `full`: `content: "full"`, `entity`: the object as stored, CBOR, Base64. Numbers of any kind are safe inside it, and the chain hashes a string. The previous content is the `entity` of the previous record. **Personal data enters the chain**: free text of the user (descriptions, labels, parameters, code) and the username of the creator (`user`) can never be erased without breaking it. The admin chooses it knowingly.
+
+A `full` payload past `max-payload-size` is recorded as `digest`, with a warning: the record is never lost for its size.
 
 ## Looking ahead
 

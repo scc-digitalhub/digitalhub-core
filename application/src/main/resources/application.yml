@@ -114,6 +114,9 @@ audit:
     offer-timeout: ${AUDIT_QUEUE_OFFER_TIMEOUT:500ms}
     drain-timeout: ${AUDIT_QUEUE_DRAIN_TIMEOUT:10s}
     max-payload-size: ${AUDIT_MAX_PAYLOAD_SIZE:1MB}
+  entity:
+    # content of entity records: digest (digests of metadata, spec, status) or full (the object, personal data included)
+    content: ${AUDIT_ENTITY_CONTENT:digest}
   integrity:
     checkpoint-every: ${AUDIT_CHECKPOINT_EVERY:1000}
     checkpoint-interval: ${AUDIT_CHECKPOINT_INTERVAL:60s}

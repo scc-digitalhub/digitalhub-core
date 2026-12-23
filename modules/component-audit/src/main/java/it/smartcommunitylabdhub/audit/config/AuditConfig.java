@@ -16,14 +16,22 @@ import it.smartcommunitylabdhub.audit.publisher.AuditRecordFactory;
 import it.smartcommunitylabdhub.audit.sinks.FileAuditSink;
 import it.smartcommunitylabdhub.authorization.utils.JWKUtils;
 import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
+import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
+import java.io.Serializable;
 import java.nio.file.Path;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.InjectionPoint;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
+import org.springframework.core.ResolvableType;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.integration.channel.QueueChannel;
@@ -44,6 +52,46 @@ public class AuditConfig {
     public AuditPublisher disabledAuditPublisher() {
         log.warn("audit trail disabled: no audit record is written");
         return event -> {};
+    }
+
+    /**
+     * The entity publisher of the type at the injection point (ex. {@code EntityAuditPublisher<D>} in a service
+     * declared for a DTO type): one per injection, with audit disabled one that records nothing
+     */
+    @Bean
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+    @SuppressWarnings("unchecked")
+    public <D extends BaseDTO> EntityAuditPublisher<D> entityAuditPublisher(
+        InjectionPoint injectionPoint,
+        ObjectProvider<AuditPublisherImpl> publisher
+    ) {
+        //descriptors resolve the generics against the class of the bean being injected
+        ResolvableType type = injectionPoint instanceof DependencyDescriptor descriptor
+            ? descriptor.getResolvableType()
+            : injectionPoint.getField() != null
+                ? ResolvableType.forField(injectionPoint.getField())
+                : ResolvableType.forMethodParameter(injectionPoint.getMethodParameter());
+        Class<?> dto = type.as(EntityAuditPublisher.class).getGeneric(0).resolve();
+        if (dto == null || !BaseDTO.class.isAssignableFrom(dto)) {
+            throw new IllegalStateException("entity type not resolved for " + injectionPoint);
+        }
+
+        AuditPublisherImpl impl = publisher.getIfAvailable();
+        if (impl != null) {
+            return impl.forType((Class<D>) dto);
+        }
+
+        //audit disabled
+        Class<D> clazz = (Class<D>) dto;
+        return new EntityAuditPublisher<D>() {
+            @Override
+            public Class<D> getType() {
+                return clazz;
+            }
+
+            @Override
+            public <T extends Serializable> void publish(String type, D entity, String result, T payload) {}
+        };
     }
 
     @Configuration

@@ -23,6 +23,7 @@
 
 package it.smartcommunitylabdhub.core.services;
 
+import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.Fields;
 import it.smartcommunitylabdhub.commons.accessors.fields.KeyAccessor;
 import it.smartcommunitylabdhub.commons.accessors.fields.StatusFieldAccessor;
@@ -57,16 +58,24 @@ import it.smartcommunitylabdhub.core.repositories.SearchableEntityRepository;
 import it.smartcommunitylabdhub.authorization.owner.OwnerContextManager;
 import it.smartcommunitylabdhub.events.EntityAction;
 import it.smartcommunitylabdhub.events.EntityOperation;
+import it.smartcommunitylabdhub.fsm.exceptions.InvalidTransitionException;
 import it.smartcommunitylabdhub.lifecycle.LifecycleManager;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager;
 import it.smartcommunitylabdhub.lifecycle.locks.EntityLockManager.EntityLock;
 import it.smartcommunitylabdhub.lifecycle.locks.LocalEntityLockManager;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -76,6 +85,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.ResolvableTypeProvider;
 import org.springframework.core.convert.converter.Converter;
@@ -90,6 +100,7 @@ import org.springframework.lang.Nullable;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.BindException;
 
 /*
@@ -120,6 +131,22 @@ public abstract class BaseEntityServiceImpl<
 
 
     protected OwnerContextManager ownerContextManager;
+
+    //audit of operations on objects of this type: none when audit is not configured
+    protected EntityAuditPublisher<D> entityAuditPublisher;
+
+    //content of the objects in audit records, set by the admin: digests (default) or the whole object
+    public static final String AUDIT_CONTENT_DIGEST = "digest";
+    public static final String AUDIT_CONTENT_FULL = "full";
+
+    //digests: CBOR with map keys sorted, so equal content gives equal digests
+    private static final ObjectMapper AUDIT_DIGEST_MAPPER = JacksonMapper.CBOR_OBJECT_MAPPER.copy()
+        .configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+    //room in the payload for the other fields of a full record
+    private static final int AUDIT_PAYLOAD_MARGIN = 4096;
+
+    protected String auditContent = AUDIT_CONTENT_DIGEST;
+    protected long auditMaxPayloadSize = DataSize.ofMegabytes(1).toBytes();
 
     //per-object turns, shared with lifecycle managers and repositories
     protected EntityLockManager lockManager = LocalEntityLockManager.shared();
@@ -183,6 +210,24 @@ public abstract class BaseEntityServiceImpl<
         this.nameGenerator = nameGenerator;
     }
 
+
+    @Autowired(required = false)
+    public void setEntityAuditPublisher(EntityAuditPublisher<D> entityAuditPublisher) {
+        this.entityAuditPublisher = entityAuditPublisher;
+    }
+
+    @Autowired
+    public void setAuditContent(
+        @Value("${audit.entity.content:" + AUDIT_CONTENT_DIGEST + "}") String content,
+        @Value("${audit.queue.max-payload-size:1MB}") DataSize maxPayloadSize
+    ) {
+        Assert.isTrue(
+            AUDIT_CONTENT_DIGEST.equals(content) || AUDIT_CONTENT_FULL.equals(content),
+            "audit.entity.content must be " + AUDIT_CONTENT_DIGEST + " or " + AUDIT_CONTENT_FULL
+        );
+        this.auditContent = content;
+        this.auditMaxPayloadSize = maxPayloadSize.toBytes();
+    }
 
     @Autowired(required = false)
     public void setOwnerContextManager(OwnerContextManager ownerContextManager) {
@@ -429,9 +474,15 @@ public abstract class BaseEntityServiceImpl<
             //the lifecycle trusts the dto we just persisted
             try (EntityLock lock = acquire(res.getId())) {
                 res = getLifecycleManager().handle(res, nextState);
+            } catch (RuntimeException e) {
+                //created, not moved to the requested state
+                audit(AUDIT_CREATE, res, auditResult(e), auditPayload(res, null, true));
+                throw e;
             }
         }
 
+        //only created objects are recorded: a failed create has nothing to target
+        audit(AUDIT_CREATE, res, AUDIT_OK, auditPayload(res, null, true));
         return res;
     }
 
@@ -471,7 +522,16 @@ public abstract class BaseEntityServiceImpl<
         try (OwnerContextManager.Scope scope = asOwner(stored); EntityLock lock = acquire(id)) {
             //read the current version within the turn
             D current = repository.get(id);
-            return doUpdate(id, dto, current, forceUpdate, merge);
+            D res;
+            try {
+                res = doUpdate(id, dto, current, forceUpdate, merge);
+            } catch (StoreException | RuntimeException e) {
+                audit(AUDIT_UPDATE, current, auditResult(e), auditPayload(current, null, false));
+                throw e;
+            }
+
+            audit(AUDIT_UPDATE, res, AUDIT_OK, auditPayload(res, current, true));
+            return res;
         }
     }
 
@@ -602,7 +662,21 @@ public abstract class BaseEntityServiceImpl<
                     return null;
                 }
 
-                return doDelete(id, current);
+                D res;
+                try {
+                    res = doDelete(id, current);
+                } catch (StoreException | RuntimeException e) {
+                    audit(AUDIT_DELETE, current, auditResult(e), auditPayload(current, null, false));
+                    throw e;
+                }
+
+                //gone, or on its way (DELETING) via the lifecycle
+                LinkedHashMap<String, Serializable> payload = auditPayload(res != null ? res : current, null, false);
+                if (res == null) {
+                    payload.put("state", "DELETED");
+                }
+                audit(AUDIT_DELETE, current, AUDIT_OK, payload);
+                return res;
             }
         }
     }
@@ -629,6 +703,89 @@ public abstract class BaseEntityServiceImpl<
         repository.delete(id);
 
         return null;
+    }
+
+    /*
+     * Audit
+     */
+    public static final String AUDIT_CREATE = "entity.create";
+    public static final String AUDIT_UPDATE = "entity.update";
+    public static final String AUDIT_DELETE = "entity.delete";
+    public static final String AUDIT_OK = "ok";
+
+    protected void audit(String type, @Nullable D dto, String result, LinkedHashMap<String, Serializable> payload) {
+        if (entityAuditPublisher != null && dto != null) {
+            //never throws
+            entityAuditPublisher.publish(type, dto, result, payload);
+        }
+    }
+
+    /**
+     * Outcome of a failed operation: the exception class only, messages may hold names and values
+     */
+    public static String auditResult(Throwable e) {
+        boolean rejected =
+            e instanceof IllegalArgumentException ||
+            e instanceof BindException ||
+            e instanceof DuplicatedEntityException ||
+            e instanceof NoSuchEntityException ||
+            e instanceof InvalidTransitionException;
+        return (rejected ? "rejected: " : "error: ") + e.getClass().getSimpleName();
+    }
+
+    /**
+     * Name and state, with the content when asked: the whole object (full, as CBOR) or the digests of metadata,
+     * spec and status (after, and before for updates). A full payload past the size limit is recorded as digests.
+     */
+    protected LinkedHashMap<String, Serializable> auditPayload(@NotNull D dto, @Nullable D before, boolean content) {
+        LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
+        payload.put("name", dto.getName());
+        payload.put("state", StatusFieldAccessor.with(dto.getStatus()).getState());
+        if (!content) {
+            return payload;
+        }
+
+        try {
+            if (AUDIT_CONTENT_FULL.equals(auditContent)) {
+                String entity = Base64.getEncoder().encodeToString(JacksonMapper.CBOR_OBJECT_MAPPER.writeValueAsBytes(dto));
+                if (entity.length() + AUDIT_PAYLOAD_MARGIN <= auditMaxPayloadSize) {
+                    payload.put("content", AUDIT_CONTENT_FULL);
+                    payload.put("entity", entity);
+                    return payload;
+                }
+                log.warn("audit content of {} {} too large, recorded as digests", clazz.getSimpleName(), dto.getId());
+            }
+
+            payload.put("content", AUDIT_CONTENT_DIGEST);
+            if (before != null) {
+                LinkedHashMap<String, Serializable> digests = new LinkedHashMap<>();
+                digests.put("before", auditDigests(before));
+                digests.put("after", auditDigests(dto));
+                payload.put("digests", digests);
+            } else {
+                payload.put("digests", auditDigests(dto));
+            }
+        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+            //no content rather than no record
+            log.error("audit content of {} {} not serialized: {}", clazz.getSimpleName(), dto.getId(), e.getMessage());
+            payload.remove("content");
+        }
+        return payload;
+    }
+
+    private LinkedHashMap<String, Serializable> auditDigests(D dto)
+        throws JsonProcessingException, NoSuchAlgorithmException {
+        LinkedHashMap<String, Serializable> digests = new LinkedHashMap<>();
+        digests.put("metadata", auditDigest(dto instanceof MetadataDTO m ? m.getMetadata() : null));
+        digests.put("spec", auditDigest(dto.getSpec()));
+        digests.put("status", auditDigest(dto.getStatus()));
+        return digests;
+    }
+
+    private static String auditDigest(@Nullable Map<String, Serializable> map)
+        throws JsonProcessingException, NoSuchAlgorithmException {
+        byte[] bytes = AUDIT_DIGEST_MAPPER.writeValueAsBytes(map != null ? map : Map.of());
+        return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 
     /**
