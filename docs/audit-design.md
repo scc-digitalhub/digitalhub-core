@@ -4,9 +4,9 @@ This document describes the audit trail of DigitalHub Core: what producers publi
 
 The rules stated here are binding for code changes (see `AGENTS.md`): a change of behavior in these areas must be agreed and then documented here.
 
-Status: agreed design, being implemented following [audit-plan.md](audit-plan.md). Until a step of the plan is done, the code does not reflect the part of this document it covers.
+Status: implemented.
 
-Scope: the client API in `modules/commons`, the pipeline and the file sink in `modules/component-audit`, the sinks in `providers/` (`audit-jdbc`), and every producer in core, providers and runtimes.
+Scope: the client API in `modules/commons`, the pipeline and the file sink in `modules/component-audit`, the sinks in `providers/` (`audit-jdbc`, `audit-s3`), and every producer in core, providers and runtimes.
 
 ## Overview
 
@@ -18,7 +18,7 @@ AuditPublisher.publish(event)
      build AuditRecord ──────▶ [bounded audit channel] ──▶ listener (1 thread)
      (sender, initiator,                                    ├─ hash chain, checkpoints
       trace, project)                                       │
-                                                            └─ sink.write(record) ──▶ file (default) | jdbc
+                                                            └─ sink.write(record) ──▶ file (default) | jdbc | s3
 ```
 
 Three parts, each with one owner:
@@ -112,7 +112,7 @@ public record AuditRecord(
   - with no authentication at all (startup, schedulers): `system` and `internal` (flow).
 
   Actor and owner are **opaque user ids**, never usernames (see "Personal data").
-- **`trace`**: trace and span id (W3C trace context) of the current span, from Micrometer Tracing. A request carrying `traceparent` continues the caller's trace; work handed to executors and channels keeps it. With no current span, the publisher starts a fresh trace: the trace is always present.
+- **`trace`**: trace and span id (W3C trace context) of the current span, from Micrometer Tracing. **Core owns its traces**: the trace context sent by a client (`traceparent`, `tracestate`, `baggage`) is hidden from the observation filter (`TraceContextFilter`, before it), so every request starts a trace of its own and no client can choose the trace of its records, or make unrelated operations look linked. Nothing is exported, so the clients' own traces lose nothing. Work handed to executors and channels keeps the trace. With no current span, the publisher starts a fresh trace: the trace is always present.
 
   How the trace travels (configured in `AsyncConfig` and `application.yml`): the thread pools, the `taskScheduler` and the detached executions of lifecycles (`DetachedOperations`, retries included) carry **only** the trace of the submitting thread into their tasks (its span and current observation, so that observations opened later continue it), never other thread state (the security context is handed over explicitly, as before); Spring Integration channels carry it as a `traceparent` message header (`spring.integration.management.observation-patterns`), delayed messages included. Periodic tasks keep the trace of the thread scheduling them for every run: they are scheduled at startup, with no trace, never from a request. Work that starts without a trace opens its own observation per **unit of work**, so that its events share one trace: the refresh of one runnable by a monitor or a watcher is a unit, a loop over many runnables is not ([frameworks-design.md](frameworks-design.md)); every command resumed by a runnable listener at startup, every firing of a scheduled trigger ([triggers-design.md](triggers-design.md)), every detached entry recovered after a restart, and every run of a `@Scheduled` job (observed by Spring Boot) is a unit too. Work that continues later keeps its trace: the retries of a runnable command continue the command's trace. Trace ids do not depend on sampling: the sampling probability (default 0) only decides which spans are recorded, and no exporter is configured. Events of one request share the trace; runtime callbacks arriving later are new requests and are related to earlier events by target (the run id), not by trace.
 - **`project`**: the project of the event, from the entity publisher. The only nullable field: events with no project (login, token exchange) have none, and a placeholder would collide with project names.
@@ -121,10 +121,11 @@ public record AuditRecord(
 
 The transport is internal to core: a bounded Spring Integration `QueueChannel`, drained by a single listener thread. `AuditPublisher` is the only entry; nothing else can write to the channel or read from it.
 
-- **Full channel**: `publish()` waits up to a configured timeout, then drops the record and logs it at error level. Bursts are absorbed; a stuck pipeline does not stop core.
+- **Full channel**: `publish()` waits up to `offer-timeout` (50 ms by default), then drops the record and logs it at error level. The capacity of the channel absorbs bursts; the timeout only covers a momentarily full channel. A stalled sink (a database not answering) fills the channel, and from then on every audited operation pays the offer timeout: it stays short, and a stuck pipeline never stops core.
 - **At most once**: the listener hands each record to the sink once and never redelivers. The sink handles it as it sees fit: it may retry only when a retry can not duplicate (for example by record id as primary key). Records can be lost (crash, full channel, failing sink): every loss is logged with record id and type. There is no outbox: persisting before the handoff would put a synchronous write in every caller's path.
+- **Listener failures**: a record that can not be sealed (a payload without canonical form, a failure inside the listener) is logged with its id and type and skipped; a checkpoint that can not be emitted (ex. signing) is logged and attempted again at the next cadence. The listener never stops on a record. Should its thread die anyway, the publisher is closed: records are dropped at once (logged), never waited for.
 - **Order**: only causal order exists and is kept. Events published by the same thread, and events on the same target published inside its turns (`EntityLockManager`, "Per-object turns" in [core-design.md](core-design.md)), reach the sink in publish order. Concurrent events have no defined order, and none is invented: there is no sequence number. Consumers relate events by trace (causality across asynchronous work) and target.
-- **Shutdown**: the publisher stops accepting records (later ones are dropped and logged), the listener drains the channel within `drain-timeout`, drops what is left (logged with its count), closes the chain (see "Checkpoints"), then calls the sink's `flush()`.
+- **Shutdown**: for `drain-timeout` the publisher keeps accepting and the listener keeps writing, so that work still running in the pools (effects, detached executions, stopped after the lifecycle) records its outcome; then the publisher closes (later records are dropped and logged), what is still queued is dropped (logged with its count), the chain is closed (see "Checkpoints") and the sink's `flush()` is called. A shutdown takes at least `drain-timeout`.
 
 **No filter.** What core records is decided by its developers, through the sources that publish (see "Events recorded"), not by configuration: every published record reaches the sink. Whoever collects the trail selects what they keep in their own system.
 
@@ -157,9 +158,8 @@ Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format
 
 | sink | |
 |---|---|
-| **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own, named `<chainid>-<segment>.jsonl` (segment zero padded): name order is chain order, retention deletes from the oldest name. Each start writes new files, never appending to those of a previous chain. Default directory `./data/audit` (`AUDIT_FILE_PATH`), next to the default database: mount a volume there. `check()` creates the directory and checks a file can be created and opened for append in it. |
+| **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own, named `<chainid>-<segment>.jsonl` (segment zero padded): name order is chain order, retention deletes from the oldest name. Each start writes new files, never appending to those of a previous chain. A write that fails (ex. disk full) may leave a partial line: the damaged file ends there, and the next write opens a new segment, which starts mid-chain (the lost record shows as a gap). Default directory `./data/audit` (`AUDIT_FILE_PATH`), next to the default database: mount a volume there. `check()` creates the directory and checks a file can be created and opened for append in it. |
 | **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record in a table **created by the admin**, laid out as the compact format of CloudEvents (see "jdbc sink"). One auto-committed insert per record, no buffer. `check()` connects and checks the table and the insert permission with a rolled back insert. |
-
 | **s3** (`providers/audit-s3`) | Its **own client and credentials**, never the files stores or the credentials of users. One gzip JSON Lines object per checkpoint segment, the lines of the file sink (see "s3 sink"). Records wait in memory until the checkpoint that closes their segment. `check()` writes an empty marker object. |
 
 Audit is never written to application logs: they are configured and read for other purposes, by other people.
@@ -286,7 +286,7 @@ The one exception is chosen by the admin: entity content in `full` form (see "En
 
 Erasure removes or anonymizes the user record: the mapping from opaque id to person is gone, the trail becomes anonymous for that person, and no record is touched. While the mapping exists the trail is pseudonymous, which is still personal data: who may resolve ids is an authorization matter of core.
 
-The core identity (`UserAuthentication`) carries the id of the user record (`getId()`); its name stays the username, so `createdBy`, `updatedBy` and metadata keep the username. Only a login writes the user record: at the first login the identity gets a new id, stored with the record. Identities built for work on behalf of a user (`build`, owner context) never write: a user with no record yet carries a fresh id, not stored, until the next login.
+The core identity (`UserAuthentication`) carries the id of the user record (`getId()`); its name stays the username, so `createdBy`, `updatedBy` and metadata keep the username. Only a login writes the user record: at the first login the identity gets a new id, stored with the record. Identities built for work on behalf of a user (`build`, owner context) never write: a user with no record yet carries a fresh id, not stored, until the next login. Such an identity gets a different id at every build, so the records of work done on behalf of a user who has not logged in since the upgrade (or whose record was deleted) are not linkable to each other, nor to the user, until the user logs in again. Accepted: users log in again.
 
 The opaque user id: 128 bits from `SecureRandom`, Crockford base32 lowercase (26 characters).
 
@@ -311,8 +311,8 @@ audit:
   enabled: true                      # AUDIT_ENABLED
   queue:
     capacity: 10000                  # AUDIT_QUEUE_CAPACITY
-    offer-timeout: 500ms             # AUDIT_QUEUE_OFFER_TIMEOUT: then the record is dropped
-    drain-timeout: 10s               # AUDIT_QUEUE_DRAIN_TIMEOUT: at shutdown, then the rest is dropped
+    offer-timeout: 50ms              # AUDIT_QUEUE_OFFER_TIMEOUT: then the record is dropped
+    drain-timeout: 10s               # AUDIT_QUEUE_DRAIN_TIMEOUT: still accepting at shutdown, then the rest is dropped
     max-payload-size: 1MB            # AUDIT_MAX_PAYLOAD_SIZE: larger canonical payloads are rejected
   entity:
     content: digest                  # AUDIT_ENTITY_CONTENT: digest | full (see "Entity events")
@@ -341,7 +341,7 @@ audit:
 | files (links issued, folders removed) | `files.download_url`, `files.upload_url`, `files.upload_start`, `files.upload_complete`, `files.delete` |
 | integrity | `audit.checkpoint` |
 
-Not recorded: status writes for progress and metrics, repository events (`EntityEvent`), runtime callbacks, single parts of multipart uploads.
+Not recorded: status writes for progress and metrics, observations that leave the state as it is (a monitor poll of a running run), repository events (`EntityEvent`), runtime callbacks, single parts of multipart uploads.
 
 ### Entity events
 
@@ -349,11 +349,11 @@ Published by `BaseEntityServiceImpl` and `BaseLifecycleManager` (`entity-base`) 
 
 | type | published by | when |
 |---|---|---|
-| `entity.create` | `create` | once the object is stored and, when a state was asked, after the walk to it. A create that fails before storing has nothing to target and is not recorded |
+| `entity.create` | `create` | once the object is stored and, when a state was asked, after the walk to it: `ok` with the state the object has, also when the walk failed (the object exists; the caller gets the error). A create that fails before storing has nothing to target and is not recorded |
 | `entity.update` | `update` | every call, internal callers included (runtimes setting a built image, container images): sender and initiator tell them apart. A state change asked by the update is part of it |
 | `entity.delete` | `delete` | every object deleted, one each: bulk deletes (`deleteBy*`), cascades through the operations bus and finalizers all reach `delete(id)`, and share the trace of the request that started them |
 | `entity.perform` | `perform(dto, event, input)` | the entry point of actions (users, agents), once per call. The internal `perform` with a caller effect (the `DELETE` of a delete) is not recorded |
-| `entity.handle` | `handle(dto, state, input, traverse)` | the entry point of callbacks (observed states, ex. runnables), once per call. The internal `handle` used by create, update and delete, and `DetachedRecovery`, are not recorded |
+| `entity.handle` | `handle(dto, state, input, traverse)` | the entry point of callbacks (observed states, ex. runnables), once per call **when the state changes**: an observation that leaves the state as it is (a monitor poll of a running run, a repeated observation, accepted or rejected) is not an event and is not recorded. The internal `handle` used by create, update and delete, and `DetachedRecovery`, are not recorded |
 
 `result`: `ok`; on failure the exception class only, never its message (messages carry names and values): `rejected: <class>` for caller errors (`IllegalArgumentException`, `BindException`, `DuplicatedEntityException`, `NoSuchEntityException`, `InvalidTransitionException`), `error: <class>` otherwise.
 
@@ -407,7 +407,7 @@ Not recorded: single parts of multipart uploads, files info (read or stored: a s
 
 ### Identity events
 
-Users, tokens and credentials. The target is always the **user record** (`User`, by opaque id), and the event is published **under the identity of that user**: the initiator is the user who logged in, received the token or the credentials. When the current identity is already that user it is kept as is (a delegated actor stays); otherwise (ex. a token endpoint authenticated by the client) the user's identity is set only while publishing, then the previous one is restored. No project: credentials are for a user. Authentication failures are not recorded yet.
+Users, tokens and credentials. The target is always the **user record** (`User`, by opaque id), and the event is published **under the identity of that user**: the initiator is the user who logged in, received the token or the credentials. When the current identity is already that user it is kept as is (a delegated actor stays); otherwise (ex. a token endpoint authenticated by the client) the user's identity is set only while publishing, then the previous one is restored. The one exception is `token.revoke`, published under the identity asking: the owner, or whoever revoked a token of another user, the owner staying the target. `UserAuthenticationHelper` builds the event and switches the identity around the producer's own `publish` call, so the source of the record is the producer. No project: credentials are for a user. Authentication failures are not recorded yet.
 
 | type | published by | when |
 |---|---|---|
@@ -415,7 +415,7 @@ Users, tokens and credentials. The target is always the **user record** (`User`,
 | `user.create` | `UserAuthenticationManagerImpl` | the first login, when the user record is created |
 | `user.delete` | `MyUserManager.deleteMyUser` | a user deleting themselves; `error: <class>` when a finalizer failed |
 | `token.issue` | `JwtTokenService` | every token generated, one event each: an access token and its refresh token are two events. Published where tokens are made, so any caller is recorded, grant or not |
-| `token.revoke` | `JwtTokenService` | a refresh or personal access token actually removed for its user: revocation, and every token removed by the user delete (same trace as `user.delete`). A refresh token consumed by a refresh grant is not revoked: the `subject_token` of the tokens issued records it |
+| `token.revoke` | `JwtTokenService` | a refresh or personal access token actually removed: revocation by its owner or by another identity (the initiator), and every token removed by the user delete (same trace as `user.delete`). A refresh token consumed by a refresh grant is not revoked: the `subject_token` of the tokens issued records it |
 | `credentials.issue` | `CredentialsServiceImpl`, `RunLifecycleManager.dispatch` | credentials returned with a token response, or attached to a runnable (`SecuredRunnable`) dispatched for a run |
 
 Payloads use the OAuth names ([RFC 6749](https://www.rfc-editor.org/rfc/rfc6749), [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693), [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)):

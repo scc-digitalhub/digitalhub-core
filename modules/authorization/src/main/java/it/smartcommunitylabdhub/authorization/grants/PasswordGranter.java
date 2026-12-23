@@ -166,7 +166,13 @@ public class PasswordGranter implements TokenGranter, InitializingBean {
             UserAuthentication user = authenticationManager.authenticate(auth);
 
             //interactive login
-            UserAuthenticationHelper.publish(auditPublisher, user, UserAuthenticationHelper.AUDIT_USER_LOGIN, "ok", new LinkedHashMap<>());
+            UserAuthenticationHelper.publish(
+                user,
+                UserAuthenticationHelper.AUDIT_USER_LOGIN,
+                "ok",
+                new LinkedHashMap<>(),
+                auditPublisher != null ? auditPublisher::publish : null
+            );
 
             return tokenService.generateAccessToken(
                 user,

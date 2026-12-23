@@ -33,8 +33,10 @@ import org.springframework.util.Assert;
  * The single consumer of the audit channel: seals records in delivery order (chain), emits checkpoints at a fixed
  * cadence (every N records or every interval, idle included) and hands entries to the sink, at most once.
  *
- * Starts first (the sink check stops a failing startup) and stops last: on stop the publisher is closed, the channel
- * drained within a time limit, the chain closed by a last checkpoint and the sink flushed.
+ * Starts first (the sink check stops a failing startup) and stops last: on stop the publisher keeps accepting for the
+ * drain window, so that work still running records its outcome, then it is closed, the chain closed by a last
+ * checkpoint and the sink flushed. A record or a checkpoint that fails is logged and skipped: the listener never stops
+ * on one. Should it die anyway, the publisher is closed and records are dropped at once.
  */
 @Slf4j
 public class AuditListener implements SmartLifecycle {
@@ -150,9 +152,7 @@ public class AuditListener implements SmartLifecycle {
             return;
         }
 
-        if (publisher != null) {
-            publisher.close();
-        }
+        //the publisher stays open for the drain window: work still running records its outcome
         stopping = true;
         try {
             thread.join(TimeUnit.NANOSECONDS.toMillis(drainTimeout) + POLL + 5000);
@@ -190,14 +190,25 @@ public class AuditListener implements SmartLifecycle {
                 }
             }
 
-            //drain within the limit, then close the chain
-            long end = nanos.getAsLong() + drainTimeout;
-            Message<?> message;
-            while (nanos.getAsLong() < end && (message = channel.receive(0)) != null) {
-                handle(message.getPayload());
+            //the drain window (wall clock): the publisher keeps accepting, so that work still running in the pools
+            //(effects, detached executions, stopped after the lifecycle) records its outcome
+            long end = System.nanoTime() + drainTimeout;
+            long remaining;
+            while ((remaining = end - System.nanoTime()) > 0) {
+                Message<?> message = channel.receive(
+                    Math.min(POLL, Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining)))
+                );
+                if (message != null) {
+                    handle(message.getPayload());
+                }
                 if (chain.getSince() >= every) {
                     last = checkpoint(false, last);
                 }
+            }
+
+            //then nothing more is accepted: what is still queued is dropped, the chain closed
+            if (publisher != null) {
+                publisher.close();
             }
             long dropped = 0;
             while (channel.receive(0) != null) {
@@ -214,11 +225,18 @@ public class AuditListener implements SmartLifecycle {
                 log.error("audit sink flush failed: {}", e.getMessage());
             }
             log.info("audit trail stopped, chain {} closed with {} records", chain.getChainId(), chain.getRecords());
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            //a dead listener: records are dropped at once by the publisher, never waited for
+            if (publisher != null) {
+                publisher.close();
+            }
             log.error("audit listener failed, chain {} not closed: {}", chain.getChainId(), e.getMessage(), e);
         }
     }
 
+    /**
+     * Seal and write one record: a record that can not be sealed is logged and skipped, the listener goes on
+     */
     private void handle(Object payload) {
         if (!(payload instanceof AuditRecord record)) {
             log.error("unexpected audit message {}", payload != null ? payload.getClass().getName() : null);
@@ -237,10 +255,24 @@ public class AuditListener implements SmartLifecycle {
                 e.getMessage()
             );
             return;
+        } catch (RuntimeException e) {
+            log.error(
+                "audit record {} {} from {} lost: {}",
+                record.id(),
+                record.event().getType(),
+                record.sender().className(),
+                e.getMessage(),
+                e
+            );
+            return;
         }
         write(entry);
     }
 
+    /**
+     * Emit a checkpoint: a checkpoint that can not be emitted (ex. signing) is logged and attempted again at the next
+     * cadence, the listener goes on
+     */
     private long checkpoint(boolean closing, long last) {
         long now = nanos.getAsLong();
         long gap = now - last;
@@ -253,16 +285,20 @@ public class AuditListener implements SmartLifecycle {
             );
         }
 
-        AuditRecord record = factory.system(
-            new AuditEvent<>(
-                AuditChain.CHECKPOINT,
-                new AuditTarget<>(AuditRecord.class, chain.getChainId()),
-                "ok",
-                new CheckpointPayload(chain.getRecords(), chain.getSince(), closing)
-            ),
-            SENDER
-        );
-        write(chain.checkpoint(record));
+        try {
+            AuditRecord record = factory.system(
+                new AuditEvent<>(
+                    AuditChain.CHECKPOINT,
+                    new AuditTarget<>(AuditRecord.class, chain.getChainId()),
+                    "ok",
+                    new CheckpointPayload(chain.getRecords(), chain.getSince(), closing)
+                ),
+                SENDER
+            );
+            write(chain.checkpoint(record));
+        } catch (RuntimeException e) {
+            log.error("audit checkpoint not emitted, chain {}: {}", chain.getChainId(), e.getMessage(), e);
+        }
         return now;
     }
 

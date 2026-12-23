@@ -259,11 +259,11 @@ public class UserAuthenticationManagerImpl extends ProviderManager implements Us
             } else if (stored == null) {
                 //the first login created the record
                 UserAuthenticationHelper.publish(
-                    auditPublisher,
                     user,
                     UserAuthenticationHelper.AUDIT_USER_CREATE,
                     "ok",
-                    new LinkedHashMap<>()
+                    new LinkedHashMap<>(),
+                    auditPublisher != null ? auditPublisher::publish : null
                 );
             }
         }

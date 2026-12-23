@@ -475,8 +475,9 @@ public abstract class BaseEntityServiceImpl<
             try (EntityLock lock = acquire(res.getId())) {
                 res = getLifecycleManager().handle(res, nextState);
             } catch (RuntimeException e) {
-                //created, not moved to the requested state
-                audit(AUDIT_CREATE, res, auditResult(e), auditPayload(res, null, true));
+                //created, not moved to the requested state: the object exists, with the state it has (the caller
+                //gets the error)
+                audit(AUDIT_CREATE, res, AUDIT_OK, auditPayload(res, null, true));
                 throw e;
             }
         }

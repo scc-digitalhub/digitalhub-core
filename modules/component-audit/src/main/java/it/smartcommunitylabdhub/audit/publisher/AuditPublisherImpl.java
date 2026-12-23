@@ -13,6 +13,8 @@ import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import it.smartcommunitylabdhub.commons.models.base.BaseDTO;
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.Nullable;
 import org.springframework.messaging.MessageChannel;
@@ -30,7 +32,13 @@ public class AuditPublisherImpl implements AuditPublisher {
     static final String AUDIT_PACKAGE = "it.smartcommunitylabdhub.audit";
     static final String CLIENT_PACKAGE = "it.smartcommunitylabdhub.commons.audit";
 
-    private static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+    //hidden frames included: a method reference (producer::publish) leaves only the frame of its hidden class, named
+    //after the producer, and a lambda keeps a synthetic method of the producer; without them the caller of the
+    //reference would pass as the sender. The JDK's own frames (lambda forms, reflection) are never the sender.
+    private static final StackWalker WALKER = StackWalker.getInstance(
+        Set.of(StackWalker.Option.RETAIN_CLASS_REFERENCE, StackWalker.Option.SHOW_HIDDEN_FRAMES)
+    );
+    private static final List<String> JDK_PACKAGES = List.of("java.", "javax.", "jdk.", "sun.", "com.sun.");
 
     private final MessageChannel channel;
     private final AuditRecordFactory factory;
@@ -104,7 +112,9 @@ public class AuditPublisherImpl implements AuditPublisher {
 
     static boolean internal(Class<?> clazz) {
         String pkg = clazz.getPackageName();
-        return within(pkg, AUDIT_PACKAGE) || within(pkg, CLIENT_PACKAGE);
+        return (
+            within(pkg, AUDIT_PACKAGE) || within(pkg, CLIENT_PACKAGE) || JDK_PACKAGES.stream().anyMatch(pkg::startsWith)
+        );
     }
 
     private static boolean within(String pkg, String base) {

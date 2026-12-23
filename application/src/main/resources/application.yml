@@ -111,7 +111,8 @@ audit:
   enabled: ${AUDIT_ENABLED:true}
   queue:
     capacity: ${AUDIT_QUEUE_CAPACITY:10000}
-    offer-timeout: ${AUDIT_QUEUE_OFFER_TIMEOUT:500ms}
+    offer-timeout: ${AUDIT_QUEUE_OFFER_TIMEOUT:50ms}
+    # the publisher keeps accepting for this long at shutdown: a shutdown takes at least this
     drain-timeout: ${AUDIT_QUEUE_DRAIN_TIMEOUT:10s}
     max-payload-size: ${AUDIT_MAX_PAYLOAD_SIZE:1MB}
   entity:

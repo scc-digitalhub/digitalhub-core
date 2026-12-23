@@ -44,11 +44,14 @@ import it.smartcommunitylabdhub.authorization.components.JWKSetKeyStore;
 import it.smartcommunitylabdhub.authorization.exceptions.JwtTokenServiceException;
 import it.smartcommunitylabdhub.authorization.model.PersonalAccessToken;
 import it.smartcommunitylabdhub.authorization.model.RefreshToken;
+import it.smartcommunitylabdhub.authorization.model.User;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.repositories.PersonalAccessTokenRepository;
 import it.smartcommunitylabdhub.authorization.repositories.RefreshTokenRepository;
+import it.smartcommunitylabdhub.authorization.repositories.UserRepository;
 import it.smartcommunitylabdhub.authorization.utils.SecureKeyGenerator;
 import it.smartcommunitylabdhub.authorization.utils.UserAuthenticationHelper;
+import it.smartcommunitylabdhub.commons.audit.AuditEvent;
 import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.config.ApplicationProperties;
 import it.smartcommunitylabdhub.commons.exceptions.StoreException;
@@ -161,6 +164,14 @@ public class JwtTokenService implements InitializingBean {
     @Autowired(required = false)
     public void setAuditPublisher(AuditPublisher auditPublisher) {
         this.auditPublisher = auditPublisher;
+    }
+
+    //owners of revoked tokens, by opaque id, when the revoker is not the owner
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    public void setUserRepository(UserRepository userRepository) {
+        this.userRepository = userRepository;
     }
 
     public JwtTokenService() {
@@ -903,21 +914,40 @@ public class JwtTokenService implements InitializingBean {
         if (subjectToken != null) {
             payload.put("subject_token", subjectToken);
         }
-        UserAuthenticationHelper.publish(auditPublisher, authentication, AUDIT_TOKEN_ISSUE, result, payload);
+        UserAuthenticationHelper.publish(
+            authentication,
+            AUDIT_TOKEN_ISSUE,
+            result,
+            payload,
+            auditPublisher != null ? auditPublisher::publish : null
+        );
     }
 
     private void auditRevoke(String user, String tokenType, String id) {
-        //revocations are asked by the owner of the token: the current identity
+        if (auditPublisher == null) {
+            return;
+        }
+
+        //under the identity asking: the owner of the token, or whoever revoked a token of another user. The target
+        //is always the owner
         UserAuthentication current = UserAuthenticationHelper.getUserAuthentication();
-        if (current == null || !user.equals(current.getName())) {
-            log.warn("token {} of {} revoked outside the identity of its owner: not audited", id, user);
+        String owner = current != null && user.equals(current.getName()) ? current.getId() : null;
+        if (owner == null && userRepository != null) {
+            User stored = userRepository.find(user);
+            owner = stored != null ? stored.getId() : null;
+        }
+        if (owner == null) {
+            log.warn("token {} of {} revoked, owner has no record: not audited", id, user);
             return;
         }
 
         LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
         payload.put("token_type_hint", tokenType);
         payload.put("id", id);
-        UserAuthenticationHelper.publish(auditPublisher, current, AUDIT_TOKEN_REVOKE, "ok", payload);
+        AuditEvent<?, ?> event = UserAuthenticationHelper.event(owner, AUDIT_TOKEN_REVOKE, "ok", payload);
+        if (event != null) {
+            auditPublisher.publish(event);
+        }
     }
 
     private JWSSigner buildSigner(@NotNull JWK jwk) throws JOSEException {

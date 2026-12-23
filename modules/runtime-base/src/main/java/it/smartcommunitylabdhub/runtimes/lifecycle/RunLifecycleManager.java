@@ -225,6 +225,12 @@ public class RunLifecycleManager<
         );
         LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
         payload.put("credentials", types);
-        UserAuthenticationHelper.publish(auditPublisher, user, AUDIT_CREDENTIALS_ISSUE, "ok", payload);
+        UserAuthenticationHelper.publish(
+            user,
+            AUDIT_CREDENTIALS_ISSUE,
+            "ok",
+            payload,
+            auditPublisher != null ? auditPublisher::publish : null
+        );
     }
 }

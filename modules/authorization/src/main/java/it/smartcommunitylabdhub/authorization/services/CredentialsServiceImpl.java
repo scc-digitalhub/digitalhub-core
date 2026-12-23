@@ -302,7 +302,13 @@ public class CredentialsServiceImpl implements CredentialsService, TokenService 
         );
         LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
         payload.put("credentials", types);
-        UserAuthenticationHelper.publish(auditPublisher, authentication, AUDIT_CREDENTIALS_ISSUE, "ok", payload);
+        UserAuthenticationHelper.publish(
+            authentication,
+            AUDIT_CREDENTIALS_ISSUE,
+            "ok",
+            payload,
+            auditPublisher != null ? auditPublisher::publish : null
+        );
     }
 
     @Override

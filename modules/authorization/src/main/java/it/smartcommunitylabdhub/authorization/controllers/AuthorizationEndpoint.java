@@ -222,11 +222,11 @@ public class AuthorizationEndpoint implements InitializingBean {
 
         //interactive login: the tokens follow with the code
         UserAuthenticationHelper.publish(
-            auditPublisher,
             user,
             UserAuthenticationHelper.AUDIT_USER_LOGIN,
             "ok",
-            new LinkedHashMap<>()
+            new LinkedHashMap<>(),
+            auditPublisher != null ? auditPublisher::publish : null
         );
 
         //build response

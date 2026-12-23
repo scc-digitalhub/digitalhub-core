@@ -43,7 +43,7 @@ class AuditListenerTest {
         listener.setCheckpointEvery(every);
         listener.setCheckpointInterval(INTERVAL);
         listener.setCheckpointGrace(Duration.ofSeconds(5));
-        listener.setDrainTimeout(Duration.ofSeconds(2));
+        listener.setDrainTimeout(Duration.ofMillis(300));
         listener.setNanos(clock::get);
         return listener;
     }

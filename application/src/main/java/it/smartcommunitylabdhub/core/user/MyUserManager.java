@@ -231,21 +231,21 @@ public class MyUserManager {
 
         if (!errors.isEmpty()) {
             UserAuthenticationHelper.publish(
-                auditPublisher,
                 auth,
                 UserAuthenticationHelper.AUDIT_USER_DELETE,
                 "error: " + SystemException.class.getSimpleName(),
-                new LinkedHashMap<>()
+                new LinkedHashMap<>(),
+                auditPublisher != null ? auditPublisher::publish : null
             );
             throw new SystemException("error deleting user " + user + ": " + String.join("; ", errors));
         }
 
         UserAuthenticationHelper.publish(
-            auditPublisher,
             auth,
             UserAuthenticationHelper.AUDIT_USER_DELETE,
             "ok",
-            new LinkedHashMap<>()
+            new LinkedHashMap<>(),
+            auditPublisher != null ? auditPublisher::publish : null
         );
     }
 }

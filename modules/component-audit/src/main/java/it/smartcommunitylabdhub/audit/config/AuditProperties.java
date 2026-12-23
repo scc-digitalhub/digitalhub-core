@@ -30,7 +30,7 @@ public class AuditProperties {
     public static class Queue {
 
         private int capacity = 10000;
-        private Duration offerTimeout = Duration.ofMillis(500);
+        private Duration offerTimeout = Duration.ofMillis(50);
         private Duration drainTimeout = Duration.ofSeconds(10);
         //largest canonical payload recorded
         private DataSize maxPayloadSize = DataSize.ofMegabytes(1);

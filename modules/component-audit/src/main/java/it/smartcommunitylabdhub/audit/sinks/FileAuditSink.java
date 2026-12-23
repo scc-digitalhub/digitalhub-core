@@ -38,6 +38,8 @@ public class FileAuditSink implements AuditSink {
     private String chainid;
     private int segment = 0;
     private long size = 0;
+    //the current file took a failed write: replaced at the next one
+    private boolean broken = false;
 
     /**
      * @param rotateSize size in bytes past which the next checkpoint closes the file
@@ -64,20 +66,26 @@ public class FileAuditSink implements AuditSink {
     @Override
     public synchronized void write(AuditEntry entry) throws IOException {
         String chain = entry.attributes().get(AuditRecordSerializer.CHAINID);
-        if (file == null || !chain.equals(chainid)) {
+        //a failed write may have left a partial line: the damaged file ends there, a new segment starts
+        if (file == null || broken || !chain.equals(chainid)) {
             open(chain);
         }
 
-        ByteBuffer line = ByteBuffer.allocate(entry.json().length + 1).put(entry.json()).put(NEWLINE).flip();
-        while (line.hasRemaining()) {
-            size += file.write(line);
-        }
-
-        if (AuditChain.CHECKPOINT.equals(entry.record().event().getType())) {
-            file.force(false);
-            if (size >= rotateSize) {
-                close();
+        try {
+            ByteBuffer line = ByteBuffer.allocate(entry.json().length + 1).put(entry.json()).put(NEWLINE).flip();
+            while (line.hasRemaining()) {
+                size += file.write(line);
             }
+
+            if (AuditChain.CHECKPOINT.equals(entry.record().event().getType())) {
+                file.force(false);
+                if (size >= rotateSize) {
+                    close();
+                }
+            }
+        } catch (IOException e) {
+            broken = true;
+            throw e;
         }
     }
 
@@ -101,12 +109,25 @@ public class FileAuditSink implements AuditSink {
     }
 
     private void close() throws IOException {
-        if (file != null) {
-            try {
+        if (file == null) {
+            return;
+        }
+        try {
+            if (!broken) {
                 file.force(false);
-            } finally {
+            }
+        } finally {
+            try {
                 file.close();
+            } catch (IOException e) {
+                //a broken file is abandoned, whatever its state
+                if (!broken) {
+                    throw e;
+                }
+                log.warn("audit segment not closed cleanly: {}", e.getMessage());
+            } finally {
                 file = null;
+                broken = false;
             }
         }
     }

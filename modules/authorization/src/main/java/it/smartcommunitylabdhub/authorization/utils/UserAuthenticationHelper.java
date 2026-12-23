@@ -26,10 +26,11 @@ package it.smartcommunitylabdhub.authorization.utils;
 import it.smartcommunitylabdhub.authorization.model.User;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.commons.audit.AuditEvent;
-import it.smartcommunitylabdhub.commons.audit.AuditPublisher;
 import it.smartcommunitylabdhub.commons.audit.AuditTarget;
+import jakarta.validation.constraints.NotNull;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
@@ -59,30 +60,54 @@ public class UserAuthenticationHelper {
     /**
      * Publish an audit event about a user (target: the user record, by opaque id) under the identity of that user: the
      * current context when it already is that user (a delegating actor is kept), otherwise the user alone for the
-     * time of the publish. Never throws.
+     * time of the publish. The producer hands its publisher over ({@code auditPublisher::publish}), so that the
+     * publish runs in a frame of the producer: the source of the record is the producer, never this helper. Never
+     * throws.
      */
     public static void publish(
-        @Nullable AuditPublisher publisher,
         @Nullable UserAuthentication user,
+        String type,
+        String result,
+        LinkedHashMap<String, Serializable> payload,
+        @Nullable Consumer<AuditEvent<?, ?>> publisher
+    ) {
+        if (publisher == null || user == null) {
+            return;
+        }
+
+        AuditEvent<LinkedHashMap<String, Serializable>, User> event = event(user.getId(), type, result, payload);
+        if (event != null) {
+            asUser(user, () -> publisher.accept(event));
+        }
+    }
+
+    /**
+     * An audit event about a user: the target is the user record, by opaque id. Null, logged, when it can not be
+     * built.
+     */
+    @Nullable
+    public static AuditEvent<LinkedHashMap<String, Serializable>, User> event(
+        @Nullable String userId,
         String type,
         String result,
         LinkedHashMap<String, Serializable> payload
     ) {
-        if (publisher == null || user == null || user.getId() == null) {
-            return;
-        }
-
-        AuditEvent<LinkedHashMap<String, Serializable>, User> event;
         try {
-            event = new AuditEvent<>(type, new AuditTarget<>(User.class, user.getId()), result, payload);
+            return new AuditEvent<>(type, new AuditTarget<>(User.class, userId), result, payload);
         } catch (IllegalArgumentException e) {
             log.error("audit event {} not recorded: {}", type, e.getMessage());
-            return;
+            return null;
         }
+    }
 
+    /**
+     * Run the action under the identity of the user: the current context when it already is that user (a delegating
+     * actor is kept), otherwise the user alone for the time of the action
+     */
+    public static void asUser(@NotNull UserAuthentication user, @NotNull Runnable action) {
         UserAuthentication current = getUserAuthentication();
-        if (current != null && user.getId().equals(current.getId())) {
-            publisher.publish(event);
+        if (current != null && user.getId() != null && user.getId().equals(current.getId())) {
+            action.run();
             return;
         }
 
@@ -91,7 +116,7 @@ public class UserAuthenticationHelper {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(user);
             SecurityContextHolder.setContext(context);
-            publisher.publish(event);
+            action.run();
         } finally {
             SecurityContextHolder.setContext(previous);
         }

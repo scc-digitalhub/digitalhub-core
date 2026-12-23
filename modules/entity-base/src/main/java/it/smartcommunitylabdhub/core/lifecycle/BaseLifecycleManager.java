@@ -72,6 +72,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -569,18 +570,26 @@ public abstract class BaseLifecycleManager<D extends BaseDTO & SpecDTO & StatusD
 
     @Override
     public <I extends Serializable> D handle(@NotNull D dto, String nextState, @Nullable I input, boolean traverse) {
-        //the entry point of callbacks (observed states): recorded once, whatever runs inside
+        //the entry point of callbacks (observed states): recorded once, whatever runs inside, when the state changes.
+        //An observation that leaves the state as it is (a monitor poll of a running run, a repeated observation) is
+        //not an event
+        String from = state(dto);
         LinkedHashMap<String, Serializable> payload = new LinkedHashMap<>();
-        payload.put("from", state(dto));
+        payload.put("from", from);
         try {
             D res = handle(dto, nextState, input, null, traverse);
-            payload.put("to", state(res));
-            audit(AUDIT_HANDLE, res, BaseEntityServiceImpl.AUDIT_OK, payload);
+            String to = state(res);
+            if (!Objects.equals(from, to)) {
+                payload.put("to", to);
+                audit(AUDIT_HANDLE, res, BaseEntityServiceImpl.AUDIT_OK, payload);
+            }
             return res;
         } catch (RuntimeException e) {
             //the requested state, not reached
-            payload.put("to", nextState);
-            audit(AUDIT_HANDLE, dto, BaseEntityServiceImpl.auditResult(e), payload);
+            if (!Objects.equals(from, nextState)) {
+                payload.put("to", nextState);
+                audit(AUDIT_HANDLE, dto, BaseEntityServiceImpl.auditResult(e), payload);
+            }
             throw e;
         }
     }

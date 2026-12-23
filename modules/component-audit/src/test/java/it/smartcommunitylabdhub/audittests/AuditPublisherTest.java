@@ -20,6 +20,7 @@ import it.smartcommunitylabdhub.audit.publisher.AuditPublisherImpl;
 import it.smartcommunitylabdhub.audit.publisher.AuditRecordFactory;
 import it.smartcommunitylabdhub.authorization.model.UserAuthentication;
 import it.smartcommunitylabdhub.authorization.owner.DelegatedSecurityContext;
+import it.smartcommunitylabdhub.commons.audit.AuditEvent;
 import it.smartcommunitylabdhub.commons.audit.EntityAuditEvent;
 import it.smartcommunitylabdhub.commons.audit.EntityAuditPublisher;
 import java.time.Duration;
@@ -83,6 +84,18 @@ class AuditPublisherTest {
         Runnable lambda = () -> publisher.publish(Fixtures.event("test.done", "t1"));
         lambda.run();
         assertThat(published().sender().className()).isEqualTo(AuditPublisherTest.class.getName());
+
+        //a method reference handed to a helper (as identity events do): the producer, not the helper, is the sender
+        new Helper().publish(Fixtures.event("test.done", "t1"), publisher::publish);
+        assertThat(published().sender().className()).isEqualTo(AuditPublisherTest.class.getName());
+    }
+
+    //a helper of another package running the producer's publish: never the sender
+    static class Helper {
+
+        void publish(AuditEvent<?, ?> event, java.util.function.Consumer<AuditEvent<?, ?>> publish) {
+            publish.accept(event);
+        }
     }
 
     @Test
