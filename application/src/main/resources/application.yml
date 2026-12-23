@@ -137,6 +137,16 @@ audit:
       username: ${AUDIT_JDBC_USERNAME:}
       password: ${AUDIT_JDBC_PASSWORD:}
       table: ${AUDIT_JDBC_TABLE:audit_records}
+    # own client and credentials, never the files stores: PutObject only, bucket with Object Lock (see docs/audit-design.md)
+    s3:
+      bucket: ${AUDIT_S3_BUCKET:}
+      prefix: ${AUDIT_S3_PREFIX:audit/}
+      endpoint: ${AUDIT_S3_ENDPOINT:}
+      region: ${AUDIT_S3_REGION:us-east-1}
+      path-style: ${AUDIT_S3_PATH_STYLE:false}
+      # empty: the default credentials chain of the SDK (workload identity, instance roles, environment)
+      access-key: ${AUDIT_S3_ACCESS_KEY:}
+      secret-key: ${AUDIT_S3_SECRET_KEY:}
 
 # Application endpoint
 application:

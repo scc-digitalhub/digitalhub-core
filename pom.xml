@@ -94,6 +94,7 @@
         <module>providers/loki-logs-provider</module>
         <module>providers/prometheus-metrics-provider</module>
         <module>providers/audit-jdbc</module>
+        <module>providers/audit-s3</module>
         <module>frontend</module>
         <module>application</module>
     </modules>

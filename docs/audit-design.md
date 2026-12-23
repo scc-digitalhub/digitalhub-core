@@ -160,6 +160,8 @@ Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format
 | **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own, named `<chainid>-<segment>.jsonl` (segment zero padded): name order is chain order, retention deletes from the oldest name. Each start writes new files, never appending to those of a previous chain. Default directory `./data/audit` (`AUDIT_FILE_PATH`), next to the default database: mount a volume there. `check()` creates the directory and checks a file can be created and opened for append in it. |
 | **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record in a table **created by the admin**, laid out as the compact format of CloudEvents (see "jdbc sink"). One auto-committed insert per record, no buffer. `check()` connects and checks the table and the insert permission with a rolled back insert. |
 
+| **s3** (`providers/audit-s3`) | Its **own client and credentials**, never the files stores or the credentials of users. One gzip JSON Lines object per checkpoint segment, the lines of the file sink (see "s3 sink"). Records wait in memory until the checkpoint that closes their segment. `check()` writes an empty marker object. |
+
 Audit is never written to application logs: they are configured and read for other purposes, by other people.
 
 ### jdbc sink
@@ -204,6 +206,28 @@ GRANT SELECT ON audit_records TO audit_reader;     -- readers
 H2 (development): the same table with `extensions` and `data` as `CHARACTER LARGE OBJECT` (an H2 `JSON` column stores a string parameter as a JSON string, not as the object).
 
 Configuration: `audit.sink.jdbc.url`, `username`, `password` (`AUDIT_JDBC_URL`, `AUDIT_JDBC_USERNAME`, `AUDIT_JDBC_PASSWORD`), `table` (`AUDIT_JDBC_TABLE`, default `audit_records`, a name or `schema.name`). The driver comes from the url: PostgreSQL and H2 are in the image. The pool is private (2 connections, connection timeout 5s, statement timeout 10s), never a bean: core's database is never touched. The url is never logged (it may carry credentials).
+
+### s3 sink
+
+Objects can not be appended: a segment is written whole, when the checkpoint that closes it arrives. **One object per checkpoint segment**, the lines of the file sink compressed with gzip:
+
+```
+<prefix><yyyy>/<mm>/<dd>/<chainid>-<segment>.jsonl.gz      date (UTC) of the closing checkpoint
+```
+
+Key order is chain order (dates only grow), date folders are the partitions of query engines (Athena, Trino, DuckDB read `.jsonl.gz`). Every object ends with its checkpoint and is verifiable from it, as a file; a downloaded object, decompressed, is a segment of the file sink. Objects carry `Content-Type: application/gzip` and no `Content-Encoding` (clients would decompress on download, and the verified bytes would not be the stored ones). Each deployment uses its own `prefix`.
+
+- **Loss**: a crash loses the records since the last checkpoint, at most `checkpoint-interval` or `checkpoint-every`: the window in which the end of the chain is unprotected anyway. Fewer objects (one per interval when idle, about 1440 a day at 60s: idle checkpoints are the cadence that detects truncation) means a longer interval, chosen by the admin. A deployment that can not lose that window uses the file sink on a volume, synchronized to the bucket outside core.
+- **Uploads that fail** are kept in memory and retried at the next checkpoint, oldest first: same key, same content, so the retry is idempotent. At most 10 segments wait; past it the oldest is dropped, logged with its key and records. An upload blocks the listener for at most 30s (the queue absorbs meanwhile). At shutdown the segment of the closing checkpoint is uploaded.
+- **Permissions**: core's credentials get `s3:PutObject` on `<bucket>/<prefix>*` only: no read, list or delete. PutObject can still overwrite a key, so the bucket should use **Object Lock** (versioning, retention in governance or compliance mode): an overwrite only adds a version, and no segment can be destroyed, not even with core's keys. `check()` proves credentials, bucket and permission by writing the empty marker `<prefix>.check` (not a record).
+- **Retention**: lifecycle rules of the bucket, by prefix and age, not shorter than the Object Lock retention. Whole objects are whole segments: what remains verifies from the oldest checkpoint present.
+
+```json
+{ "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": ["s3:PutObject"], "Resource": ["arn:aws:s3:::<bucket>/<prefix>*"] }] }
+```
+
+Configuration: `audit.sink.s3.bucket` (required), `prefix` (default `audit/`), `endpoint` (MinIO and other stores; empty for AWS), `region`, `path-style`, `access-key`, `secret-key` (`AUDIT_S3_*`). Without keys the default credentials chain of the SDK is used (workload identity, instance roles, environment): the better choice where available.
 
 ## Format
 
@@ -298,9 +322,10 @@ audit:
     checkpoint-grace: 5s             # AUDIT_CHECKPOINT_GRACE: cadence tolerance, late warning
     keystore: { path: , kid: }       # AUDIT_KEYSTORE_PATH, AUDIT_KEYSTORE_KID: none = unsigned
   sink:
-    type: file                       # AUDIT_SINK_TYPE: file | jdbc
+    type: file                       # AUDIT_SINK_TYPE: file | jdbc | s3
     file: { path: ./data/audit, rotate-size: 100 }   # AUDIT_FILE_PATH, AUDIT_FILE_ROTATE_SIZE (MB)
     jdbc: { url: , username: , password: , table: audit_records }   # AUDIT_JDBC_URL, AUDIT_JDBC_USERNAME, AUDIT_JDBC_PASSWORD, AUDIT_JDBC_TABLE
+    s3: { bucket: , prefix: audit/, endpoint: , region: us-east-1, path-style: false, access-key: , secret-key: }   # AUDIT_S3_*
 ```
 
 ## Events recorded
