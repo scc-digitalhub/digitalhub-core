@@ -158,9 +158,52 @@ Sinks write the output of `AuditRecordSerializer` (see "Format"), never a format
 | sink | |
 |---|---|
 | **file** (`component-audit`, default) | Append only, one structured CloudEvent per line (JSON Lines). Rotates **only on checkpoints**: at the first checkpoint after the current file passes the configured size (`rotate-size`, MB). The sink never triggers a checkpoint. Every file is one segment, verifiable on its own, named `<chainid>-<segment>.jsonl` (segment zero padded): name order is chain order, retention deletes from the oldest name. Each start writes new files, never appending to those of a previous chain. Default directory `./data/audit` (`AUDIT_FILE_PATH`), next to the default database: mount a volume there. `check()` creates the directory and checks a file can be created and opened for append in it. |
-| **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record: columns for the CloudEvents attributes, `data` as JSON, record id as primary key. `check()` connects, checks the table and the insert permission with a rolled back insert. |
+| **jdbc** (`providers/audit-jdbc`) | Its **own datasource only**, never core's database: missing settings fail the startup. One row per record in a table **created by the admin**, laid out as the compact format of CloudEvents (see "jdbc sink"). One auto-committed insert per record, no buffer. `check()` connects and checks the table and the insert permission with a rolled back insert. |
 
 Audit is never written to application logs: they are configured and read for other purposes, by other people.
+
+### jdbc sink
+
+The table follows the [compact format of CloudEvents](https://github.com/cloudevents/spec/blob/main/cloudevents/working-drafts/cloudevents-compact.avsc): the context attributes as columns, the extensions as one object, the data as written. No shared SQL schema for CloudEvents exists; storage products map attributes to columns of their own. Fixed values are not stored: `specversion` is `1.0`, `datacontenttype` is `application/json`, there is no `dataschema`.
+
+| column | content |
+|---|---|
+| `id` (primary key), `source`, `type`, `subject` | the attributes |
+| `time` | the time attribute, as timestamp with millisecond precision: formatted back with `ISO_INSTANT` it is the attribute as written |
+| `extensions` | every extension attribute of the record (`actor`, `owner`, `authflow`, `project`, `instance`, `kind`, `result`, `traceparent`, `chainid`, `prevhash`, `dssematerial`) as one JSON object of strings. Key order does not matter (`jsonb` changes it): the extension digest reads a fixed list, and the structured event of the file sink is rebuilt byte for byte by writing the extensions in that order |
+| `data` | the canonical payload as text, **never `json`/`jsonb`**: those reorder keys and normalize numbers, and the stored data would no longer match its digest. Queries cast it when reading |
+| `chainid`, `project`, `actor` | copies of the extensions, for indexes: segments for retention, per project export, "what did this user do" |
+
+The sink does not create the table: core's audit user should only insert, never update, delete or alter, so that not even core can rewrite the trail (the chain detects rewrites, permissions prevent them). Readers use another role; only the retention job deletes, by whole segments.
+
+PostgreSQL:
+
+```sql
+CREATE TABLE audit_records (
+  id          VARCHAR(36) PRIMARY KEY,
+  source      VARCHAR(512) NOT NULL,
+  type        VARCHAR(255) NOT NULL,
+  subject     VARCHAR(1024),
+  time        TIMESTAMP(3) WITH TIME ZONE NOT NULL,
+  extensions  JSONB NOT NULL,              -- or TEXT
+  data        TEXT NOT NULL,               -- never json/jsonb
+  chainid     VARCHAR(36) NOT NULL,
+  project     VARCHAR(255),
+  actor       VARCHAR(255) NOT NULL
+);
+CREATE INDEX audit_records_time ON audit_records (time);
+CREATE INDEX audit_records_chainid ON audit_records (chainid);
+CREATE INDEX audit_records_project ON audit_records (project);
+CREATE INDEX audit_records_actor ON audit_records (actor);
+-- optional: CREATE INDEX audit_records_extensions ON audit_records USING GIN (extensions);
+
+GRANT INSERT ON audit_records TO dhcore_audit;     -- core
+GRANT SELECT ON audit_records TO audit_reader;     -- readers
+```
+
+H2 (development): the same table with `extensions` and `data` as `CHARACTER LARGE OBJECT` (an H2 `JSON` column stores a string parameter as a JSON string, not as the object).
+
+Configuration: `audit.sink.jdbc.url`, `username`, `password` (`AUDIT_JDBC_URL`, `AUDIT_JDBC_USERNAME`, `AUDIT_JDBC_PASSWORD`), `table` (`AUDIT_JDBC_TABLE`, default `audit_records`, a name or `schema.name`). The driver comes from the url: PostgreSQL and H2 are in the image. The pool is private (2 connections, connection timeout 5s, statement timeout 10s), never a bean: core's database is never touched. The url is never logged (it may carry credentials).
 
 ## Format
 
@@ -257,7 +300,7 @@ audit:
   sink:
     type: file                       # AUDIT_SINK_TYPE: file | jdbc
     file: { path: ./data/audit, rotate-size: 100 }   # AUDIT_FILE_PATH, AUDIT_FILE_ROTATE_SIZE (MB)
-    jdbc: { url: , username: , password: , table: audit_records }
+    jdbc: { url: , username: , password: , table: audit_records }   # AUDIT_JDBC_URL, AUDIT_JDBC_USERNAME, AUDIT_JDBC_PASSWORD, AUDIT_JDBC_TABLE
 ```
 
 ## Events recorded

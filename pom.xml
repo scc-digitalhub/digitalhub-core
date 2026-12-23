@@ -93,6 +93,7 @@
         <module>providers/cloud-rabbitmq</module>
         <module>providers/loki-logs-provider</module>
         <module>providers/prometheus-metrics-provider</module>
+        <module>providers/audit-jdbc</module>
         <module>frontend</module>
         <module>application</module>
     </modules>

@@ -131,6 +131,12 @@ audit:
       path: ${AUDIT_FILE_PATH:./data/audit}
       # MB
       rotate-size: ${AUDIT_FILE_ROTATE_SIZE:100}
+    # own datasource, never core's database: the table is created by the admin (see docs/audit-design.md)
+    jdbc:
+      url: ${AUDIT_JDBC_URL:}
+      username: ${AUDIT_JDBC_USERNAME:}
+      password: ${AUDIT_JDBC_PASSWORD:}
+      table: ${AUDIT_JDBC_TABLE:audit_records}
 
 # Application endpoint
 application:
